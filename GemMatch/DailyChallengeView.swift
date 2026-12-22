@@ -1,0 +1,361 @@
+import SwiftUI
+
+struct DailyChallengeView: View {
+    @Bindable var progress: LevelProgressStore
+    @Environment(AppLanguageStore.self) private var language
+    let onBack: () -> Void
+    let onPlay: (LevelDefinition) -> Void
+    var onOpenStamps: (() -> Void)? = nil
+    var onNoLives: (() -> Void)? = nil
+
+    private var level: LevelDefinition { DailyChallenge.level() }
+    private var isCleared: Bool { progress.isDailyCleared() }
+    private let corner: CGFloat = 24
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+
+            ScrollView {
+                VStack(spacing: 18) {
+                    heroCard
+                    stampCard
+                    detailsCard
+                    playButton
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 28)
+            }
+        }
+        .onAppear {
+            progress.refreshDailyStampStreak()
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Button(action: onBack) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(.black.opacity(0.35), in: Circle())
+            }
+            .accessibilityLabel(L10n.tr("a11y.back_menu"))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L10n.tr("daily.title"))
+                    .font(.system(size: 30, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                Text(L10n.tr("daily.subtitle"))
+                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.7))
+            }
+
+            Spacer()
+
+            LivesBadge(progress: progress, compact: true)
+        }
+    }
+
+    private var heroCard: some View {
+        HStack(alignment: .top, spacing: 16) {
+            ZStack {
+                Circle()
+                    .fill(.black.opacity(0.25))
+                    .overlay {
+                        Circle()
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 1.0, green: 0.86, blue: 0.45).opacity(0.7),
+                                        Color.orange.opacity(0.35)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 1.5
+                            )
+                    }
+                    .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
+
+                Image(heroGem.assetName)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(14)
+            }
+            .frame(width: 84, height: 84)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text(formattedDate)
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(Color(red: 1.0, green: 0.86, blue: 0.45).opacity(0.95))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(.black.opacity(0.35), in: Capsule())
+
+                    if isCleared {
+                        Label(L10n.tr("daily.completed"), systemImage: "checkmark.seal.fill")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .foregroundStyle(.green)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(.black.opacity(0.35), in: Capsule())
+                    }
+                }
+
+                Text(level.title)
+                    .font(.system(size: 20, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+
+                Text(level.hint)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.78))
+                    .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if isCleared {
+                    HStack(spacing: 6) {
+                        Text(L10n.tr("daily.best_stars"))
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.7))
+                        StarsView(filled: progress.dailyStars(), size: 13, spacing: 3)
+                    }
+                }
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 15)
+        .background { heroBackdrop }
+        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .strokeBorder(heroBorder, lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
+    }
+
+    private var heroBackdrop: some View {
+        ZStack {
+            Image("PlayScenePrimordial")
+                .resizable()
+                .scaledToFill()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                .overlay {
+                    LinearGradient(
+                        colors: [
+                            Color.black.opacity(0.48),
+                            Color.black.opacity(0.32),
+                            Color.orange.opacity(0.22)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                }
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var heroBorder: LinearGradient {
+        LinearGradient(
+            colors: [
+                Color.white.opacity(0.28),
+                Color.orange.opacity(0.35),
+                Color.white.opacity(0.12)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    private var stampCard: some View {
+        let previewGem = DailyStreakGem.at(slot: max(1, min(progress.displayedDailyStampCount, LevelProgressStore.dailyStampSlots)))
+            ?? .ruby
+        return Button {
+            onOpenStamps?()
+        } label: {
+            HStack(spacing: 16) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(.black.opacity(0.28))
+                        .frame(width: 58, height: 58)
+                    Image(previewGem.assetName)
+                        .resizable()
+                        .scaledToFit()
+                        .padding(8)
+                        .opacity(progress.displayedDailyStampCount > 0 ? 1 : 0.45)
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L10n.tr("daily.stamp.title"))
+                        .font(.system(size: 18, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
+
+                    Text(L10n.trf("daily.stamp.progress", progress.displayedDailyStampCount, LevelProgressStore.dailyStampSlots))
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.78))
+
+                    HStack(spacing: 4) {
+                        ForEach(DailyStreakGem.allCases) { gem in
+                            Image(gem.assetName)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(height: 14)
+                                .opacity(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.22)
+                                .saturation(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.2)
+                        }
+                    }
+                    .padding(.top, 2)
+                }
+
+                Spacer(minLength: 0)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 15)
+            .background {
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .fill(.black.opacity(0.38))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: corner, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 1.0, green: 0.86, blue: 0.45).opacity(0.35),
+                                        Color.white.opacity(0.1)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 1
+                            )
+                    }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+            .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var detailsCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(L10n.tr("daily.details_section"))
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.55))
+                .padding(.horizontal, 4)
+
+            VStack(alignment: .leading, spacing: 14) {
+                detailRow(icon: "flag.checkered", title: L10n.tr("daily.objective"), value: level.goal.detail)
+                detailRow(icon: "arrow.left.arrow.right", title: L10n.tr("daily.moves"), value: "\(level.moves)")
+                detailRow(icon: "gift.fill", title: L10n.tr("daily.reward"), value: L10n.tr("daily.reward_detail"))
+            }
+            .padding(16)
+            .background {
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .fill(.black.opacity(0.38))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: corner, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                    }
+            }
+        }
+    }
+
+    private func detailRow(icon: String, title: String, value: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Color(red: 1.0, green: 0.78, blue: 0.35))
+                .frame(width: 24, height: 24)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.5))
+                Text(value)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var playButton: some View {
+        Button {
+            progress.refreshLives()
+            guard progress.canPlay else {
+                onNoLives?()
+                return
+            }
+            onPlay(level)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: isCleared ? "arrow.clockwise" : "play.fill")
+                    .font(.system(size: 16, weight: .bold))
+                Text(isCleared ? L10n.tr("daily.replay") : L10n.tr("daily.play"))
+                    .font(.system(size: 18, weight: .black, design: .rounded))
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 18)
+            .background(
+                LinearGradient(
+                    colors: [
+                        Color(red: 1.0, green: 0.72, blue: 0.28),
+                        Color(red: 0.95, green: 0.35, blue: 0.4)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(Color.white.opacity(0.28), lineWidth: 1)
+            }
+            .shadow(color: Color.orange.opacity(0.4), radius: 16, y: 8)
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 2)
+    }
+
+    /// Today's streak gem: the one to earn before a clear, the one just earned after.
+    private var heroGem: DailyStreakGem {
+        let conquered = progress.dailyStampCount
+        if conquered >= LevelProgressStore.dailyStampSlots {
+            return .primordialCrystal
+        }
+        let todaySlot = isCleared ? max(1, conquered) : conquered + 1
+        return DailyStreakGem.at(slot: todaySlot) ?? .ruby
+    }
+
+    private var formattedDate: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        if language.languageCode == "it" {
+            formatter.dateFormat = "dd-MM-yyyy"
+        } else {
+            formatter.dateFormat = "yyyy-MM-dd"
+        }
+        return formatter.string(from: Date())
+    }
+}

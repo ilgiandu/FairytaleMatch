@@ -1,0 +1,126 @@
+{
+  "identifier" : "GemMatchProducts",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "A1000000000001",
+      "localizations" : [
+        {
+          "description" : "Adds 3 lives (can go above the normal maximum).",
+          "displayName" : "+3 Lives",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "Aggiunge 3 vite (può superare il massimo normale).",
+          "displayName" : "+3 Vite",
+          "locale" : "it_IT"
+        }
+      ],
+      "productID" : "gemmatch.lives.pack3",
+      "referenceName" : "Lives Pack 3",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "A1000000000002",
+      "localizations" : [
+        {
+          "description" : "Adds 5 Extra Moves boosters to your inventory.",
+          "displayName" : "+5 Extra Moves",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "Aggiunge 5 aiuti Extra mosse al tuo inventario.",
+          "displayName" : "+5 Extra mosse",
+          "locale" : "it_IT"
+        }
+      ],
+      "productID" : "gemmatch.booster.moves",
+      "referenceName" : "Booster Moves",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "A1000000000003",
+      "localizations" : [
+        {
+          "description" : "Adds 5 Bomb Pack boosters to your inventory.",
+          "displayName" : "+5 Bomb Pack",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "Aggiunge 5 Pacchetti bombe al tuo inventario.",
+          "displayName" : "+5 Bombe",
+          "locale" : "it_IT"
+        }
+      ],
+      "productID" : "gemmatch.booster.bombs",
+      "referenceName" : "Booster Bombs",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "A1000000000004",
+      "localizations" : [
+        {
+          "description" : "Adds 5 Color Blast boosters to your inventory.",
+          "displayName" : "+5 Color Blast",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "Aggiunge 5 Esplosioni colore al tuo inventario.",
+          "displayName" : "+5 Colore",
+          "locale" : "it_IT"
+        }
+      ],
+      "productID" : "gemmatch.booster.color",
+      "referenceName" : "Booster Color",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "2.99",
+      "familyShareable" : false,
+      "internalID" : "A1000000000005",
+      "localizations" : [
+        {
+          "description" : "Full lives for 30 minutes (no life loss) plus 3 of each booster.",
+          "displayName" : "Starter Pack",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "Vite piene per 30 minuti (non perdi vite) più 3 di ogni aiuto.",
+          "displayName" : "Starter Pack",
+          "locale" : "it_IT"
+        }
+      ],
+      "productID" : "gemmatch.starter.pack",
+      "referenceName" : "Starter Pack",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {
+    "_applicationInternalID" : "0",
+    "_developerTeamID" : "",
+    "_failTransactionsEnabled" : false,
+    "_lastSynchronizedDate" : 0,
+    "_locale" : "it_IT",
+    "_storefront" : "ITA",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

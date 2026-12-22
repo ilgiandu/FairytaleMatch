@@ -1,0 +1,16 @@
+---
+description: Economia aiuti — ads rewarded + IAP; monete rimosse
+alwaysApply: true
+---
+
+# GemMatch — economia aiuti
+
+## Decisione prodotto
+- Ricarica/continue: **rewarded ad** (es. +3 mosse a fine vite).
+- Shop: solo **IAP** (vite / aiuti / starter pack). Le **monete non esistono più**.
+- Non reintrodurre valuta soft / shop a monete salvo richiesta esplicita.
+
+## Stato attuale
+- Inventario aiuti: partenza con 5 per tipo, consumo fino a 0.
+- Uso in partita conservato (`+5 Mosse`, `5 Bombe`, `Colore`).
+- Interstitial a fine livello + rewarded per continuare.

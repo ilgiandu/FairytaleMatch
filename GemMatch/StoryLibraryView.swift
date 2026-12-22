@@ -1,0 +1,649 @@
+import SwiftUI
+
+// MARK: - Shelf
+
+struct StoryLibraryView: View {
+    @Bindable var progress: LevelProgressStore
+    let onBack: () -> Void
+    let onOpenBook: (String) -> Void
+
+    private var volumes: [LibraryVolume] {
+        LibraryVolume.available(progress: progress)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 22) {
+                    Text(L10n.tr("library.shelf.caption"))
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .padding(.horizontal, 4)
+
+                    shelf
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 36)
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 12) {
+            MapGlassHeaderButton(systemImage: "chevron.left", action: onBack)
+                .accessibilityLabel(L10n.tr("a11y.back_adventures"))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L10n.tr("library.title"))
+                    .font(.system(size: 28, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                Text(L10n.tr("library.subtitle"))
+                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.7))
+            }
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var shelf: some View {
+        VStack(spacing: 20) {
+            // Top shelf — Primordial + Lira
+            if let top = volumes.first {
+                FantasyShelfRow(
+                    volumes: [top],
+                    progress: progress,
+                    onOpen: onOpenBook,
+                    shelfAsset: "LibraryShelfPlank",
+                    companion: .lira
+                )
+            }
+
+            // Bottom shelf — Mare d'Ombra + Giandu (pirate cabin library)
+            if volumes.count > 1 {
+                FantasyShelfRow(
+                    volumes: Array(volumes.dropFirst()),
+                    progress: progress,
+                    onOpen: onOpenBook,
+                    shelfAsset: "LibraryShelfPlankShadow",
+                    companion: .giandu
+                )
+            }
+
+            if volumes.allSatisfy({ !$0.isReadable(progress: progress) }) {
+                Text(L10n.tr("library.empty"))
+                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 4)
+            }
+        }
+        .padding(.top, 8)
+    }
+}
+
+private enum LibraryShelfCompanion {
+    case none
+    case lira
+    case giandu
+
+    /// Combined character + prop artwork (single cutout).
+    var characterAsset: String? {
+        switch self {
+        case .none: return nil
+        case .lira: return "LibraryLiraSitting"
+        case .giandu: return "LibraryGianduSitting"
+        }
+    }
+
+    var figureHeight: CGFloat {
+        switch self {
+        case .none: return 0
+        case .lira: return 108  // wider profile + crystal silhouette
+        case .giandu: return 118
+        }
+    }
+}
+
+/// Story volumes on an illustrated shelf stage.
+private struct FantasyShelfRow: View {
+    let volumes: [LibraryVolume]
+    @Bindable var progress: LevelProgressStore
+    let onOpen: (String) -> Void
+    var shelfAsset: String = "LibraryShelfPlank"
+    var companion: LibraryShelfCompanion = .none
+
+    private var hasCompanion: Bool { companion != .none }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ZStack(alignment: .bottom) {
+                Image(shelfAsset)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(maxWidth: .infinity)
+                    .frame(height: stageHeight)
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 1.0, green: 0.92, blue: 0.65).opacity(0.35),
+                                        Color.white.opacity(0.08),
+                                        Color.black.opacity(0.35)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 1.1
+                            )
+                    }
+                    .shadow(color: .black.opacity(0.4), radius: 16, y: 8)
+
+                // Centered: book + companion (prop already baked into companion art).
+                HStack(alignment: .bottom, spacing: 18) {
+                    Spacer(minLength: 0)
+
+                    ForEach(Array(volumes.enumerated()), id: \.element.id) { index, volume in
+                        shelfBook(volume: volume, index: index)
+                    }
+
+                    if let character = companion.characterAsset {
+                        companionFigure(asset: character, height: companion.figureHeight)
+                    }
+
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 28)
+                .padding(.bottom, shelfPaddingBottom)
+            }
+            .frame(height: stageHeight)
+
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(volumes) { volume in
+                    let cleared = progress.clearedChapterCount(for: volume.adventureID)
+                    let isOpen = cleared > 0
+                    VStack(spacing: 3) {
+                        Text(volume.title)
+                            .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white.opacity(isOpen ? 0.95 : 0.45))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+
+                        Text(
+                            isOpen
+                                ? L10n.trf("library.book.chapters", cleared)
+                                : L10n.tr("library.book.sealed")
+                        )
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(isOpen ? volume.accent.opacity(0.95) : .white.opacity(0.35))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.horizontal, 12)
+        }
+    }
+
+    private var stageHeight: CGFloat { hasCompanion ? 248 : 210 }
+    private var shelfPaddingBottom: CGFloat { hasCompanion ? 90 : 84 }
+
+    private func companionFigure(asset: String, height: CGFloat) -> some View {
+        ZStack(alignment: .bottom) {
+            Ellipse()
+                .fill(Color.black.opacity(0.42))
+                .frame(width: height * 0.55, height: 12)
+                .blur(radius: 3)
+                .offset(y: 3)
+
+            Image(asset)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(height: height)
+                .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
+        }
+        .offset(y: -6)
+        .accessibilityHidden(true)
+    }
+
+    private func shelfBook(volume: LibraryVolume, index: Int) -> some View {
+        let cleared = progress.clearedChapterCount(for: volume.adventureID)
+        let isOpen = cleared > 0
+        let tilt: Double = index.isMultiple(of: 2) ? -4 : 3
+
+        return Button {
+            guard isOpen else { return }
+            onOpen(volume.adventureID)
+        } label: {
+            ZStack(alignment: .bottom) {
+                Ellipse()
+                    .fill(Color.black.opacity(isOpen ? 0.48 : 0.22))
+                    .frame(width: 72, height: 14)
+                    .blur(radius: 3.5)
+                    .offset(y: 4)
+
+                Image(volume.coverAsset)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(height: hasCompanion ? 118 : 108)
+                    .rotationEffect(.degrees(tilt), anchor: .bottom)
+                    .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
+                    .shadow(color: volume.accent.opacity(isOpen ? 0.28 : 0), radius: 10, y: 2)
+                    .saturation(isOpen ? 1 : 0.2)
+                    .brightness(isOpen ? 0 : -0.2)
+                    .overlay {
+                        if !isOpen {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.9))
+                                .shadow(color: .black.opacity(0.6), radius: 4, y: 2)
+                        }
+                    }
+            }
+            .offset(y: -6)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isOpen)
+        .accessibilityLabel(volume.title)
+        .accessibilityHint(
+            isOpen
+                ? L10n.tr("library.a11y.open_book")
+                : L10n.tr("library.book.sealed")
+        )
+    }
+}
+
+// MARK: - Volume model
+
+struct LibraryVolume: Identifiable {
+    let adventureID: String
+    let title: String
+    let coverAsset: String
+    let accent: Color
+    let alwaysOnShelf: Bool
+
+    var id: String { adventureID }
+
+    @MainActor
+    func isReadable(progress: LevelProgressStore) -> Bool {
+        progress.clearedChapterCount(for: adventureID) > 0
+    }
+
+    @MainActor
+    static func available(progress: LevelProgressStore) -> [LibraryVolume] {
+        var list: [LibraryVolume] = [
+            LibraryVolume(
+                adventureID: AdventureID.primordial,
+                title: L10n.tr("adventure.primordial.title"),
+                coverAsset: "LibraryBookPrimordial",
+                accent: Color(red: 0.95, green: 0.55, blue: 0.28),
+                alwaysOnShelf: true
+            )
+        ]
+
+        let showShadow: Bool
+        #if DEBUG
+        showShadow = progress.debugUnlockAllContent
+            || progress.clearedChapterCount(for: AdventureID.shadowSea) > 0
+        #else
+        showShadow = progress.clearedChapterCount(for: AdventureID.shadowSea) > 0
+        #endif
+
+        if showShadow {
+            list.append(
+                LibraryVolume(
+                    adventureID: AdventureID.shadowSea,
+                    title: L10n.tr("adventure.shadow.title"),
+                    coverAsset: "LibraryBookShadowSea",
+                    accent: Color(red: 0.35, green: 0.55, blue: 0.95),
+                    alwaysOnShelf: false
+                )
+            )
+        }
+
+        return list
+    }
+}
+
+// MARK: - Reader
+
+struct StoryBookReaderView: View {
+    @Bindable var progress: LevelProgressStore
+    let adventureID: String
+    let onBack: () -> Void
+
+    @State private var pageIndex = 0
+
+    private var pages: [LibraryStoryPage] {
+        LibraryStoryPage.build(adventureID: adventureID, progress: progress)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            readerHeader
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
+                .padding(.bottom, 8)
+
+            if pages.isEmpty {
+                Spacer()
+                Text(L10n.tr("library.empty"))
+                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 28)
+                Spacer()
+            } else {
+                TabView(selection: $pageIndex) {
+                    ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
+                        ScrollView(showsIndicators: false) {
+                            pageContent(page)
+                                .padding(.horizontal, 18)
+                                .padding(.bottom, 16)
+                        }
+                        .tag(index)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+
+                pageChrome
+                    .padding(.horizontal, 22)
+                    .padding(.top, 6)
+                    .padding(.bottom, 24)
+            }
+        }
+        .onAppear {
+            pageIndex = min(pageIndex, max(0, pages.count - 1))
+        }
+    }
+
+    private var readerHeader: some View {
+        HStack(spacing: 12) {
+            MapGlassHeaderButton(systemImage: "chevron.left", action: onBack)
+                .accessibilityLabel(L10n.tr("a11y.back_library"))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(AdventureCatalog.adventure(id: adventureID)?.title ?? L10n.tr("library.title"))
+                    .font(.system(size: 20, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+
+                if !pages.isEmpty {
+                    Text(L10n.trf("library.page_of", pageIndex + 1, pages.count))
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.55))
+                }
+            }
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var pageChrome: some View {
+        HStack(spacing: 16) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    pageIndex = max(0, pageIndex - 1)
+                }
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.white.opacity(pageIndex > 0 ? 0.9 : 0.25))
+                    .frame(width: 46, height: 46)
+                    .background(.black.opacity(0.35), in: Circle())
+            }
+            .disabled(pageIndex <= 0)
+            .accessibilityLabel(L10n.tr("library.a11y.prev_page"))
+
+            Spacer()
+
+            // Soft page dots (cap at a glanceable count).
+            HStack(spacing: 5) {
+                ForEach(0..<min(pages.count, 9), id: \.self) { i in
+                    Capsule()
+                        .fill(Color.white.opacity(i == pageIndex ? 0.9 : 0.28))
+                        .frame(width: i == pageIndex ? 14 : 6, height: 6)
+                }
+            }
+
+            Spacer()
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    pageIndex = min(pages.count - 1, pageIndex + 1)
+                }
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.white.opacity(pageIndex < pages.count - 1 ? 0.9 : 0.25))
+                    .frame(width: 46, height: 46)
+                    .background(.black.opacity(0.35), in: Circle())
+            }
+            .disabled(pageIndex >= pages.count - 1)
+            .accessibilityLabel(L10n.tr("library.a11y.next_page"))
+        }
+    }
+
+    @ViewBuilder
+    private func pageContent(_ page: LibraryStoryPage) -> some View {
+        switch page.kind {
+        case .cover(let title, let cleared, let total):
+            coverPage(title: title, cleared: cleared, total: total)
+        case .story(let chapter, let mode):
+            storyPage(chapter: chapter, mode: mode)
+        }
+    }
+
+    private func coverPage(title: String, cleared: Int, total: Int) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(L10n.tr("library.cover.eyebrow"))
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .tracking(1.2)
+                .textCase(.uppercase)
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.85, green: 0.55, blue: 0.18),
+                            Color(red: 1.0, green: 0.78, blue: 0.35)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+
+            Text(title)
+                .font(.system(size: 28, weight: .black, design: .serif))
+                .foregroundStyle(Color(red: 0.16, green: 0.11, blue: 0.08))
+
+            Text(L10n.trf("library.cover.progress", cleared, total))
+                .font(.system(size: 15, weight: .medium, design: .serif))
+                .italic()
+                .foregroundStyle(Color(red: 0.38, green: 0.28, blue: 0.18).opacity(0.85))
+
+            Rectangle()
+                .fill(Color(red: 0.72, green: 0.55, blue: 0.28).opacity(0.35))
+                .frame(height: 1)
+
+            Text(L10n.tr("library.cover.hint"))
+                .font(.system(size: 16, weight: .regular, design: .serif))
+                .foregroundStyle(Color(red: 0.22, green: 0.16, blue: 0.12).opacity(0.9))
+                .lineSpacing(5)
+
+            Spacer(minLength: 12)
+
+            Image(systemName: "book.pages.fill")
+                .font(.system(size: 36, weight: .regular))
+                .foregroundStyle(Color(red: 0.55, green: 0.38, blue: 0.18).opacity(0.45))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, minHeight: 280, alignment: .topLeading)
+        .background { parchmentBackground }
+    }
+
+    private func storyPage(chapter: ChapterDefinition, mode: ChapterStoryMode) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let art = StoryArt.illustration(for: chapter, mode: mode) {
+                Color.clear
+                    .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: 280)
+                    .overlay {
+                        Image(art)
+                            .resizable()
+                            .scaledToFill()
+                    }
+                    .clipped()
+                    .overlay(alignment: .bottom) {
+                        LinearGradient(
+                            colors: [
+                                .clear,
+                                Color(red: 0.95, green: 0.90, blue: 0.78)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: 56)
+                    }
+                    .clipShape(
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: 26,
+                            bottomLeadingRadius: 0,
+                            bottomTrailingRadius: 0,
+                            topTrailingRadius: 26,
+                            style: .continuous
+                        )
+                    )
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text(
+                    mode == .intro
+                        ? L10n.trf("story.chapter_n", chapter.id)
+                        : L10n.tr("story.completed")
+                )
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .tracking(1.2)
+                .textCase(.uppercase)
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.85, green: 0.55, blue: 0.18),
+                            Color(red: 1.0, green: 0.78, blue: 0.35)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+
+                Text(chapter.title)
+                    .font(.system(size: 28, weight: .black, design: .serif))
+                    .foregroundStyle(Color(red: 0.16, green: 0.11, blue: 0.08))
+
+                Text(chapter.subtitle)
+                    .font(.system(size: 15, weight: .medium, design: .serif))
+                    .italic()
+                    .foregroundStyle(Color(red: 0.38, green: 0.28, blue: 0.18).opacity(0.85))
+
+                Rectangle()
+                    .fill(Color(red: 0.72, green: 0.55, blue: 0.28).opacity(0.35))
+                    .frame(height: 1)
+                    .padding(.vertical, 2)
+
+                Text(mode == .intro ? chapter.introStory : chapter.outroStory)
+                    .font(.system(size: 16, weight: .regular, design: .serif))
+                    .foregroundStyle(Color(red: 0.22, green: 0.16, blue: 0.12).opacity(0.92))
+                    .lineSpacing(6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 22)
+        }
+        .background { parchmentBackground }
+    }
+
+    private var parchmentBackground: some View {
+        RoundedRectangle(cornerRadius: 26, style: .continuous)
+            .fill(
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.97, green: 0.93, blue: 0.84),
+                        Color(red: 0.93, green: 0.87, blue: 0.74),
+                        Color(red: 0.90, green: 0.82, blue: 0.66)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 1.0, green: 0.92, blue: 0.65).opacity(0.7),
+                                Color(red: 0.55, green: 0.38, blue: 0.18).opacity(0.45),
+                                Color(red: 0.35, green: 0.24, blue: 0.12).opacity(0.35)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1.5
+                    )
+            }
+            .shadow(color: .black.opacity(0.3), radius: 16, y: 8)
+    }
+}
+
+struct LibraryStoryPage: Identifiable {
+    enum Kind {
+        case cover(title: String, cleared: Int, total: Int)
+        case story(ChapterDefinition, ChapterStoryMode)
+    }
+
+    let id: String
+    let kind: Kind
+
+    @MainActor
+    static func build(adventureID: String, progress: LevelProgressStore) -> [LibraryStoryPage] {
+        let chapters = LevelCatalog.chapters(for: adventureID)
+        let cleared = chapters.filter { progress.isChapterCleared($0.id, adventureID: adventureID) }
+        guard !cleared.isEmpty else { return [] }
+
+        let title = AdventureCatalog.adventure(id: adventureID)?.title ?? L10n.tr("library.title")
+        var pages: [LibraryStoryPage] = [
+            LibraryStoryPage(
+                id: "cover-\(adventureID)",
+                kind: .cover(title: title, cleared: cleared.count, total: chapters.count)
+            )
+        ]
+
+        for chapter in cleared {
+            pages.append(
+                LibraryStoryPage(
+                    id: "\(adventureID)-\(chapter.id)-intro",
+                    kind: .story(chapter, .intro)
+                )
+            )
+            pages.append(
+                LibraryStoryPage(
+                    id: "\(adventureID)-\(chapter.id)-outro",
+                    kind: .story(chapter, .outro)
+                )
+            )
+        }
+        return pages
+    }
+}

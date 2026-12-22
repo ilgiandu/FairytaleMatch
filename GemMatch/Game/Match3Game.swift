@@ -1,0 +1,1065 @@
+import Foundation
+import Observation
+
+@Observable
+@MainActor
+final class Match3Game {
+    let rows = 8
+    let cols = 8
+
+    private(set) var level: LevelDefinition
+    private(set) var tiles: [GemTile] = []
+    private(set) var obstacles: [[CellObstacle]] = []
+    private(set) var score = 0
+    private(set) var collectedCount = 0
+    private(set) var movesLeft = 0
+    private(set) var selected: GridPosition?
+    private(set) var isBusy = false
+    private(set) var clearingIDs: Set<UUID> = []
+    private(set) var lastMessage: String?
+    private(set) var isWon = false
+    private(set) var isLost = false
+    private(set) var earnedStars = 0
+    /// True after the player spends a move or uses a board booster — quitting then costs a life.
+    private(set) var hasStartedAttempt = false
+    /// True while the board is being reshuffled after a deadlock.
+    private(set) var isReshuffling = false
+    /// Positions highlighted as an idle move hint (the pair to swap).
+    private(set) var hintPositions: Set<GridPosition> = []
+
+    private var board: [[UUID?]] = []
+    private var idleHintTask: Task<Void, Never>?
+    private static let idleHintDelayNanoseconds: UInt64 = 5_000_000_000
+
+    var progress: Double {
+        switch level.goal {
+        case .reachScore(let target):
+            return min(1, Double(score) / Double(max(target, 1)))
+        case .collect(_, let count):
+            return min(1, Double(collectedCount) / Double(max(count, 1)))
+        }
+    }
+
+    var objectiveValueText: String {
+        switch level.goal {
+        case .reachScore(let target):
+            return "\(score)/\(target)"
+        case .collect(_, let count):
+            return "\(collectedCount)/\(count)"
+        }
+    }
+
+    var objectiveTitle: String {
+        switch level.goal {
+        case .reachScore:
+            return L10n.tr("game.score")
+        case .collect(let kind, _):
+            return kind.displayName
+        }
+    }
+
+    var isScoreGoal: Bool {
+        if case .reachScore = level.goal { return true }
+        return false
+    }
+
+    var collectGemKind: GemKind? {
+        if case .collect(let kind, _) = level.goal { return kind }
+        return nil
+    }
+
+    init(level: LevelDefinition) {
+        self.level = level
+        startLevel(level)
+    }
+
+    func startLevel(_ level: LevelDefinition) {
+        cancelIdleHintTimer()
+        self.level = level
+        score = 0
+        collectedCount = 0
+        movesLeft = level.moves
+        selected = nil
+        isBusy = false
+        clearingIDs = []
+        lastMessage = nil
+        isWon = false
+        isLost = false
+        earnedStars = 0
+        hasStartedAttempt = false
+        isReshuffling = false
+        hintPositions = []
+        tiles = []
+        board = Array(repeating: Array(repeating: nil, count: cols), count: rows)
+        obstacles = Array(repeating: Array(repeating: .none, count: cols), count: rows)
+        fillBoard()
+        scheduleIdleHint()
+    }
+
+    private func markAttemptStarted() {
+        hasStartedAttempt = true
+    }
+
+    private func spendMove() {
+        movesLeft -= 1
+        markAttemptStarted()
+    }
+
+    func restart() {
+        startLevel(level)
+    }
+
+    func obstacle(at position: GridPosition) -> CellObstacle {
+        guard isValid(position) else { return .none }
+        return obstacles[position.row][position.col]
+    }
+
+    // MARK: - Boosters
+
+    @discardableResult
+    func applyExtraMoves(count: Int = 5) -> Bool {
+        guard !isBusy, !isWon, !isReshuffling else { return false }
+        clearHintAndRescheduleIdle()
+        movesLeft += count
+        if isLost { isLost = false }
+        lastMessage = count == AdMobConfig.extraMovesReward
+            ? L10n.tr("game.msg.extra_moves_ad")
+            : L10n.tr("game.msg.extra_moves")
+        GameFeedback.match(combo: 2, createdSpecial: false)
+        return true
+    }
+
+    func applyBombPack() async -> Bool {
+        guard !isBusy, !isWon, !isReshuffling else { return false }
+        clearHintAndRescheduleIdle()
+        isBusy = true
+        defer {
+            isBusy = false
+            scheduleIdleHint()
+        }
+        if isLost { isLost = false }
+
+        var candidates = tiles.filter { tile in
+            tile.special == .none && !obstacle(at: tile.position).blocksSwap
+        }
+        if candidates.count < 5 {
+            candidates = tiles.filter { !obstacle(at: $0.position).isStone }
+        }
+        let picked = Array(candidates.shuffled().prefix(5))
+        guard !picked.isEmpty else { return false }
+
+        for tile in picked {
+            if let idx = index(of: tile.id) {
+                tiles[idx].special = .bomb
+            }
+        }
+        markAttemptStarted()
+        lastMessage = L10n.tr("game.msg.bombs_ready")
+        GameFeedback.match(combo: 2, createdSpecial: true)
+        try? await Task.sleep(for: .milliseconds(280))
+
+        var clearIDs = Set(picked.map(\.id))
+        clearIDs = expandSpecialClears(clearIDs)
+        await resolveCascades(clearIDs: clearIDs, preferredSpawn: nil, createSpecials: false)
+        await ensurePlayableBoardWithNotice()
+        evaluateEndState()
+        return true
+    }
+
+    func applyColorBlast(kind: GemKind) async -> Bool {
+        guard !isBusy, !isWon, !isReshuffling else { return false }
+        clearHintAndRescheduleIdle()
+        isBusy = true
+        defer {
+            isBusy = false
+            scheduleIdleHint()
+        }
+        if isLost { isLost = false }
+
+        let targets = Set(tiles.filter { $0.kind == kind }.map(\.id))
+        guard !targets.isEmpty else {
+            lastMessage = L10n.trf("game.msg.no_gem_color", kind.displayName.lowercased())
+            try? await Task.sleep(for: .milliseconds(400))
+            lastMessage = nil
+            return false
+        }
+
+        markAttemptStarted()
+        lastMessage = L10n.trf("game.msg.clear_color", kind.displayName.lowercased())
+        GameFeedback.match(combo: 3, createdSpecial: true)
+        let clearIDs = expandSpecialClears(targets)
+        await resolveCascades(clearIDs: clearIDs, preferredSpawn: nil, createSpecials: false)
+        await ensurePlayableBoardWithNotice()
+        evaluateEndState()
+        return true
+    }
+
+    func tap(at position: GridPosition) {
+        guard !isBusy, !isWon, !isLost, !isReshuffling else { return }
+        guard isValid(position), canSelect(position) else { return }
+        clearHintAndRescheduleIdle()
+
+        if let selected {
+            if selected == position {
+                self.selected = nil
+                return
+            }
+            if areAdjacent(selected, position), canSwap(selected, position) {
+                self.selected = nil
+                Task { await performSwap(from: selected, to: position) }
+            } else if canSelect(position) {
+                self.selected = position
+                GameFeedback.select()
+            }
+        } else {
+            self.selected = position
+            GameFeedback.select()
+        }
+    }
+
+    func swipe(from position: GridPosition, direction: SwipeDirection) {
+        guard !isBusy, !isWon, !isLost, !isReshuffling else { return }
+        let destination = position.neighbor(in: direction)
+        guard isValid(destination), canSwap(position, destination) else { return }
+        clearHintAndRescheduleIdle()
+        selected = nil
+        Task { await performSwap(from: position, to: destination) }
+    }
+
+    // MARK: - Board helpers
+
+    private func isValid(_ position: GridPosition) -> Bool {
+        position.row >= 0 && position.row < rows && position.col >= 0 && position.col < cols
+    }
+
+    private func areAdjacent(_ a: GridPosition, _ b: GridPosition) -> Bool {
+        abs(a.row - b.row) + abs(a.col - b.col) == 1
+    }
+
+    private func canSelect(_ position: GridPosition) -> Bool {
+        guard board[position.row][position.col] != nil else { return false }
+        return !obstacles[position.row][position.col].isStone
+    }
+
+    private func canSwap(_ a: GridPosition, _ b: GridPosition) -> Bool {
+        guard canSelect(a), canSelect(b) else { return false }
+        guard !obstacles[a.row][a.col].blocksSwap else { return false }
+        guard !obstacles[b.row][b.col].blocksSwap else { return false }
+        return areAdjacent(a, b)
+    }
+
+    private func tile(at position: GridPosition) -> GemTile? {
+        guard let id = board[position.row][position.col] else { return nil }
+        return tiles.first { $0.id == id }
+    }
+
+    private func index(of id: UUID) -> Int? {
+        tiles.firstIndex { $0.id == id }
+    }
+
+    private func fillBoard() {
+        let layout = level.boardLayout
+        for row in 0..<rows {
+            for col in 0..<cols {
+                let position = GridPosition(row: row, col: col)
+                if let cell = layout?[row, col], cell == .stone {
+                    obstacles[row][col] = .stone(remaining: 2)
+                    board[row][col] = nil
+                    continue
+                }
+
+                var kind = GemKind.random()
+                var attempts = 0
+                while wouldCreateMatch(kind: kind, at: position), attempts < 20 {
+                    kind = GemKind.random()
+                    attempts += 1
+                }
+                let gem = GemTile(kind: kind, position: position)
+                tiles.append(gem)
+                board[row][col] = gem.id
+
+                if let cell = layout?[row, col] {
+                    switch cell {
+                    case .ice:
+                        obstacles[row][col] = .ice(remaining: 2)
+                    case .chain:
+                        obstacles[row][col] = .chain
+                    case .stone:
+                        break
+                    }
+                }
+            }
+        }
+        ensurePlayableBoardQuietly()
+    }
+
+    // MARK: - Deadlock / reshuffle
+
+    /// After initial fill (no toast): reshuffle until at least one move exists.
+    private func ensurePlayableBoardQuietly() {
+        var attempts = 0
+        while !hasAvailableMove() && attempts < 40 {
+            reshuffleKinds(avoidingMatches: true)
+            attempts += 1
+        }
+    }
+
+    /// After cascades: show a clear notice, then reshuffle if stuck.
+    private func ensurePlayableBoardWithNotice() async {
+        guard !isWon, !isLost, movesLeft > 0, !goalSatisfied else { return }
+        guard !hasAvailableMove() else { return }
+
+        cancelIdleHintTimer()
+        hintPositions = []
+        isBusy = true
+        isReshuffling = true
+        lastMessage = L10n.tr("game.msg.reshuffle")
+        GameFeedback.invalidMove()
+
+        // Let the player read the message before tiles change.
+        try? await Task.sleep(for: .milliseconds(1_100))
+
+        var attempts = 0
+        while !hasAvailableMove() && attempts < 50 {
+            reshuffleKinds(avoidingMatches: true)
+            attempts += 1
+            if attempts == 1 {
+                GameFeedback.select()
+            }
+            try? await Task.sleep(for: .milliseconds(120))
+        }
+
+        try? await Task.sleep(for: .milliseconds(650))
+        isReshuffling = false
+        lastMessage = nil
+        // Keep isBusy true if the caller still owns the turn; otherwise release.
+        // Callers that set isBusy themselves will clear it in their defer.
+        scheduleIdleHint()
+    }
+
+    private func hasAvailableMove() -> Bool {
+        for row in 0..<rows {
+            for col in 0..<cols {
+                let a = GridPosition(row: row, col: col)
+                guard canSelect(a) else { continue }
+                for (dr, dc) in [(0, 1), (1, 0)] {
+                    let b = GridPosition(row: row + dr, col: col + dc)
+                    guard isValid(b), canSwap(a, b) else { continue }
+                    if swapWouldBeUseful(a, b) { return true }
+                }
+            }
+        }
+        return false
+    }
+
+    private func swapWouldBeUseful(_ a: GridPosition, _ b: GridPosition) -> Bool {
+        let specialA = tile(at: a)?.special ?? .none
+        let specialB = tile(at: b)?.special ?? .none
+        if specialA != .none || specialB != .none { return true }
+        return swapWouldCreateMatch(a, b)
+    }
+
+    private func swapWouldCreateMatch(_ a: GridPosition, _ b: GridPosition) -> Bool {
+        guard let kindA = tile(at: a)?.kind, let kindB = tile(at: b)?.kind else { return false }
+        var kinds: [[GemKind?]] = Array(
+            repeating: Array(repeating: nil, count: cols),
+            count: rows
+        )
+        for tile in tiles {
+            kinds[tile.position.row][tile.position.col] = tile.kind
+        }
+        kinds[a.row][a.col] = kindB
+        kinds[b.row][b.col] = kindA
+        return hasMatch(at: a, in: kinds) || hasMatch(at: b, in: kinds)
+    }
+
+    private func hasMatch(at position: GridPosition, in kinds: [[GemKind?]]) -> Bool {
+        guard let kind = kinds[position.row][position.col] else { return false }
+
+        var horizontal = 1
+        var c = position.col - 1
+        while c >= 0, kinds[position.row][c] == kind { horizontal += 1; c -= 1 }
+        c = position.col + 1
+        while c < cols, kinds[position.row][c] == kind { horizontal += 1; c += 1 }
+        if horizontal >= 3 { return true }
+
+        var vertical = 1
+        var r = position.row - 1
+        while r >= 0, kinds[r][position.col] == kind { vertical += 1; r -= 1 }
+        r = position.row + 1
+        while r < rows, kinds[r][position.col] == kind { vertical += 1; r += 1 }
+        return vertical >= 3
+    }
+
+    // MARK: - Idle hints
+
+    private func clearHintAndRescheduleIdle() {
+        hintPositions = []
+        scheduleIdleHint()
+    }
+
+    private func cancelIdleHintTimer() {
+        idleHintTask?.cancel()
+        idleHintTask = nil
+    }
+
+    private func scheduleIdleHint() {
+        cancelIdleHintTimer()
+        guard !isBusy, !isWon, !isLost, !isReshuffling, movesLeft > 0 else { return }
+
+        idleHintTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: Self.idleHintDelayNanoseconds)
+            guard !Task.isCancelled, let self else { return }
+            self.presentIdleHintIfNeeded()
+        }
+    }
+
+    private func presentIdleHintIfNeeded() {
+        guard !isBusy, !isWon, !isLost, !isReshuffling, movesLeft > 0 else { return }
+        guard let positions = findHintPositions() else { return }
+        hintPositions = positions
+    }
+
+    /// The two tiles the player should swap — never the whole resulting match.
+    private func findHintPositions() -> Set<GridPosition>? {
+        var specialFallback: Set<GridPosition>?
+
+        for row in 0..<rows {
+            for col in 0..<cols {
+                let a = GridPosition(row: row, col: col)
+                guard canSelect(a) else { continue }
+                for (dr, dc) in [(0, 1), (1, 0)] {
+                    let b = GridPosition(row: row + dr, col: col + dc)
+                    guard isValid(b), canSwap(a, b) else { continue }
+
+                    // Prefer a normal match-creating swap (clearest hint).
+                    if swapWouldCreateMatch(a, b) {
+                        return [a, b]
+                    }
+
+                    // Fall back to activating a special only if no match swap exists.
+                    let specialA = tile(at: a)?.special ?? .none
+                    let specialB = tile(at: b)?.special ?? .none
+                    if specialFallback == nil, specialA != .none || specialB != .none {
+                        specialFallback = [a, b]
+                    }
+                }
+            }
+        }
+        return specialFallback
+    }
+
+    private func matchingPositionsAfterSwap(_ a: GridPosition, _ b: GridPosition) -> Set<GridPosition>? {
+        guard let kindA = tile(at: a)?.kind, let kindB = tile(at: b)?.kind else { return nil }
+        var kinds: [[GemKind?]] = Array(
+            repeating: Array(repeating: nil, count: cols),
+            count: rows
+        )
+        for tile in tiles {
+            kinds[tile.position.row][tile.position.col] = tile.kind
+        }
+        kinds[a.row][a.col] = kindB
+        kinds[b.row][b.col] = kindA
+
+        var matched: Set<GridPosition> = []
+        matched.formUnion(runPositions(containing: a, in: kinds))
+        matched.formUnion(runPositions(containing: b, in: kinds))
+        return matched.isEmpty ? nil : matched
+    }
+
+    private func runPositions(containing position: GridPosition, in kinds: [[GemKind?]]) -> Set<GridPosition> {
+        guard let kind = kinds[position.row][position.col] else { return [] }
+        var result: Set<GridPosition> = []
+
+        var horizontal: [GridPosition] = [position]
+        var c = position.col - 1
+        while c >= 0, kinds[position.row][c] == kind {
+            horizontal.append(GridPosition(row: position.row, col: c))
+            c -= 1
+        }
+        c = position.col + 1
+        while c < cols, kinds[position.row][c] == kind {
+            horizontal.append(GridPosition(row: position.row, col: c))
+            c += 1
+        }
+        if horizontal.count >= 3 {
+            result.formUnion(horizontal)
+        }
+
+        var vertical: [GridPosition] = [position]
+        var r = position.row - 1
+        while r >= 0, kinds[r][position.col] == kind {
+            vertical.append(GridPosition(row: r, col: position.col))
+            r -= 1
+        }
+        r = position.row + 1
+        while r < rows, kinds[r][position.col] == kind {
+            vertical.append(GridPosition(row: r, col: position.col))
+            r += 1
+        }
+        if vertical.count >= 3 {
+            result.formUnion(vertical)
+        }
+
+        return result
+    }
+
+    private func reshuffleKinds(avoidingMatches: Bool) {
+        let order = tiles.indices.shuffled()
+        var newKinds = order.map { tiles[$0].kind }.shuffled()
+
+        if avoidingMatches {
+            for attempt in 0..<30 {
+                var ok = true
+                var trial = tiles
+                for (offset, tileIndex) in order.enumerated() {
+                    trial[tileIndex].kind = newKinds[offset]
+                }
+                // Build temporary board kinds by position
+                var kinds: [[GemKind?]] = Array(
+                    repeating: Array(repeating: nil, count: cols),
+                    count: rows
+                )
+                for tile in trial {
+                    kinds[tile.position.row][tile.position.col] = tile.kind
+                }
+                for tile in trial {
+                    if hasMatch(at: tile.position, in: kinds) {
+                        ok = false
+                        break
+                    }
+                }
+                if ok {
+                    for (offset, tileIndex) in order.enumerated() {
+                        tiles[tileIndex].kind = newKinds[offset]
+                    }
+                    return
+                }
+                newKinds.shuffle()
+                _ = attempt
+            }
+        }
+
+        for (offset, tileIndex) in order.enumerated() {
+            tiles[tileIndex].kind = newKinds[offset]
+        }
+    }
+
+    private func wouldCreateMatch(kind: GemKind, at position: GridPosition) -> Bool {
+        if position.col >= 2 {
+            let left1 = matchableKind(at: GridPosition(row: position.row, col: position.col - 1))
+            let left2 = matchableKind(at: GridPosition(row: position.row, col: position.col - 2))
+            if left1 == kind && left2 == kind { return true }
+        }
+        if position.row >= 2 {
+            let up1 = matchableKind(at: GridPosition(row: position.row - 1, col: position.col))
+            let up2 = matchableKind(at: GridPosition(row: position.row - 2, col: position.col))
+            if up1 == kind && up2 == kind { return true }
+        }
+        return false
+    }
+
+    private func matchableKind(at position: GridPosition) -> GemKind? {
+        guard isValid(position), !obstacles[position.row][position.col].isStone else { return nil }
+        return tile(at: position)?.kind
+    }
+
+    // MARK: - Swap & cascade
+
+    private func performSwap(from: GridPosition, to: GridPosition) async {
+        isBusy = true
+        cancelIdleHintTimer()
+        defer {
+            isBusy = false
+            if !isWon && !isLost {
+                scheduleIdleHint()
+            }
+        }
+
+        let fromSpecial = tile(at: from)?.special ?? .none
+        let toSpecial = tile(at: to)?.special ?? .none
+
+        swapTiles(from, to)
+        try? await Task.sleep(for: .milliseconds(160))
+
+        if fromSpecial != .none && toSpecial != .none {
+            spendMove()
+            var clearIDs = Set<UUID>()
+            if let a = board[to.row][to.col] { clearIDs.insert(a) }
+            if let b = board[from.row][from.col] { clearIDs.insert(b) }
+
+            let bothStripes = fromSpecial.isStripe && toSpecial.isStripe
+            let bothBombs = fromSpecial == .bomb && toSpecial == .bomb
+
+            if bothBombs {
+                clearIDs = Set(allClearableGemIDs())
+                lastMessage = L10n.tr("game.msg.total_blast")
+                GameFeedback.specialCombo()
+            } else if bothStripes {
+                clearIDs.formUnion(idsInRow(from.row))
+                clearIDs.formUnion(idsInRow(to.row))
+                clearIDs.formUnion(idsInCol(from.col))
+                clearIDs.formUnion(idsInCol(to.col))
+                clearIDs = expandSpecialClears(clearIDs)
+                lastMessage = L10n.tr("game.msg.cross_blast")
+                GameFeedback.specialCombo()
+            } else {
+                clearIDs = expandSpecialClears(clearIDs)
+            }
+
+            await resolveCascades(clearIDs: clearIDs, preferredSpawn: to, createSpecials: false)
+            await ensurePlayableBoardWithNotice()
+            evaluateEndState()
+            return
+        }
+
+        let runs = findMatchRuns()
+        if runs.isEmpty {
+            let movedSpecial = tile(at: to)?.special ?? .none
+            if movedSpecial != .none, let id = board[to.row][to.col] {
+                spendMove()
+                let clearIDs = expandSpecialClears([id])
+                await resolveCascades(clearIDs: clearIDs, preferredSpawn: to, createSpecials: false)
+                await ensurePlayableBoardWithNotice()
+                evaluateEndState()
+                return
+            }
+
+            swapTiles(from, to)
+            lastMessage = L10n.tr("game.msg.no_match")
+            GameFeedback.invalidMove()
+            try? await Task.sleep(for: .milliseconds(220))
+            lastMessage = nil
+            return
+        }
+
+        spendMove()
+        var clearIDs = Set(runs.flatMap(\.ids))
+        clearIDs = expandSpecialClears(clearIDs)
+        await resolveCascades(clearIDs: clearIDs, preferredSpawn: to, createSpecials: true, matchRuns: runs)
+        await ensurePlayableBoardWithNotice()
+        evaluateEndState()
+    }
+
+    private func swapTiles(_ a: GridPosition, _ b: GridPosition) {
+        guard let idA = board[a.row][a.col], let idB = board[b.row][b.col] else { return }
+        board[a.row][a.col] = idB
+        board[b.row][b.col] = idA
+
+        let obsA = obstacles[a.row][a.col]
+        let obsB = obstacles[b.row][b.col]
+        // Ice moves with gem; chain/stone shouldn't be swappable
+        obstacles[a.row][a.col] = obsB
+        obstacles[b.row][b.col] = obsA
+
+        if let indexA = index(of: idA) {
+            tiles[indexA].position = b
+        }
+        if let indexB = index(of: idB) {
+            tiles[indexB].position = a
+        }
+    }
+
+    private func resolveCascades(
+        clearIDs: Set<UUID>,
+        preferredSpawn: GridPosition?,
+        createSpecials: Bool,
+        matchRuns: [MatchRun] = []
+    ) async {
+        var pending = clearIDs
+        var combo = 1
+        var runsForSpecials = matchRuns
+        var spawnHint = preferredSpawn
+        var allowSpecialCreation = createSpecials
+
+        while !pending.isEmpty {
+            var toRemove = pending
+            var createdSpecialMessage: String?
+
+            if allowSpecialCreation {
+                let plans = specialPlans(from: runsForSpecials, preferred: spawnHint, excluding: [])
+                for plan in plans {
+                    toRemove.remove(plan.keepID)
+                    if let idx = index(of: plan.keepID) {
+                        tiles[idx].special = plan.special
+                        createdSpecialMessage = plan.special.label
+                    }
+                }
+            }
+
+            let hitPositions = positions(for: toRemove)
+            let colorMatchedIDs = Set(runsForSpecials.flatMap(\.ids))
+            applyObstacleHits(
+                clearIDs: &toRemove,
+                hitPositions: hitPositions,
+                colorMatchedIDs: colorMatchedIDs
+            )
+
+            registerCollections(for: toRemove)
+
+            clearingIDs = toRemove
+            let points = max(toRemove.count, hitPositions.count) * 50 * combo
+            score += points
+
+            if let createdSpecialMessage {
+                lastMessage = L10n.trf("game.msg.special_points", createdSpecialMessage, points)
+            } else if combo > 1 {
+                lastMessage = L10n.trf("game.msg.combo", combo, points)
+            } else {
+                lastMessage = L10n.trf("game.msg.points", points)
+            }
+
+            GameFeedback.match(combo: combo, createdSpecial: createdSpecialMessage != nil)
+            try? await Task.sleep(for: .milliseconds(280))
+
+            remove(ids: toRemove)
+            clearingIDs = []
+
+            if goalSatisfied {
+                lastMessage = nil
+                return
+            }
+
+            applyGravity()
+            try? await Task.sleep(for: .milliseconds(200))
+            spawnNewGems()
+            try? await Task.sleep(for: .milliseconds(200))
+
+            runsForSpecials = findMatchRuns()
+            if runsForSpecials.isEmpty {
+                pending = []
+            } else {
+                pending = expandSpecialClears(Set(runsForSpecials.flatMap(\.ids)))
+            }
+
+            spawnHint = nil
+            allowSpecialCreation = true
+            combo += 1
+        }
+    }
+
+    private func positions(for ids: Set<UUID>) -> Set<GridPosition> {
+        Set(tiles.filter { ids.contains($0.id) }.map(\.position))
+    }
+
+    /// Ice: absorb hit and keep gem when cleared.
+    /// Chain: breaks only if the chained gem is part of a real color match (3+);
+    /// specials alone cannot break a chain. Adjacent stones take damage.
+    private func applyObstacleHits(
+        clearIDs: inout Set<UUID>,
+        hitPositions: Set<GridPosition>,
+        colorMatchedIDs: Set<UUID>
+    ) {
+        var protected: Set<UUID> = []
+
+        // Break chains only for gems that belong to an actual color match run.
+        for id in colorMatchedIDs {
+            guard let tile = tiles.first(where: { $0.id == id }) else { continue }
+            let r = tile.position.row
+            let c = tile.position.col
+            if case .chain = obstacles[r][c] {
+                obstacles[r][c] = .none
+                protected.insert(id)
+            }
+        }
+
+        for id in clearIDs {
+            guard let tile = tiles.first(where: { $0.id == id }) else { continue }
+            let r = tile.position.row
+            let c = tile.position.col
+            switch obstacles[r][c] {
+            case .ice(let remaining):
+                let next = remaining - 1
+                obstacles[r][c] = next <= 0 ? .none : .ice(remaining: next)
+                protected.insert(id)
+            case .chain:
+                // Still chained (not color-matched): survive special clears.
+                protected.insert(id)
+            case .none, .stone:
+                break
+            }
+        }
+
+        clearIDs.subtract(protected)
+
+        var stoneHits: Set<GridPosition> = []
+        for pos in hitPositions {
+            for dr in -1...1 {
+                for dc in -1...1 where abs(dr) + abs(dc) == 1 {
+                    let n = GridPosition(row: pos.row + dr, col: pos.col + dc)
+                    guard isValid(n), case .stone = obstacles[n.row][n.col] else { continue }
+                    stoneHits.insert(n)
+                }
+            }
+        }
+
+        for pos in stoneHits {
+            if case .stone(let remaining) = obstacles[pos.row][pos.col] {
+                let next = remaining - 1
+                if next <= 0 {
+                    obstacles[pos.row][pos.col] = .none
+                } else {
+                    obstacles[pos.row][pos.col] = .stone(remaining: next)
+                }
+            }
+        }
+    }
+
+    private func registerCollections(for ids: Set<UUID>) {
+        guard case .collect(let kind, _) = level.goal else { return }
+        let gained = tiles.reduce(into: 0) { partial, tile in
+            if ids.contains(tile.id), tile.kind == kind {
+                partial += 1
+            }
+        }
+        collectedCount += gained
+    }
+
+    private var goalSatisfied: Bool {
+        switch level.goal {
+        case .reachScore(let target):
+            return score >= target
+        case .collect(_, let count):
+            return collectedCount >= count
+        }
+    }
+
+    private struct SpecialPlan {
+        let keepID: UUID
+        let special: GemSpecial
+    }
+
+    private func specialPlans(
+        from runs: [MatchRun],
+        preferred: GridPosition?,
+        excluding: Set<UUID>
+    ) -> [SpecialPlan] {
+        var usedIDs: Set<UUID> = excluding
+        var plans: [SpecialPlan] = []
+        let sorted = runs.sorted { $0.count > $1.count }
+        for run in sorted where run.count >= 4 {
+            guard let keepID = chooseKeepID(in: run, preferred: preferred, used: usedIDs) else { continue }
+            let special: GemSpecial = run.count >= 5 ? .bomb : (run.isHorizontal ? .stripeCol : .stripeRow)
+            plans.append(SpecialPlan(keepID: keepID, special: special))
+            usedIDs.insert(keepID)
+        }
+        return plans
+    }
+
+    private func chooseKeepID(in run: MatchRun, preferred: GridPosition?, used: Set<UUID>) -> UUID? {
+        if let preferred,
+           let index = run.positions.firstIndex(of: preferred),
+           !used.contains(run.ids[index]) {
+            return run.ids[index]
+        }
+        let middle = run.ids.count / 2
+        if !used.contains(run.ids[middle]) {
+            return run.ids[middle]
+        }
+        return run.ids.first { !used.contains($0) }
+    }
+
+    private func expandSpecialClears(_ initial: Set<UUID>) -> Set<UUID> {
+        var result = initial
+        var queue = Array(initial)
+
+        while let id = queue.popLast() {
+            guard let tile = tiles.first(where: { $0.id == id }) else { continue }
+            let extras: [UUID]
+            switch tile.special {
+            case .none:
+                continue
+            case .stripeRow:
+                extras = idsInRow(tile.position.row)
+            case .stripeCol:
+                extras = idsInCol(tile.position.col)
+            case .bomb:
+                extras = idsInBomb(around: tile.position)
+            }
+            for extra in extras where !result.contains(extra) {
+                result.insert(extra)
+                queue.append(extra)
+            }
+        }
+        return result
+    }
+
+    private func idsInRow(_ row: Int) -> [UUID] {
+        (0..<cols).compactMap { col in
+            guard !obstacles[row][col].isStone else { return nil }
+            return board[row][col]
+        }
+    }
+
+    private func idsInCol(_ col: Int) -> [UUID] {
+        (0..<rows).compactMap { row in
+            guard !obstacles[row][col].isStone else { return nil }
+            return board[row][col]
+        }
+    }
+
+    private func idsInBomb(around center: GridPosition) -> [UUID] {
+        var ids: [UUID] = []
+        for row in (center.row - 1)...(center.row + 1) {
+            for col in (center.col - 1)...(center.col + 1) {
+                let position = GridPosition(row: row, col: col)
+                guard isValid(position), !obstacles[row][col].isStone, let id = board[row][col] else { continue }
+                ids.append(id)
+            }
+        }
+        return ids
+    }
+
+    private func allClearableGemIDs() -> [UUID] {
+        tiles.compactMap { tile in
+            obstacles[tile.position.row][tile.position.col].isStone ? nil : tile.id
+        }
+    }
+
+    private func remove(ids: Set<UUID>) {
+        for id in ids {
+            if let tile = tiles.first(where: { $0.id == id }) {
+                board[tile.position.row][tile.position.col] = nil
+                // Keep ice/chain cleared already; don't clear stone here
+                if !obstacles[tile.position.row][tile.position.col].isStone {
+                    // gem gone; ice/chain already handled
+                }
+            }
+        }
+        tiles.removeAll { ids.contains($0.id) }
+    }
+
+    private func applyGravity() {
+        for col in 0..<cols {
+            var stack: [(id: UUID, obstacle: CellObstacle)] = []
+            for row in stride(from: rows - 1, through: 0, by: -1) {
+                if obstacles[row][col].isStone { continue }
+                if let id = board[row][col] {
+                    // Ice and chain stay attached to the gem while falling.
+                    let carried: CellObstacle
+                    switch obstacles[row][col] {
+                    case .ice, .chain:
+                        carried = obstacles[row][col]
+                    case .none, .stone:
+                        carried = .none
+                    }
+                    stack.append((id, carried))
+                    board[row][col] = nil
+                    obstacles[row][col] = .none
+                }
+            }
+
+            var writeRow = rows - 1
+            var indexInStack = 0
+            while writeRow >= 0 && indexInStack < stack.count {
+                if obstacles[writeRow][col].isStone {
+                    writeRow -= 1
+                    continue
+                }
+                let entry = stack[indexInStack]
+                board[writeRow][col] = entry.id
+                obstacles[writeRow][col] = entry.obstacle
+                if let idx = index(of: entry.id) {
+                    tiles[idx].position = GridPosition(row: writeRow, col: col)
+                }
+                indexInStack += 1
+                writeRow -= 1
+            }
+        }
+    }
+
+    private func spawnNewGems() {
+        for col in 0..<cols {
+            for row in 0..<rows {
+                if obstacles[row][col].isStone { continue }
+                if board[row][col] == nil {
+                    let position = GridPosition(row: row, col: col)
+                    let gem = GemTile(kind: .random(), position: position)
+                    tiles.append(gem)
+                    board[row][col] = gem.id
+                    obstacles[row][col] = .none
+                }
+            }
+        }
+    }
+
+    private func findMatchRuns() -> [MatchRun] {
+        var runs: [MatchRun] = []
+
+        for row in 0..<rows {
+            var ids: [UUID] = []
+            var positions: [GridPosition] = []
+            var runKind: GemKind?
+
+            for col in 0..<cols {
+                let position = GridPosition(row: row, col: col)
+                guard let kind = matchableKind(at: position), let id = board[row][col] else {
+                    if ids.count >= 3 {
+                        runs.append(MatchRun(ids: ids, positions: positions, kind: runKind!, isHorizontal: true))
+                    }
+                    ids = []; positions = []; runKind = nil
+                    continue
+                }
+                if kind == runKind {
+                    ids.append(id); positions.append(position)
+                } else {
+                    if ids.count >= 3 {
+                        runs.append(MatchRun(ids: ids, positions: positions, kind: runKind!, isHorizontal: true))
+                    }
+                    ids = [id]; positions = [position]; runKind = kind
+                }
+            }
+            if ids.count >= 3, let runKind {
+                runs.append(MatchRun(ids: ids, positions: positions, kind: runKind, isHorizontal: true))
+            }
+        }
+
+        for col in 0..<cols {
+            var ids: [UUID] = []
+            var positions: [GridPosition] = []
+            var runKind: GemKind?
+
+            for row in 0..<rows {
+                let position = GridPosition(row: row, col: col)
+                guard let kind = matchableKind(at: position), let id = board[row][col] else {
+                    if ids.count >= 3 {
+                        runs.append(MatchRun(ids: ids, positions: positions, kind: runKind!, isHorizontal: false))
+                    }
+                    ids = []; positions = []; runKind = nil
+                    continue
+                }
+                if kind == runKind {
+                    ids.append(id); positions.append(position)
+                } else {
+                    if ids.count >= 3 {
+                        runs.append(MatchRun(ids: ids, positions: positions, kind: runKind!, isHorizontal: false))
+                    }
+                    ids = [id]; positions = [position]; runKind = kind
+                }
+            }
+            if ids.count >= 3, let runKind {
+                runs.append(MatchRun(ids: ids, positions: positions, kind: runKind, isHorizontal: false))
+            }
+        }
+
+        return runs
+    }
+
+    private func evaluateEndState() {
+        if goalSatisfied {
+            cancelIdleHintTimer()
+            hintPositions = []
+            isWon = true
+            earnedStars = StarRating.calculate(movesLeft: movesLeft, maxMoves: level.moves)
+            lastMessage = L10n.tr("game.msg.level_complete")
+            GameFeedback.win()
+        } else if movesLeft <= 0 {
+            cancelIdleHintTimer()
+            hintPositions = []
+            isLost = true
+            earnedStars = 0
+            lastMessage = L10n.tr("game.msg.moves_over")
+            GameFeedback.lose()
+        }
+    }
+}

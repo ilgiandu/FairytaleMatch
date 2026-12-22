@@ -1,0 +1,318 @@
+import SwiftUI
+
+struct GemCellView: View {
+    let kind: GemKind
+    let special: GemSpecial
+    let obstacle: CellObstacle
+    let isSelected: Bool
+    let isHinted: Bool
+    let isClearing: Bool
+    @Environment(\.boardTheme) private var boardTheme
+
+    var body: some View {
+        ZStack {
+            // Primordial + Shadow Sea trays already include recessed wells.
+            if boardTheme != .gems && boardTheme != .marineRelics {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: wellColors,
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .shadow(
+                        color: glow.opacity(isSelected ? 0.75 : (isHinted ? 0.55 : 0.35)),
+                        radius: isSelected ? 12 : (isHinted ? 8 : 4),
+                        y: 2
+                    )
+            }
+
+            gemGlyph
+
+            specialOverlay
+                .allowsHitTesting(false)
+
+            obstacleOverlay
+
+            if let rim = cellRim {
+                RoundedRectangle(cornerRadius: boardTheme == .marineRelics || boardTheme == .gems ? 10 : 14, style: .continuous)
+                    .stroke(rim.color, lineWidth: rim.width)
+            }
+        }
+        .scaleEffect(restScale)
+        .modifier(ClearPopModifier(isClearing: isClearing, flash: glow))
+        .rotationEffect(.degrees(isClearing ? 12 : 0))
+        .modifier(HintPulseModifier(isActive: isHinted && !isClearing))
+    }
+
+    private var restScale: CGFloat {
+        if boardTheme == .gems || boardTheme == .marineRelics {
+            if isSelected { return 1.06 }
+            if isHinted { return 1.02 }
+            return 1.0
+        }
+        if isSelected { return 1.08 }
+        if isHinted { return 1.05 }
+        return 1
+    }
+
+    @ViewBuilder
+    private var gemGlyph: some View {
+        Image(tokenImageName)
+            .renderingMode(.original)
+            .resizable()
+            .scaledToFit()
+            .padding(boardTheme == .gems || boardTheme == .marineRelics ? 1.2 : 4)
+            .shadow(
+                color: .black.opacity(boardTheme == .gems || boardTheme == .marineRelics ? (isSelected ? 0.55 : 0.7) : 0.35),
+                radius: boardTheme == .gems || boardTheme == .marineRelics ? (isSelected ? 3 : 1.2) : 1.5,
+                y: boardTheme == .gems || boardTheme == .marineRelics ? (isSelected ? 2 : 0.5) : 1
+            )
+    }
+
+    private var tokenImageName: String {
+        switch boardTheme {
+        case .gems:
+            if case .ice(let remaining) = obstacle {
+                return kind.icedGemAssetName(remaining: remaining)
+            }
+            if case .chain = obstacle {
+                return kind.chainedGemAssetName
+            }
+            switch special {
+            case .stripeRow: return kind.stripeRowAssetName
+            case .stripeCol: return kind.stripeColAssetName
+            case .bomb: return "GemBomb"
+            case .none: return kind.gemAssetName
+            }
+        case .marineRelics:
+            if case .ice(let remaining) = obstacle {
+                return kind.foamedRelicAssetName(remaining: remaining)
+            }
+            if case .chain = obstacle {
+                return kind.tentacledRelicAssetName
+            }
+            switch special {
+            case .stripeRow: return kind.relicStripeRowAssetName
+            case .stripeCol: return kind.relicStripeColAssetName
+            case .bomb: return "RelicBomb"
+            case .none: return kind.relicAssetName
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var obstacleOverlay: some View {
+        // Primordial + Shadow Sea bake ice/foam and chain/tentacle into token art.
+        EmptyView()
+    }
+
+    private var cellRim: (color: Color, width: CGFloat)? {
+        if isHinted {
+            return (Color.yellow.opacity(0.9), 3)
+        }
+        if boardTheme == .gems || boardTheme == .marineRelics {
+            if isSelected || special != .none {
+                return (
+                    .white.opacity(isSelected ? (special == .none ? 0.85 : 1) : 0.65),
+                    isSelected || special != .none ? 2.8 : 1
+                )
+            }
+            return nil
+        }
+        return (
+            .white.opacity(isSelected ? 0.85 : 0.22),
+            isSelected || special != .none ? 2.8 : 1
+        )
+    }
+
+    @ViewBuilder
+    private var specialOverlay: some View {
+        // Stripe direction arrows sit on baked special art (gems + relics).
+        switch special {
+        case .stripeRow:
+            StripeDirectionArrows(vertical: false)
+        case .stripeCol:
+            StripeDirectionArrows(vertical: true)
+        case .bomb, .none:
+            EmptyView()
+        }
+    }
+
+    private var wellColors: [Color] {
+        switch boardTheme {
+        case .gems:
+            let tint = kind.swatchColor(theme: .gems)
+            return [tint.opacity(0.28), tint.opacity(0.12)]
+        case .marineRelics:
+            switch kind {
+            case .ruby:
+                return [Color(red: 0.98, green: 0.58, blue: 0.48), Color(red: 0.75, green: 0.28, blue: 0.32)]
+            case .sapphire:
+                return [Color(red: 0.92, green: 0.96, blue: 1.0), Color(red: 0.55, green: 0.72, blue: 0.95)]
+            case .emerald:
+                return [Color(red: 0.35, green: 0.88, blue: 0.82), Color(red: 0.08, green: 0.52, blue: 0.55)]
+            case .topaz:
+                return [Color(red: 1.0, green: 0.82, blue: 0.42), Color(red: 0.92, green: 0.48, blue: 0.15)]
+            case .amethyst:
+                return [Color(red: 0.55, green: 0.62, blue: 1.0), Color(red: 0.28, green: 0.32, blue: 0.78)]
+            case .amber:
+                return [Color(red: 0.55, green: 0.82, blue: 0.92), Color(red: 0.2, green: 0.48, blue: 0.68)]
+            }
+        }
+    }
+
+    private var glow: Color {
+        kind.swatchColor(theme: boardTheme)
+    }
+}
+
+/// High-contrast direction marks so striped specials read as row vs column clears.
+private struct StripeDirectionArrows: View {
+    let vertical: Bool
+
+    var body: some View {
+        Group {
+            if vertical {
+                VStack {
+                    arrow
+                    Spacer(minLength: 0)
+                    arrow.rotationEffect(.degrees(180))
+                }
+            } else {
+                HStack {
+                    arrow.rotationEffect(.degrees(-90))
+                    Spacer(minLength: 0)
+                    arrow.rotationEffect(.degrees(90))
+                }
+            }
+        }
+        .padding(1)
+    }
+
+    private var arrow: some View {
+        Image(systemName: "arrowtriangle.up.fill")
+            .font(.system(size: 10, weight: .black))
+            .foregroundStyle(
+                LinearGradient(
+                    colors: [.white, Color(red: 1.0, green: 0.92, blue: 0.45)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .shadow(color: .black.opacity(0.95), radius: 0, y: 1)
+            .shadow(color: .black.opacity(0.8), radius: 1.2)
+    }
+}
+
+/// Soft pulse while idle-hint tiles are highlighted.
+private struct HintPulseModifier: ViewModifier {
+    let isActive: Bool
+    @State private var pulsed = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isActive ? (pulsed ? 1 : 0.82) : 1)
+            .onChange(of: isActive) { _, active in
+                pulsed = false
+                guard active else { return }
+                withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
+                    pulsed = true
+                }
+            }
+            .onAppear {
+                guard isActive else { return }
+                withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
+                    pulsed = true
+                }
+            }
+    }
+}
+
+/// Simple curling tentacle for Mare d'Ombra chain-equivalent.
+private struct TentacleGlyph: View {
+    var body: some View {
+        Canvas { context, size in
+            let w = size.width
+            let h = size.height
+            var path = Path()
+            path.move(to: CGPoint(x: w * 0.55, y: h * 0.08))
+            path.addCurve(
+                to: CGPoint(x: w * 0.35, y: h * 0.55),
+                control1: CGPoint(x: w * 0.85, y: h * 0.22),
+                control2: CGPoint(x: w * 0.15, y: h * 0.32)
+            )
+            path.addCurve(
+                to: CGPoint(x: w * 0.62, y: h * 0.92),
+                control1: CGPoint(x: w * 0.55, y: h * 0.72),
+                control2: CGPoint(x: w * 0.85, y: h * 0.78)
+            )
+            context.stroke(
+                path,
+                with: .foreground,
+                style: StrokeStyle(lineWidth: max(2.2, w * 0.18), lineCap: .round, lineJoin: .round)
+            )
+            // suction cups
+            for t in [0.25, 0.45, 0.65] as [CGFloat] {
+                let y = h * (0.2 + t * 0.55)
+                let x = w * (0.35 + t * 0.15)
+                let cup = Path(ellipseIn: CGRect(x: x - 1.5, y: y - 1.5, width: 3, height: 3))
+                context.fill(cup, with: .foreground)
+            }
+        }
+    }
+}
+
+struct StoneCellView: View {
+    let remaining: Int
+    var theme: BoardTheme = .gems
+
+    var body: some View {
+        Group {
+            if theme == .gems {
+                Image(remaining <= 1 ? "ObstacleStoneCracked" : "ObstacleStone")
+                    .resizable()
+                    .scaledToFit()
+                    .padding(1)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            } else {
+                Image(remaining <= 1 ? "ObstacleCoralCracked" : "ObstacleCoral")
+                    .renderingMode(.original)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(1)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private var legacyStone: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 1.0, green: 0.45, blue: 0.48),
+                            Color(red: 0.72, green: 0.18, blue: 0.35),
+                            Color(red: 0.95, green: 0.55, blue: 0.35)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            Image(systemName: "leaf.fill")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(.white.opacity(0.85))
+                .rotationEffect(.degrees(-18))
+            Text("\(remaining)")
+                .font(.system(size: 11, weight: .black, design: .rounded))
+                .foregroundStyle(.white)
+                .padding(4)
+                .background(Color.black.opacity(0.35), in: Circle())
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(4)
+        }
+    }
+}
