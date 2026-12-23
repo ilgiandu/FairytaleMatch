@@ -102,7 +102,7 @@ private final class TonePlayer {
             let format = AVAudioFormat(standardFormatWithSampleRate: 22_050, channels: 1)!
             engine.connect(player, to: engine.mainMixerNode, format: format)
             engine.mainMixerNode.outputVolume = 1
-            try engine.start()
+            try await AppAudioSession.startEngine(engine)
             player.play()
 
             self.engine = engine
@@ -150,10 +150,14 @@ private final class TonePlayer {
             ) else { return }
 
             if !engine.isRunning {
-                try? engine.start()
-                player.play()
+                Task { @MainActor in
+                    try? await AppAudioSession.startEngine(engine)
+                    player.play()
+                    Self.enqueue(buffer, on: player)
+                }
+                return
             }
-            player.scheduleBuffer(buffer, completionHandler: nil)
+            Self.enqueue(buffer, on: player)
         }
 
         if delay > 0 {
@@ -164,6 +168,10 @@ private final class TonePlayer {
         } else {
             work()
         }
+    }
+
+    private static func enqueue(_ buffer: AVAudioPCMBuffer, on player: AVAudioPlayerNode) {
+        player.scheduleBuffer(buffer, completionHandler: nil)
     }
 
     private static func makeBuffer(

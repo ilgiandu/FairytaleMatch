@@ -30,6 +30,31 @@ enum AppAudioSession {
         }
     }
 
+    /// `AVAudioPlayer.prepareToPlay()` can implicitly activate the session.
+    /// Keep that work off the main thread so it does not trip the hang-risk check.
+    static func prepareToPlay(_ player: AVAudioPlayer) async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                player.prepareToPlay()
+                continuation.resume()
+            }
+        }
+    }
+
+    /// `AVAudioEngine.start()` can also implicitly activate the session on the main thread.
+    static func startEngine(_ engine: AVAudioEngine) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    try engine.start()
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
     private static func activate(_ session: AVAudioSession) async throws {
         if #available(iOS 27.0, *) {
             let activated = try await session.activate()

@@ -26,7 +26,7 @@ final class HubMusicPlayer {
             let player = try AVAudioPlayer(contentsOf: url)
             player.numberOfLoops = -1
             player.volume = 0.55
-            player.prepareToPlay()
+            await AppAudioSession.prepareToPlay(player)
             self.player = player
             syncPlayback()
         } catch {
