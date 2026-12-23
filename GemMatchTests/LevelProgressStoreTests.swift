@@ -88,4 +88,55 @@ final class LevelProgressStoreTests: XCTestCase {
         store.refreshDailyStampStreak(date: day4, calendar: calendar)
         XCTAssertEqual(store.dailyStampCount, 0)
     }
+
+    func testShadowSeaStaysLockedUntilPrimordialFinale() {
+        XCTAssertEqual(
+            AdventureCatalog.adventure(id: AdventureID.shadowSea)?.unlockAfterPrimordialLevel,
+            50
+        )
+        XCTAssertFalse(store.isAdventurePlayable(id: AdventureID.shadowSea))
+        XCTAssertTrue(store.isAdventurePlayable(id: AdventureID.primordial))
+        XCTAssertFalse(store.isAdventurePlayable(id: AdventureID.emberPeaks))
+        XCTAssertFalse(store.isAdventurePlayable(id: AdventureID.jadeGrove))
+
+        for levelID in 1...10 {
+            store.markCleared(levelID, stars: 2)
+        }
+        XCTAssertTrue(store.isChapterCleared(1, adventureID: AdventureID.primordial))
+        XCTAssertFalse(
+            store.isAdventurePlayable(id: AdventureID.shadowSea),
+            "Clearing chapter 1 must not unlock Sea of Shadows"
+        )
+
+        for levelID in 11...49 {
+            store.markCleared(levelID, stars: 1)
+        }
+        XCTAssertFalse(store.isAdventurePlayable(id: AdventureID.shadowSea))
+
+        store.markCleared(50, stars: 3)
+        XCTAssertTrue(store.isChapterCleared(5, adventureID: AdventureID.primordial))
+        XCTAssertTrue(store.isAdventurePlayable(id: AdventureID.shadowSea))
+        XCTAssertEqual(store.stars(for: 50), 3)
+        XCTAssertEqual(store.clearedLevels.count, 50)
+    }
+
+    func testShadowSeaUnlocksImmediatelyWhenPrimordialAlreadyCleared() {
+        defaults.set(Array(1...50), forKey: "gemmatch.clearedLevels")
+        defaults.set(50, forKey: "gemmatch.unlockedLevel")
+        var stars: [String: Int] = [:]
+        for levelID in 1...50 {
+            stars[String(levelID)] = 2
+        }
+        defaults.set(stars, forKey: "gemmatch.levelStars")
+        defaults.set(true, forKey: "gemmatch.starterBoostersGranted")
+
+        let reloaded = LevelProgressStore(defaults: defaults)
+        reloaded.selectAdventure(AdventureID.primordial)
+        XCTAssertEqual(reloaded.clearedLevels.count, 50)
+        XCTAssertEqual(reloaded.stars(for: 1), 2)
+        XCTAssertEqual(reloaded.totalStars, 100)
+        XCTAssertTrue(reloaded.isAdventurePlayable(id: AdventureID.shadowSea))
+        XCTAssertFalse(reloaded.isAdventurePlayable(id: AdventureID.emberPeaks))
+        XCTAssertFalse(reloaded.isAdventurePlayable(id: AdventureID.jadeGrove))
+    }
 }

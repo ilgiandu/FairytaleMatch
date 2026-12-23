@@ -308,7 +308,7 @@ final class LevelProgressStore {
 
     func isAdventurePlayable(_ adventure: AdventureDefinition) -> Bool {
         #if DEBUG
-        // God mode: unlock Primordial + Shadow Sea (even while store-gated as coming soon).
+        // God mode: unlock Primordial + Shadow Sea.
         if debugUnlockAllContent,
            adventure.id == AdventureID.primordial || adventure.id == AdventureID.shadowSea {
             return true

@@ -64,8 +64,8 @@ enum AdventureCatalog {
             id: AdventureID.shadowSea,
             titleKey: "adventure.shadow.title",
             subtitleKey: "adventure.shadow.subtitle",
-            // Coming Soon until the September release — keep nil so Release builds stay locked.
-            unlockAfterPrimordialLevel: nil,
+            // Unlocks after clearing the Primordial Crystal finale (level 50, end of chapter 5).
+            unlockAfterPrimordialLevel: 50,
             icon: .asset("GianduFace"),
             accentColors: ["indigo", "cyan"],
             tileBackdrop: "AdventureTileShadowSea"

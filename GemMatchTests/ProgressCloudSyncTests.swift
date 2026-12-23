@@ -219,9 +219,9 @@ final class ProgressCloudSyncTests: XCTestCase {
         XCTAssertEqual(lastDevice.updatedAt, 30)
     }
 
-    func testShadowSeaStaysLockedInReleaseCatalog() {
+    func testShadowSeaUnlocksAfterPrimordialFinale() {
         let shadow = AdventureCatalog.adventure(id: AdventureID.shadowSea)
-        XCTAssertNil(shadow?.unlockAfterPrimordialLevel)
+        XCTAssertEqual(shadow?.unlockAfterPrimordialLevel, 50)
         XCTAssertFalse(progress.isAdventurePlayable(id: AdventureID.shadowSea))
     }
 
