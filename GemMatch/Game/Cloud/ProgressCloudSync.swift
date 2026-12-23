@@ -10,6 +10,10 @@ final class ProgressCloudSync {
 
     private(set) var isCloudAvailable = false
     private(set) var didFinishInitialPull = false
+    private(set) var lastSynchronizeSucceeded = false
+    private(set) var lastSyncAt: Date?
+    private(set) var lastCloudReadSummary = "nessun payload"
+    private(set) var identityTokenPresent = false
 
     private var cloud: CloudKeyValueStoring
     private var defaults: UserDefaults
@@ -17,7 +21,9 @@ final class ProgressCloudSync {
     private weak var language: AppLanguageStore?
     private var storeKit: StoreKitService
     private var observer: NSObjectProtocol?
+    private var identityObserver: NSObjectProtocol?
     private var pushTask: Task<Void, Never>?
+    private var retryTask: Task<Void, Never>?
     private var now: () -> Date
     private var calendar: Calendar
     private let pushDelayNanoseconds: UInt64
@@ -57,54 +63,96 @@ final class ProgressCloudSync {
             self?.handleLocalChange(.settings)
         }
 
-        if cloud.isAvailable {
-            observeCloudChangesIfNeeded()
-        }
+        observeCloudChangesIfNeeded()
+        observeIdentityChangesIfNeeded()
         pullAndMerge(reason: .launch)
     }
 
     /// Call when the scene becomes active so a late iCloud sign-in can start syncing.
     func syncOnActive() {
-        if cloud.isAvailable {
-            observeCloudChangesIfNeeded()
-        }
+        observeCloudChangesIfNeeded()
         pullAndMerge(reason: .becameActive)
+    }
+
+    /// Push immediately when leaving the foreground so a following uninstall still has a payload.
+    func flush() {
+        pushTask?.cancel()
+        guard cloud.isAvailable else { return }
+        if didFinishInitialPull || defaults.bool(forKey: ProgressCloudKeys.Local.didFinishInitialPull) {
+            pushLocalToCloud()
+        } else {
+            pullAndMerge(reason: .launchTimeoutFallback)
+        }
+        refreshDiagnostics()
+    }
+
+    func refreshDiagnostics() {
+        identityTokenPresent = cloud.identityTokenPresent
+        isCloudAvailable = cloud.isAvailable
+        lastSynchronizeSucceeded = cloud.lastSynchronizeSucceeded
+        if let snapshot = readCloudSnapshot() {
+            lastCloudReadSummary = Self.summary(for: snapshot)
+        } else if cloud.data(forKey: ProgressCloudKeys.payload) != nil {
+            lastCloudReadSummary = "payload presente ma non decodificabile"
+        } else {
+            lastCloudReadSummary = "nessun payload"
+        }
+    }
+
+    var debugStatusLines: [String] {
+        let syncText: String
+        if let lastSyncAt {
+            syncText = lastSyncAt.formatted(date: .omitted, time: .standard)
+        } else {
+            syncText = "mai"
+        }
+        return [
+            "iCloud KVS: \(isCloudAvailable ? "sì" : "no")",
+            "Token iCloud Drive: \(identityTokenPresent ? "sì" : "no")",
+            "synchronize(): \(lastSynchronizeSucceeded ? "ok" : "no")",
+            "Ultimo sync: \(syncText)",
+            "Letto da iCloud: \(lastCloudReadSummary)"
+        ]
     }
 
     func pullAndMerge(reason: PullReason) {
         guard let progress, let language else { return }
 
-        isCloudAvailable = cloud.isAvailable
+        refreshDiagnostics()
         guard cloud.isAvailable else {
             // Rule 1: no iCloud → stay fully local, no errors, no prompts.
             didFinishInitialPull = true
             return
         }
 
-        _ = cloud.synchronize()
+        lastSynchronizeSucceeded = cloud.synchronize()
+        lastSyncAt = now()
 
         let local = exportLocalSnapshot(progress: progress, language: language)
         let cloudSnapshot = readCloudSnapshot()
+        refreshDiagnostics()
 
         if cloudSnapshot == nil {
-            // iCloud empty: keep every local value. Upload only after the initial pull
-            // window, otherwise a slow download could be overwritten by defaults.
+            // iCloud empty or not yet downloaded: keep every local value.
+            // Never upload a fresh/empty install over a payload that may still be in flight.
             let alreadyPulled = defaults.bool(forKey: ProgressCloudKeys.Local.didFinishInitialPull)
-            let mayUpload = reason == .externalChange
-                || reason == .launchTimeoutFallback
-                || alreadyPulled
-            if mayUpload {
-                var upload = local
-                if upload.inventory.updatedAt == 0 {
-                    upload.inventory.updatedAt = now().timeIntervalSince1970
-                    defaults.set(upload.inventory.updatedAt, forKey: ProgressCloudKeys.Local.inventoryUpdatedAt)
+            let timedOut = reason == .launchTimeoutFallback || reason == .externalChange || alreadyPulled
+            if timedOut {
+                if local.hasAnyCloudData {
+                    var upload = local
+                    if upload.inventory.updatedAt == 0 {
+                        upload.inventory.updatedAt = now().timeIntervalSince1970
+                        defaults.set(upload.inventory.updatedAt, forKey: ProgressCloudKeys.Local.inventoryUpdatedAt)
+                    }
+                    if upload.settings.updatedAt == 0 {
+                        upload.settings.updatedAt = now().timeIntervalSince1970
+                        defaults.set(upload.settings.updatedAt, forKey: ProgressCloudKeys.Local.settingsUpdatedAt)
+                    }
+                    writeCloudSnapshot(upload)
                 }
-                if upload.settings.updatedAt == 0 {
-                    upload.settings.updatedAt = now().timeIntervalSince1970
-                    defaults.set(upload.settings.updatedAt, forKey: ProgressCloudKeys.Local.settingsUpdatedAt)
-                }
-                writeCloudSnapshot(upload)
                 markInitialPullFinished()
+            } else {
+                scheduleCloudRetriesIfNeeded()
             }
             return
         }
@@ -128,6 +176,7 @@ final class ProgressCloudSync {
         writeCloudSnapshot(merged)
         defaults.set(true, forKey: ProgressCloudKeys.Local.didCompleteFirstInventorySync)
         markInitialPullFinished()
+        refreshDiagnostics()
     }
 
     // MARK: - Internals
@@ -218,7 +267,9 @@ final class ProgressCloudSync {
         if let versionData = try? JSONEncoder().encode(snapshot.schemaVersion) {
             cloud.set(versionData, forKey: ProgressCloudKeys.schemaVersion)
         }
-        _ = cloud.synchronize()
+        lastSynchronizeSucceeded = cloud.synchronize()
+        lastSyncAt = now()
+        lastCloudReadSummary = Self.summary(for: snapshot)
     }
 
     private func apply(
@@ -242,6 +293,7 @@ final class ProgressCloudSync {
     private func markInitialPullFinished() {
         didFinishInitialPull = true
         defaults.set(true, forKey: ProgressCloudKeys.Local.didFinishInitialPull)
+        retryTask?.cancel()
     }
 
     private func observeCloudChangesIfNeeded() {
@@ -255,19 +307,38 @@ final class ProgressCloudSync {
                 self?.handleExternalChange(notification)
             }
         }
+    }
 
+    private func observeIdentityChangesIfNeeded() {
+        guard identityObserver == nil else { return }
+        identityObserver = NotificationCenter.default.addObserver(
+            forName: .NSUbiquityIdentityDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.pullAndMerge(reason: .becameActive)
+            }
+        }
+    }
+
+    private func scheduleCloudRetriesIfNeeded() {
         guard schedulesLaunchTimeout else { return }
-        // If the initial KVS notification never arrives, merge whatever is cached.
-        Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
-            guard let self else { return }
-            if !self.didFinishInitialPull, self.cloud.isAvailable {
+        guard retryTask == nil else { return }
+        retryTask = Task { [weak self] in
+            let delays: [UInt64] = [500_000_000, 1_000_000_000, 1_500_000_000, 3_000_000_000]
+            for delay in delays {
+                try? await Task.sleep(nanoseconds: delay)
+                guard let self, !Task.isCancelled else { return }
+                if self.didFinishInitialPull { return }
                 if self.readCloudSnapshot() != nil {
                     self.pullAndMerge(reason: .externalChange)
-                } else {
-                    self.pullAndMerge(reason: .launchTimeoutFallback)
+                    return
                 }
             }
+            guard let self, !Task.isCancelled, !self.didFinishInitialPull else { return }
+            self.retryTask = nil
+            self.pullAndMerge(reason: .launchTimeoutFallback)
         }
     }
 
@@ -277,5 +348,15 @@ final class ProgressCloudSync {
             return
         }
         pullAndMerge(reason: .externalChange)
+    }
+
+    private static func summary(for snapshot: ProgressCloudSnapshot) -> String {
+        let primordial = snapshot.adventures[AdventureID.primordial] ?? .empty
+        let stars = primordial.starsByLevel.values.reduce(0, +)
+        let lives = snapshot.inventory.lives
+        let moves = snapshot.inventory.boosters["extraMoves"] ?? 0
+        let bombs = snapshot.inventory.boosters["bombPack"] ?? 0
+        let color = snapshot.inventory.boosters["colorBlast"] ?? 0
+        return "liv.\(primordial.unlockedLevel) stelle \(stars) vite \(lives) aiuti \(moves)/\(bombs)/\(color) completati \(primordial.clearedLevels.count)"
     }
 }

@@ -225,6 +225,79 @@ final class ProgressCloudSyncTests: XCTestCase {
         XCTAssertFalse(progress.isAdventurePlayable(id: AdventureID.shadowSea))
     }
 
+    func testCleanInstallRestoresLevelStarsLivesAndBoostersFromICloud() {
+        var remote = ProgressCloudSnapshot.empty(now: frozenNow)
+        remote.adventures[AdventureID.primordial] = AdventureCloudProgress(
+            unlockedLevel: 2,
+            clearedLevels: [1],
+            starsByLevel: ["1": 3],
+            seenIntros: [1],
+            seenOutros: []
+        )
+        remote.inventory.lives = 3
+        remote.inventory.boosters = ["extraMoves": 2, "bombPack": 4, "colorBlast": 1]
+        remote.inventory.updatedAt = frozenNow.timeIntervalSince1970
+        writeCloud(remote)
+
+        defaults.removePersistentDomain(forName: suiteName)
+        progress = LevelProgressStore(defaults: defaults)
+        progress.selectAdventure(AdventureID.primordial)
+        language = AppLanguageStore(defaults: defaults)
+        storeKit = StoreKitService(defaults: defaults, startListener: false)
+        sync = makeSync()
+
+        attachAndPull(reason: .externalChange)
+
+        XCTAssertEqual(progress.clearedLevels, [1])
+        XCTAssertEqual(progress.stars(for: 1), 3)
+        XCTAssertEqual(progress.highestUnlocked, 2)
+        XCTAssertEqual(progress.lives, 3)
+        XCTAssertEqual(progress.boosterCount(.extraMoves), 2)
+        XCTAssertEqual(progress.boosterCount(.bombPack), 4)
+        XCTAssertEqual(progress.boosterCount(.colorBlast), 1)
+        #if DEBUG
+        XCTAssertFalse(progress.debugUnlockAllContent)
+        #endif
+    }
+
+    func testEmptyCleanInstallDoesNotOverwriteExistingICloudPayload() {
+        var remote = ProgressCloudSnapshot.empty(now: frozenNow)
+        remote.adventures[AdventureID.primordial] = AdventureCloudProgress(
+            unlockedLevel: 3,
+            clearedLevels: [1, 2],
+            starsByLevel: ["1": 2, "2": 3],
+            seenIntros: [],
+            seenOutros: []
+        )
+        writeCloud(remote)
+
+        attachAndPull(reason: .launch)
+        XCTAssertEqual(decodeCloud()?.adventures[AdventureID.primordial]?.clearedLevels, [1, 2])
+
+        defaults.removePersistentDomain(forName: suiteName)
+        progress = LevelProgressStore(defaults: defaults)
+        language = AppLanguageStore(defaults: defaults)
+        storeKit = StoreKitService(defaults: defaults, startListener: false)
+        sync = makeSync()
+        attachAndPull(reason: .launchTimeoutFallback)
+
+        XCTAssertEqual(decodeCloud()?.adventures[AdventureID.primordial]?.clearedLevels, [1, 2])
+        XCTAssertEqual(progress.clearedLevels, [1, 2])
+        XCTAssertEqual(progress.stars(for: 2), 3)
+    }
+
+    func testDebugUnlockAllStartsOffOnCleanInstall() {
+        #if DEBUG
+        XCTAssertFalse(progress.debugUnlockAllContent)
+        progress.debugUnlockAllContent = true
+        XCTAssertTrue(progress.debugUnlockAllContent)
+        progress.debugUnlockAllContent = false
+        XCTAssertFalse(progress.debugUnlockAllContent)
+        let reloaded = LevelProgressStore(defaults: defaults)
+        XCTAssertFalse(reloaded.debugUnlockAllContent)
+        #endif
+    }
+
     // MARK: - Helpers
 
     private func makeSync() -> ProgressCloudSync {

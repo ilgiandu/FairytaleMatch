@@ -33,6 +33,7 @@ enum ProgressCloudMerger {
     }
 
     /// Lives and boosters:
+    /// - clean reinstall (`preferCloudOnFreshInstall`): take the iCloud inventory as-is;
     /// - first sync (`isFirstSync == true`): the higher value wins, so a purchase is never lost;
     /// - later syncs: the side with the newer explicit `updatedAt` wins;
     /// - equal timestamps: higher lives / boosters win.
@@ -41,11 +42,19 @@ enum ProgressCloudMerger {
     static func mergeInventory(
         local: InventoryCloudState,
         cloud: InventoryCloudState,
-        isFirstSync: Bool
+        isFirstSync: Bool,
+        preferCloudOnFreshInstall: Bool = false
     ) -> InventoryCloudState {
         let processed = Array(
             Set(local.processedTransactionIDs).union(cloud.processedTransactionIDs)
         ).sorted()
+
+        // Reinstall: local defaults must not win over a real iCloud inventory.
+        if preferCloudOnFreshInstall {
+            var winner = cloud
+            winner.processedTransactionIDs = processed
+            return winner
+        }
 
         if isFirstSync {
             return mergeInventoryTakingMaximum(local: local, cloud: cloud, processed: processed)
@@ -141,7 +150,8 @@ enum ProgressCloudMerger {
             inventory: mergeInventory(
                 local: local.inventory,
                 cloud: cloud.inventory,
-                isFirstSync: isFirstInventorySync
+                isFirstSync: isFirstInventorySync,
+                preferCloudOnFreshInstall: !local.hasAnyCloudData && local.inventory.updatedAt == 0
             ),
             daily: mergeDaily(
                 local: local.daily,

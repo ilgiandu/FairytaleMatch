@@ -44,9 +44,11 @@ final class LevelProgressStore {
     #if DEBUG
     private static let debugUnlockKey = "gemmatch.debug.unlockAllContent"
     /// Dev-only: unlocks content + infinite lives/boosters (no consume). Stripped from Release.
+    /// Stored in the app container so a clean install starts OFF. Never written to iCloud.
+    /// Simulator `Library/Preferences` can survive uninstall; that leftover must not turn this on.
     var debugUnlockAllContent: Bool = false {
         didSet {
-            defaults.set(debugUnlockAllContent, forKey: Self.debugUnlockKey)
+            persistDebugUnlockAllContent()
         }
     }
 
@@ -186,7 +188,11 @@ final class LevelProgressStore {
         HubMusicPlayer.shared.syncPlayback()
 
         #if DEBUG
-        debugUnlockAllContent = defaults.bool(forKey: Self.debugUnlockKey)
+        debugUnlockAllContent = loadDebugUnlockAllContent()
+        // Drop any Simulator leftover in the shared defaults domain.
+        if defaults === UserDefaults.standard {
+            defaults.removeObject(forKey: Self.debugUnlockKey)
+        }
         #endif
 
         for adventure in [AdventureID.primordial, AdventureID.shadowSea] {
@@ -881,6 +887,36 @@ final class LevelProgressStore {
         guard !isApplyingCloudState else { return }
         onLocalPersist?(kind)
     }
+
+    #if DEBUG
+    private var debugUnlockFileURL: URL {
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent("gemmatch.debug.unlockAllContent")
+    }
+
+    private func loadDebugUnlockAllContent() -> Bool {
+        if defaults === UserDefaults.standard {
+            guard let data = try? Data(contentsOf: debugUnlockFileURL),
+                  let raw = String(data: data, encoding: .utf8) else {
+                return false
+            }
+            return raw.trimmingCharacters(in: .whitespacesAndNewlines) == "1"
+        }
+        return defaults.bool(forKey: Self.debugUnlockKey)
+    }
+
+    private func persistDebugUnlockAllContent() {
+        if defaults === UserDefaults.standard {
+            let payload = Data((debugUnlockAllContent ? "1" : "0").utf8)
+            try? payload.write(to: debugUnlockFileURL, options: .atomic)
+            defaults.removeObject(forKey: Self.debugUnlockKey)
+        } else {
+            defaults.set(debugUnlockAllContent, forKey: Self.debugUnlockKey)
+        }
+    }
+    #endif
 
     // MARK: - iCloud snapshot (local keys stay `gemmatch.*`)
 

@@ -391,6 +391,8 @@ struct ContentView: View {
                 progress.refreshLives()
                 ProgressCloudSync.shared.syncOnActive()
                 DailyNotificationService.shared.rescheduleIfNeeded()
+            } else if phase == .inactive || phase == .background {
+                ProgressCloudSync.shared.flush()
             }
         }
         .alert(L10n.tr("alert.no_lives.title"), isPresented: $showNoLivesAlert) {

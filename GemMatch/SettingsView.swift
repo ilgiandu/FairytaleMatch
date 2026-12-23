@@ -223,12 +223,15 @@ struct SettingsView: View {
                 .foregroundStyle(.orange.opacity(0.9))
                 .padding(.horizontal, 4)
 
-            Toggle(isOn: $progress.debugUnlockAllContent) {
+            Toggle(isOn: Binding(
+                get: { progress.debugUnlockAllContent },
+                set: { progress.debugUnlockAllContent = $0 }
+            )) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Sblocca tutto")
                         .font(.system(size: 16, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("Contenuti sbloccati + vite/aiuti illimitati (non consumano). Solo Debug — assente in Release.")
+                    Text("Contenuti sbloccati + vite/aiuti illimitati (non consumano). Solo Debug — assente in Release. Installazione pulita: spento.")
                         .font(.system(size: 12, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.55))
                 }
@@ -237,6 +240,8 @@ struct SettingsView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
             .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+            debugCloudSyncStatus
 
             Button {
                 showObstacleTipsPreview = true
@@ -278,6 +283,32 @@ struct SettingsView: View {
                 )
             }
             .buttonStyle(.plain)
+        }
+    }
+
+    private var debugCloudSyncStatus: some View {
+        let lines = ProgressCloudSync.shared.debugStatusLines
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Stato sync iCloud")
+                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+            ForEach(lines, id: \.self) { line in
+                Text(line)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .textSelection(.enabled)
+            }
+            Text("Solo Debug. Serve a leggere il restore dopo disinstalla/reinstalla, senza Sblocca tutto.")
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.55))
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .onAppear {
+            ProgressCloudSync.shared.syncOnActive()
+            ProgressCloudSync.shared.refreshDiagnostics()
         }
     }
 
