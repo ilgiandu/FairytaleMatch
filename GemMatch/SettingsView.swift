@@ -15,53 +15,47 @@ struct SettingsView: View {
     var body: some View {
         GeometryReader { geo in
             let canvas = DuoCanvas.resolve(in: geo)
-            VStack(spacing: 0) {
-                HStack {
-                    Text(L10n.tr("settings.title"))
-                        .font(.system(size: 28, weight: .black, design: .rounded))
-                        .foregroundStyle(.white)
-                    Spacer()
-                    Button(L10n.tr("settings.done"), action: onClose)
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.7))
-                }
-                .padding(.leading, canvas.isRegularWidth ? 28 : 20)
-                .padding(.trailing, canvas.isRegularWidth ? 36 : 20)
-                .padding(.top, 12)
-                .padding(.bottom, 20)
+            Group {
+                if let fold = canvas.fold {
+                    foldBody(fold: fold)
+                } else {
+                    VStack(spacing: 0) {
+                        settingsHeader(canvas: canvas)
 
-                ScrollView {
-                    Group {
-                        if canvas.isRegularWidth {
-                            HStack(alignment: .top, spacing: 22) {
-                                VStack(alignment: .leading, spacing: 22) {
-                                    audioSection
-                                    languageSection
-                                }
-                                VStack(alignment: .leading, spacing: 22) {
-                                    notificationsSection
-                                    privacySection
-                                    gameCenterSection
-                                    #if DEBUG
-                                    debugSection
-                                    #endif
+                        ScrollView {
+                            Group {
+                                if canvas.isRegularWidth {
+                                    HStack(alignment: .top, spacing: 22) {
+                                        VStack(alignment: .leading, spacing: 22) {
+                                            audioSection
+                                            languageSection
+                                        }
+                                        VStack(alignment: .leading, spacing: 22) {
+                                            notificationsSection
+                                            privacySection
+                                            gameCenterSection
+                                            #if DEBUG
+                                            debugSection
+                                            #endif
+                                        }
+                                    }
+                                } else {
+                                    VStack(alignment: .leading, spacing: 22) {
+                                        audioSection
+                                        languageSection
+                                        notificationsSection
+                                        privacySection
+                                        gameCenterSection
+                                        #if DEBUG
+                                        debugSection
+                                        #endif
+                                    }
                                 }
                             }
-                        } else {
-                            VStack(alignment: .leading, spacing: 22) {
-                                audioSection
-                                languageSection
-                                notificationsSection
-                                privacySection
-                                gameCenterSection
-                                #if DEBUG
-                                debugSection
-                                #endif
-                            }
+                            .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
+                            .padding(.bottom, 28)
                         }
                     }
-                    .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
-                    .padding(.bottom, 28)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -83,6 +77,79 @@ struct SettingsView: View {
             }
         }
         #endif
+    }
+
+    private func settingsHeader(canvas: DuoCanvas) -> some View {
+        HStack {
+            Text(L10n.tr("settings.title"))
+                .font(.system(size: 28, weight: .black, design: .rounded))
+                .foregroundStyle(.white)
+            Spacer()
+            Button(L10n.tr("settings.done"), action: onClose)
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.7))
+        }
+        .padding(.leading, canvas.isRegularWidth ? 28 : 20)
+        .padding(.trailing, canvas.isRegularWidth ? 36 : 20)
+        .padding(.top, 12)
+        .padding(.bottom, 20)
+    }
+
+    private func foldBody(fold: DuoFoldPanes) -> some View {
+        DuoPaneSplit(fold: fold) {
+            VStack(spacing: 0) {
+                HStack {
+                    Text(L10n.tr("settings.title"))
+                        .font(.system(size: 28, weight: .black, design: .rounded))
+                        .foregroundStyle(.white)
+                    Spacer()
+                    if fold.axis == .horizontal {
+                        Button(L10n.tr("settings.done"), action: onClose)
+                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.7))
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 12)
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        audioSection
+                        languageSection
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+                }
+            }
+        } second: {
+            VStack(spacing: 0) {
+                if fold.axis == .vertical {
+                    HStack {
+                        Spacer()
+                        Button(L10n.tr("settings.done"), action: onClose)
+                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.7))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 16)
+                    .padding(.bottom, 8)
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        notificationsSection
+                        privacySection
+                        gameCenterSection
+                        #if DEBUG
+                        debugSection
+                        #endif
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, fold.axis == .horizontal ? 12 : 0)
+                    .padding(.bottom, 16)
+                }
+            }
+        }
     }
 
     private var audioSection: some View {

@@ -33,20 +33,59 @@ struct ChapterStoryView: View {
     var body: some View {
         GeometryReader { geo in
             let canvas = DuoCanvas.resolve(in: geo)
-            VStack(spacing: 0) {
-                ScrollView(showsIndicators: false) {
-                    storybookPage(canvas: canvas)
-                        .padding(.horizontal, canvas.isRegularWidth ? 28 : 18)
-                        .padding(.top, canvas.isShort ? 6 : 10)
-                        .padding(.bottom, canvas.isShort ? 12 : 20)
-                }
+            Group {
+                if let fold = canvas.fold {
+                    foldStory(fold: fold, canvas: canvas)
+                } else {
+                    VStack(spacing: 0) {
+                        ScrollView(showsIndicators: false) {
+                            storybookPage(canvas: canvas)
+                                .padding(.horizontal, canvas.isRegularWidth ? 28 : 18)
+                                .padding(.top, canvas.isShort ? 6 : 10)
+                                .padding(.bottom, canvas.isShort ? 12 : 20)
+                        }
 
-                footerActions(compact: canvas.isShort)
-                    .padding(.horizontal, canvas.isRegularWidth ? 28 : 22)
-                    .padding(.top, canvas.isShort ? 6 : 8)
-                    .padding(.bottom, canvas.isShort ? 12 : 26)
+                        footerActions(compact: canvas.isShort)
+                            .padding(.horizontal, canvas.isRegularWidth ? 28 : 22)
+                            .padding(.top, canvas.isShort ? 6 : 8)
+                            .padding(.bottom, canvas.isShort ? 12 : 26)
+                    }
+                }
             }
             .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+
+    private func foldStory(fold: DuoFoldPanes, canvas: DuoCanvas) -> some View {
+        DuoPaneSplit(fold: fold) {
+            Group {
+                if let illustrationName {
+                    storyIllustration(
+                        named: illustrationName,
+                        maxHeight: max(120, fold.first.height - 24),
+                        fillsHeight: true
+                    )
+                    .padding(12)
+                } else {
+                    storyCopy(compact: true)
+                        .background { storyPageBackground }
+                        .padding(12)
+                }
+            }
+        } second: {
+            VStack(spacing: 0) {
+                ScrollView(showsIndicators: false) {
+                    storyCopy(compact: fold.axis == .horizontal || canvas.isShort)
+                        .background { storyPageBackground }
+                        .padding(.horizontal, 12)
+                        .padding(.top, 10)
+                        .padding(.bottom, 8)
+                }
+                footerActions(compact: true)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 10)
+            }
         }
     }
 

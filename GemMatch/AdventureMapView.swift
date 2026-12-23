@@ -13,35 +13,83 @@ struct AdventureMapView: View {
                 ? [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
                 : [GridItem(.flexible())]
 
-            VStack(spacing: 0) {
-                header
-                    .padding(.leading, canvas.isRegularWidth ? 28 : 20)
-                    .padding(.trailing, canvas.isRegularWidth ? 36 : 20)
-                    .padding(.top, 8)
-                    .padding(.bottom, 12)
+            Group {
+                if let fold = canvas.fold {
+                    foldBody(fold: fold)
+                } else {
+                    VStack(spacing: 0) {
+                        header
+                            .padding(.leading, canvas.isRegularWidth ? 28 : 20)
+                            .padding(.trailing, canvas.isRegularWidth ? 36 : 20)
+                            .padding(.top, 8)
+                            .padding(.bottom, 12)
 
-                ScrollView {
-                    VStack(spacing: 18) {
-                        LibraryEntryCard(action: onOpenLibrary)
-
-                        LazyVGrid(columns: columns, spacing: 16) {
-                            ForEach(AdventureCatalog.all) { adventure in
-                                AdventurePathCard(
-                                    adventure: adventure,
-                                    isPlayable: progress.isAdventurePlayable(adventure),
-                                    progressLabel: progressLabel(for: adventure),
-                                    statusText: statusText(for: adventure)
-                                ) {
-                                    onOpenAdventure(adventure)
-                                }
-                            }
+                        ScrollView {
+                            adventureStack(columns: columns)
+                                .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
+                                .padding(.bottom, 28)
                         }
                     }
-                    .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
-                    .padding(.bottom, 28)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+
+    private func foldBody(fold: DuoFoldPanes) -> some View {
+        let playable = AdventureCatalog.all.filter { progress.isAdventurePlayable($0) }
+        let locked = AdventureCatalog.all.filter { !progress.isAdventurePlayable($0) }
+        return DuoPaneSplit(fold: fold) {
+            VStack(spacing: 0) {
+                header
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 10)
+                ScrollView {
+                    VStack(spacing: 14) {
+                        LibraryEntryCard(action: onOpenLibrary)
+                        ForEach(playable) { adventure in
+                            adventureCard(adventure)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+                }
+            }
+        } second: {
+            ScrollView {
+                VStack(spacing: 14) {
+                    ForEach(locked) { adventure in
+                        adventureCard(adventure)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, fold.axis == .vertical ? 18 : 12)
+                .padding(.bottom, 16)
+            }
+        }
+    }
+
+    private func adventureStack(columns: [GridItem]) -> some View {
+        VStack(spacing: 18) {
+            LibraryEntryCard(action: onOpenLibrary)
+
+            LazyVGrid(columns: columns, spacing: 16) {
+                ForEach(AdventureCatalog.all) { adventure in
+                    adventureCard(adventure)
+                }
+            }
+        }
+    }
+
+    private func adventureCard(_ adventure: AdventureDefinition) -> some View {
+        AdventurePathCard(
+            adventure: adventure,
+            isPlayable: progress.isAdventurePlayable(adventure),
+            progressLabel: progressLabel(for: adventure),
+            statusText: statusText(for: adventure)
+        ) {
+            onOpenAdventure(adventure)
         }
     }
 

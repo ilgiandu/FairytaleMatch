@@ -14,26 +14,55 @@ struct StoryLibraryView: View {
     var body: some View {
         GeometryReader { geo in
             let canvas = DuoCanvas.resolve(in: geo)
-            VStack(spacing: 0) {
-                header
-                    .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
-                    .padding(.top, 8)
-                    .padding(.bottom, 12)
+            Group {
+                if let fold = canvas.fold {
+                    foldBody(fold: fold, canvas: canvas)
+                } else {
+                    VStack(spacing: 0) {
+                        header
+                            .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
+                            .padding(.top, 8)
+                            .padding(.bottom, 12)
 
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 22) {
-                        Text(L10n.tr("library.shelf.caption"))
-                            .font(.system(size: 14, weight: .medium, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.7))
-                            .padding(.horizontal, 4)
+                        ScrollView(showsIndicators: false) {
+                            VStack(alignment: .leading, spacing: 22) {
+                                Text(L10n.tr("library.shelf.caption"))
+                                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                                    .foregroundStyle(.white.opacity(0.7))
+                                    .padding(.horizontal, 4)
 
-                        shelf(wide: canvas.isRegularWidth, split: canvas.usesSplitHub)
+                                shelf(wide: canvas.isRegularWidth, split: canvas.usesSplitHub)
+                            }
+                            .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
+                            .padding(.bottom, 36)
+                        }
                     }
-                    .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
-                    .padding(.bottom, 36)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+
+    private func foldBody(fold: DuoFoldPanes, canvas: DuoCanvas) -> some View {
+        DuoPaneSplit(fold: fold) {
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 10)
+                Text(L10n.tr("library.shelf.caption"))
+                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .padding(.horizontal, 20)
+                Spacer(minLength: 0)
+            }
+        } second: {
+            ScrollView(showsIndicators: false) {
+                shelf(wide: canvas.isRegularWidth, split: false)
+                    .padding(.horizontal, 16)
+                    .padding(.top, fold.axis == .vertical ? 18 : 8)
+                    .padding(.bottom, 16)
+            }
         }
     }
 

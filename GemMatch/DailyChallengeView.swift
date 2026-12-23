@@ -15,19 +15,25 @@ struct DailyChallengeView: View {
     var body: some View {
         GeometryReader { geo in
             let canvas = DuoCanvas.resolve(in: geo)
-            VStack(spacing: 0) {
-                header(compact: canvas.isShort)
-                    .padding(.leading, canvas.isRegularWidth ? 28 : 20)
-                    .padding(.trailing, canvas.isRegularWidth ? 36 : 28)
-                    .padding(.top, canvas.isShort ? 4 : 8)
-                    .padding(.bottom, canvas.isShort ? 8 : 12)
-
-                if canvas.usesSplitHub {
-                    landscapeBody
-                } else if canvas.isShort {
-                    compactBody
+            Group {
+                if let fold = canvas.fold {
+                    foldBody(fold: fold, canvas: canvas)
                 } else {
-                    stackedBody
+                    VStack(spacing: 0) {
+                        header(compact: canvas.isShort)
+                            .padding(.leading, canvas.isRegularWidth ? 28 : 20)
+                            .padding(.trailing, canvas.isRegularWidth ? 36 : 28)
+                            .padding(.top, canvas.isShort ? 4 : 8)
+                            .padding(.bottom, canvas.isShort ? 8 : 12)
+
+                        if canvas.usesSplitHub {
+                            landscapeBody
+                        } else if canvas.isShort {
+                            compactBody
+                        } else {
+                            stackedBody
+                        }
+                    }
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -66,6 +72,34 @@ struct DailyChallengeView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 6)
                 .padding(.bottom, 10)
+        }
+    }
+
+    private func foldBody(fold: DuoFoldPanes, canvas: DuoCanvas) -> some View {
+        DuoPaneSplit(fold: fold) {
+            VStack(spacing: 0) {
+                header(compact: true)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 8)
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 10) {
+                        heroCard(compact: true)
+                        stampCard(compact: true)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+                }
+            }
+        } second: {
+            VStack(spacing: 12) {
+                detailsCard(compact: fold.axis == .horizontal || canvas.isShort)
+                Spacer(minLength: 0)
+                playButton(compact: true)
+            }
+            .padding(.top, fold.axis == .vertical ? 16 : 8)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
         }
     }
 

@@ -10,22 +10,28 @@ struct ShopView: View {
     var body: some View {
         GeometryReader { geo in
             let canvas = DuoCanvas.resolve(in: geo)
-            VStack(spacing: 0) {
-                header
-                    .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
-                    .padding(.top, 8)
-                    .padding(.bottom, 16)
+            Group {
+                if let fold = canvas.fold {
+                    foldBody(fold: fold)
+                } else {
+                    VStack(spacing: 0) {
+                        header
+                            .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
+                            .padding(.top, 8)
+                            .padding(.bottom, 16)
 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
-                        Text(L10n.tr("shop.intro"))
-                            .font(.system(size: 14, weight: .medium, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.65))
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 22) {
+                                Text(L10n.tr("shop.intro"))
+                                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                                    .foregroundStyle(.white.opacity(0.65))
 
-                        iapSection(wide: canvas.isRegularWidth)
+                                iapSection(wide: canvas.isRegularWidth)
+                            }
+                            .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
+                            .padding(.bottom, 28)
+                        }
                     }
-                    .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
-                    .padding(.bottom, 28)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -45,6 +51,49 @@ struct ShopView: View {
                     .background(.black.opacity(0.7), in: Capsule())
                     .padding(.bottom, 28)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+    }
+
+    private func foldBody(fold: DuoFoldPanes) -> some View {
+        let products = Array(IAPProductID.allCases)
+        let splitIndex = fold.axis == .vertical ? 3 : 2
+        let firstProducts = Array(products.prefix(splitIndex))
+        let secondProducts = Array(products.dropFirst(splitIndex))
+        return DuoPaneSplit(fold: fold) {
+            VStack(spacing: 0) {
+                header
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 10)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text(L10n.tr("shop.intro"))
+                            .font(.system(size: 14, weight: .medium, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.65))
+                        ForEach(firstProducts) { productID in
+                            iapCard(for: productID)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+                }
+            }
+        } second: {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(secondProducts) { productID in
+                        iapCard(for: productID)
+                    }
+                    if let error = store.lastErrorMessage, store.products.isEmpty {
+                        Text(error)
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(.orange.opacity(0.9))
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, fold.axis == .vertical ? 18 : 12)
+                .padding(.bottom, 16)
             }
         }
     }

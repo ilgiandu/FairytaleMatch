@@ -28,61 +28,96 @@ struct TutorialView: View {
     var body: some View {
         GeometryReader { geo in
             let canvas = DuoCanvas.resolve(in: geo)
-            VStack(spacing: 0) {
-                HStack {
-                    Spacer()
-                    Button(L10n.tr("tutorial.skip")) {
-                        finish()
-                    }
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.55))
+            Group {
+                if let fold = canvas.fold {
+                    foldTutorial(fold: fold, canvas: canvas)
+                } else {
+                    tutorialStack(canvas: canvas)
                 }
-                .padding(.horizontal, canvas.isRegularWidth ? 32 : 20)
-                .padding(.top, 8)
-
-                TabView(selection: $page) {
-                    ForEach(Array(pages.enumerated()), id: \.offset) { index, item in
-                        pageContent(item, canvas: canvas)
-                            .tag(index)
-                    }
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-
-                VStack(spacing: 18) {
-                    HStack(spacing: 8) {
-                        ForEach(0..<pages.count, id: \.self) { index in
-                            Capsule()
-                                .fill(index == page ? Color.white : Color.white.opacity(0.25))
-                                .frame(width: index == page ? 22 : 8, height: 8)
-                                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: page)
-                        }
-                    }
-
-                    Button {
-                        if page < pages.count - 1 {
-                            withAnimation(.easeInOut(duration: 0.25)) {
-                                page += 1
-                            }
-                        } else {
-                            finish()
-                        }
-                    } label: {
-                        Text(page < pages.count - 1 ? L10n.tr("tutorial.next") : L10n.tr("tutorial.start"))
-                            .font(.system(size: 17, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: canvas.isRegularWidth ? 420 : .infinity)
-                            .padding(.vertical, 15)
-                            .background(
-                                LinearGradient(colors: [.pink, .orange], startPoint: .leading, endPoint: .trailing),
-                                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            )
-                    }
-                }
-                .padding(.horizontal, canvas.isRegularWidth ? 32 : 24)
-                .padding(.bottom, canvas.isShort ? 16 : 28)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
+    }
+
+    private func tutorialStack(canvas: DuoCanvas) -> some View {
+        VStack(spacing: 0) {
+            skipBar(canvas: canvas)
+            tutorialPages(canvas: canvas)
+            tutorialFooter(canvas: canvas)
+        }
+    }
+
+    private func foldTutorial(fold: DuoFoldPanes, canvas: DuoCanvas) -> some View {
+        DuoPaneSplit(fold: fold) {
+            VStack(spacing: 0) {
+                skipBar(canvas: canvas)
+                tutorialPages(canvas: canvas)
+            }
+        } second: {
+            VStack(spacing: 0) {
+                Spacer(minLength: 8)
+                tutorialFooter(canvas: canvas)
+                Spacer(minLength: 8)
+            }
+        }
+    }
+
+    private func skipBar(canvas: DuoCanvas) -> some View {
+        HStack {
+            Spacer()
+            Button(L10n.tr("tutorial.skip")) {
+                finish()
+            }
+            .font(.system(size: 15, weight: .semibold, design: .rounded))
+            .foregroundStyle(.white.opacity(0.55))
+        }
+        .padding(.horizontal, canvas.isRegularWidth ? 32 : 20)
+        .padding(.top, 8)
+    }
+
+    private func tutorialPages(canvas: DuoCanvas) -> some View {
+        TabView(selection: $page) {
+            ForEach(Array(pages.enumerated()), id: \.offset) { index, item in
+                pageContent(item, canvas: canvas)
+                    .tag(index)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+    }
+
+    private func tutorialFooter(canvas: DuoCanvas) -> some View {
+        VStack(spacing: 18) {
+            HStack(spacing: 8) {
+                ForEach(0..<pages.count, id: \.self) { index in
+                    Capsule()
+                        .fill(index == page ? Color.white : Color.white.opacity(0.25))
+                        .frame(width: index == page ? 22 : 8, height: 8)
+                        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: page)
+                }
+            }
+
+            Button {
+                if page < pages.count - 1 {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        page += 1
+                    }
+                } else {
+                    finish()
+                }
+            } label: {
+                Text(page < pages.count - 1 ? L10n.tr("tutorial.next") : L10n.tr("tutorial.start"))
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: canvas.isRegularWidth ? 420 : .infinity)
+                    .padding(.vertical, 15)
+                    .background(
+                        LinearGradient(colors: [.pink, .orange], startPoint: .leading, endPoint: .trailing),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    )
+            }
+        }
+        .padding(.horizontal, canvas.isRegularWidth ? 32 : 24)
+        .padding(.bottom, canvas.isShort ? 16 : 28)
     }
 
     private func pageContent(_ item: TutorialPage, canvas: DuoCanvas) -> some View {

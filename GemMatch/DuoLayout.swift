@@ -17,10 +17,8 @@ struct DuoColumn: ViewModifier {
 
     func body(content: Content) -> some View {
         switch style {
-        case .passthrough:
+        case .passthrough, .hub:
             content
-        case .hub:
-            DuoPlaced(maxWidth: nil) { content }
         case .readable(let maxWidth):
             DuoPlaced(maxWidth: maxWidth) { content }
         case .dodgeFold:
@@ -52,7 +50,7 @@ struct FittingCard<Content: View>: View {
     }
 }
 
-/// Geometry of the current Duo canvas, including an active vertical hinge.
+/// Geometry of the current Duo canvas, including an active hinge.
 struct DuoCanvas: Equatable {
     var size: CGSize
     var fold: DuoFoldPanes?
@@ -61,6 +59,8 @@ struct DuoCanvas: Equatable {
     var isShort: Bool { size.height < 700 }
     var isRegularWidth: Bool { size.width >= 700 }
     var usesSplitHub: Bool { isWide && size.width >= 640 }
+    var hasVerticalFold: Bool { fold?.axis == .vertical }
+    var hasHorizontalFold: Bool { fold?.axis == .horizontal }
 
     static func resolve(in geo: GeometryProxy) -> DuoCanvas {
         DuoCanvas(size: geo.size, fold: DuoFoldPanes.resolve(in: geo))
@@ -68,44 +68,112 @@ struct DuoCanvas: Equatable {
 }
 
 struct DuoFoldPanes: Equatable {
-    var left: CGRect
-    var right: CGRect
+    enum Axis: Equatable {
+        case vertical
+        case horizontal
+    }
+
+    var axis: Axis
+    var first: CGRect
+    var second: CGRect
     var band: CGRect
 
-    var larger: CGRect { left.width >= right.width ? left : right }
+    var left: CGRect { first }
+    var right: CGRect { second }
+    var larger: CGRect {
+        let firstArea = first.width * first.height
+        let secondArea = second.width * second.height
+        return firstArea >= secondArea ? first : second
+    }
 
     static func resolve(in geo: GeometryProxy) -> DuoFoldPanes? {
         guard #available(iOS 27.1, *) else { return nil }
-        let folds = geo.reservedRegions(kind: .division).filter { region in
+        let regions = geo.reservedRegions(kind: .division).filter { region in
             let frame = region.frame
-            return frame.width > 0
-                && frame.width < frame.height
-                && frame.minX >= -1
-                && frame.maxX <= geo.size.width + 1
+            return frame.width > 0 && frame.height > 0
         }
-        guard let fold = folds.max(by: { $0.frame.height < $1.frame.height }) else { return nil }
+        guard let fold = regions.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else {
+            return nil
+        }
 
+        let frame = fold.frame
         let margins = fold.margins
-        let bandMinX = fold.frame.minX - margins.leading
-        let bandMaxX = fold.frame.maxX + margins.trailing
-        let left = CGRect(x: 0, y: 0, width: max(0, bandMinX), height: geo.size.height)
-        let right = CGRect(
-            x: min(geo.size.width, bandMaxX),
-            y: 0,
-            width: max(0, geo.size.width - bandMaxX),
-            height: geo.size.height
-        )
-        guard left.width >= 160, right.width >= 160 else { return nil }
-        return DuoFoldPanes(
-            left: left,
-            right: right,
-            band: CGRect(
-                x: bandMinX,
+        if frame.width < frame.height {
+            let bandMinX = frame.minX - margins.leading
+            let bandMaxX = frame.maxX + margins.trailing
+            let first = CGRect(x: 0, y: 0, width: max(0, bandMinX), height: geo.size.height)
+            let second = CGRect(
+                x: min(geo.size.width, bandMaxX),
                 y: 0,
-                width: max(0, bandMaxX - bandMinX),
+                width: max(0, geo.size.width - bandMaxX),
                 height: geo.size.height
             )
+            guard first.width >= 160, second.width >= 160 else { return nil }
+            return DuoFoldPanes(
+                axis: .vertical,
+                first: first,
+                second: second,
+                band: CGRect(
+                    x: bandMinX,
+                    y: 0,
+                    width: max(0, bandMaxX - bandMinX),
+                    height: geo.size.height
+                )
+            )
+        }
+
+        let bandMinY = frame.minY - margins.top
+        let bandMaxY = frame.maxY + margins.bottom
+        let first = CGRect(x: 0, y: 0, width: geo.size.width, height: max(0, bandMinY))
+        let second = CGRect(
+            x: 0,
+            y: min(geo.size.height, bandMaxY),
+            width: geo.size.width,
+            height: max(0, geo.size.height - bandMaxY)
         )
+        guard first.height >= 160, second.height >= 160 else { return nil }
+        return DuoFoldPanes(
+            axis: .horizontal,
+            first: first,
+            second: second,
+            band: CGRect(
+                x: 0,
+                y: bandMinY,
+                width: geo.size.width,
+                height: max(0, bandMaxY - bandMinY)
+            )
+        )
+    }
+}
+
+/// Places two blocks of content in the panes beside the hinge.
+struct DuoPaneSplit<First: View, Second: View>: View {
+    var fold: DuoFoldPanes
+    @ViewBuilder var first: () -> First
+    @ViewBuilder var second: () -> Second
+
+    var body: some View {
+        if fold.axis == .vertical {
+            HStack(spacing: 0) {
+                first()
+                    .frame(width: fold.first.width, height: fold.first.height, alignment: .top)
+                Color.clear
+                    .frame(width: fold.band.width, height: fold.band.height)
+                    .allowsHitTesting(false)
+                second()
+                    .frame(width: fold.second.width, height: fold.second.height, alignment: .top)
+            }
+        } else {
+            VStack(spacing: 0) {
+                first()
+                    .frame(width: fold.first.width, height: fold.first.height, alignment: .top)
+                Color.clear
+                    .frame(width: fold.band.width, height: fold.band.height)
+                    .allowsHitTesting(false)
+                second()
+                    .frame(width: fold.second.width, height: fold.second.height, alignment: .top)
+            }
+        }
     }
 }
 
@@ -117,29 +185,37 @@ private struct DuoPlaced<Content: View>: View {
         GeometryReader { geo in
             let placement = DuoPlacement.resolve(in: geo, maxWidth: maxWidth)
             content()
-                .frame(width: placement.width, height: geo.size.height, alignment: .top)
-                .offset(x: placement.originX)
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
+                .frame(width: placement.width, height: placement.height, alignment: .top)
+                .offset(x: placement.originX, y: placement.originY)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
     }
 }
 
 private struct DuoPlacement {
     var originX: CGFloat
+    var originY: CGFloat
     var width: CGFloat
+    var height: CGFloat
 
     static func resolve(in geo: GeometryProxy, maxWidth: CGFloat?) -> DuoPlacement {
-        let pane = DuoFoldPanes.resolve(in: geo)?.larger ?? CGRect(origin: .zero, size: geo.size)
+        if let fold = DuoFoldPanes.resolve(in: geo) {
+            let pane = fold.larger
+            let available = max(0, pane.width)
+            let width = min(available, maxWidth ?? available)
+            let originX = pane.minX + max(0, (available - width) / 2)
+            return DuoPlacement(originX: originX, originY: pane.minY, width: width, height: pane.height)
+        }
+        let pane = CGRect(origin: .zero, size: geo.size)
         let available = max(0, pane.width)
         let width = min(available, maxWidth ?? available)
         let origin = pane.minX + max(0, (available - width) / 2)
-        return DuoPlacement(originX: origin, width: width)
+        return DuoPlacement(originX: origin, originY: 0, width: width, height: geo.size.height)
     }
 }
 
 enum DuoPlaySpace {
     static func hasActiveDivision(_ geo: GeometryProxy) -> Bool {
-        guard #available(iOS 27.1, *) else { return false }
-        return !geo.reservedRegions(kind: .division).isEmpty
+        DuoFoldPanes.resolve(in: geo) != nil
     }
 }

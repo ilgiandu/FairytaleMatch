@@ -172,7 +172,9 @@ struct GamePlayView: View {
     @ViewBuilder
     private func playStage(in geo: GeometryProxy) -> some View {
         let wide = geo.size.width > geo.size.height + 24
-        if #available(iOS 27.1, *), wide || DuoPlaySpace.hasActiveDivision(geo) {
+        if #available(iOS 27.1, *), let fold = DuoFoldPanes.resolve(in: geo), fold.axis == .horizontal {
+            horizontalFoldPlay(fold: fold, geo: geo)
+        } else if #available(iOS 27.1, *), wide || DuoPlaySpace.hasActiveDivision(geo) {
             foldSplitPlay(safeTrailing: geo.safeAreaInsets.trailing)
         } else if wide {
             widePlay(in: geo)
@@ -199,6 +201,28 @@ struct GamePlayView: View {
                 .splitArrangementLayoutSize(minWidth: 280, idealWidth: 360, maxWidth: 440)
         }
         .arrangementViewStyle(.split)
+    }
+
+    @available(iOS 27.1, *)
+    private func horizontalFoldPlay(fold: DuoFoldPanes, geo: GeometryProxy) -> some View {
+        let boardSide = max(120, min(fold.first.width - 28, fold.first.height - 16))
+        return DuoPaneSplit(fold: fold) {
+            GameBoardView(game: game)
+                .frame(width: boardSide, height: boardSide)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } second: {
+            VStack(spacing: 8) {
+                header(stackedTitle: true)
+                objectivePanel(compact: true)
+                comboBannerSlot
+                Spacer(minLength: 4)
+                boosterBar(compact: true)
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 10)
+        }
+        .frame(width: geo.size.width, height: geo.size.height)
     }
 
     private func widePlay(in geo: GeometryProxy) -> some View {
