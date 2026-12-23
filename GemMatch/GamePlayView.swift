@@ -837,7 +837,23 @@ struct GamePlayView: View {
         guard !isShowingInterstitial else { return }
         Task {
             isShowingInterstitial = true
-            await AdMobAdsService.shared.showInterstitialIfAvailable()
+            let chapter = LevelCatalog.chapter(
+                containingLevelID: game.level.id,
+                adventureID: game.level.adventureId
+            )
+            let isChapterFinale = chapter?.levels.last?.id == game.level.id
+            let allowed = InterstitialPolicy.shouldShow(
+                adventureID: game.level.adventureId,
+                levelID: game.level.id,
+                isChapterFinale: isChapterFinale,
+                lastShownAt: InterstitialPolicy.lastShownAt()
+            )
+            if allowed {
+                let shown = await AdMobAdsService.shared.showInterstitialIfAvailable()
+                if shown {
+                    InterstitialPolicy.markShown()
+                }
+            }
             isShowingInterstitial = false
             action()
         }

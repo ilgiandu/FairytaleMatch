@@ -25,20 +25,22 @@ final class AdMobAdsService: NSObject, FullScreenContentDelegate {
         preloadRewarded()
     }
 
-    func showInterstitialIfAvailable() async {
-        guard AdConsentCoordinator.shared.canRequestAds else { return }
+    @discardableResult
+    func showInterstitialIfAvailable() async -> Bool {
+        guard AdConsentCoordinator.shared.canRequestAds else { return false }
         if interstitialAd == nil {
             await loadInterstitialAndWait()
         }
         guard let interstitialAd, let presenter = UIApplication.shared.topViewController else {
             preloadInterstitial()
-            return
+            return false
         }
 
         await withCheckedContinuation { continuation in
             interstitialContinuation = continuation
             interstitialAd.present(from: presenter)
         }
+        return true
     }
 
     func showRewardedAd() async throws -> Bool {
@@ -175,7 +177,7 @@ final class AdMobAdsService {
     static let shared = AdMobAdsService()
     private(set) var isRewardedReady = false
     func preloadAll() {}
-    func showInterstitialIfAvailable() async {}
+    func showInterstitialIfAvailable() async -> Bool { false }
     func showRewardedAd() async throws -> Bool { throw AdMobAdsError.notConfigured }
 }
 
