@@ -348,6 +348,7 @@ struct ContentView: View {
             .duoColumn(duoColumnStyle)
         }
         .onAppear {
+            StoreKitService.shared.attach(progress: progress)
             progress.refreshLives()
             progress.refreshDailyStampStreak()
             // Fullscreen ads (and other presented VCs) can re-fire onAppear without a process kill.

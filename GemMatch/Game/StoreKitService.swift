@@ -12,10 +12,30 @@ final class StoreKitService {
     private(set) var purchaseInFlightID: String?
     private(set) var lastErrorMessage: String?
 
+    private let defaults: UserDefaults
+    private let processedTransactionsKey = "gemmatch.iap.processedTransactionIDs"
     private var updatesTask: Task<Void, Never>?
+    private var progress: LevelProgressStore?
+    private var queuedTransactions: [Transaction] = []
 
-    private init() {
-        updatesTask = Task { await listenForTransactions() }
+    init(defaults: UserDefaults = .standard, startListener: Bool = true) {
+        self.defaults = defaults
+        if startListener {
+            updatesTask = Task { await listenForTransactions() }
+        }
+    }
+
+    /// Binds the live progress store so pending / Ask to Buy transactions can grant items.
+    func attach(progress: LevelProgressStore) {
+        self.progress = progress
+        let queued = queuedTransactions
+        queuedTransactions = []
+        Task {
+            for transaction in queued {
+                await fulfill(transaction, progress: progress)
+            }
+            await deliverUnfinishedTransactions()
+        }
     }
 
     func product(for id: IAPProductID) -> Product? {
@@ -62,7 +82,11 @@ final class StoreKitService {
             switch result {
             case .success(let verification):
                 let transaction = try checkVerified(verification)
-                apply(productID: id, to: progress)
+                applyIfNeeded(
+                    transactionID: transaction.id,
+                    productID: id,
+                    to: progress
+                )
                 await transaction.finish()
                 return true
             case .userCancelled, .pending:
@@ -74,6 +98,23 @@ final class StoreKitService {
             lastErrorMessage = error.localizedDescription
             return false
         }
+    }
+
+    /// Grants the purchased product once per StoreKit transaction id.
+    @discardableResult
+    func applyIfNeeded(
+        transactionID: UInt64,
+        productID: IAPProductID,
+        to progress: LevelProgressStore
+    ) -> Bool {
+        guard !hasProcessed(transactionID) else { return false }
+        apply(productID: productID, to: progress)
+        markProcessed(transactionID)
+        return true
+    }
+
+    func hasProcessed(_ transactionID: UInt64) -> Bool {
+        processedIDs().contains(String(transactionID))
     }
 
     private func apply(productID: IAPProductID, to progress: LevelProgressStore) {
@@ -92,14 +133,46 @@ final class StoreKitService {
     }
 
     private func listenForTransactions() async {
+        await deliverUnfinishedTransactions()
         for await update in Transaction.updates {
-            guard case .verified(let transaction) = update else { continue }
-            if let id = IAPProductID(rawValue: transaction.productID) {
-                // Consumables are fulfilled at purchase time; finish any unfinished ones.
-                _ = id
-            }
-            await transaction.finish()
+            await handle(update)
         }
+    }
+
+    private func deliverUnfinishedTransactions() async {
+        for await unfinished in Transaction.unfinished {
+            await handle(unfinished)
+        }
+    }
+
+    private func handle(_ result: VerificationResult<Transaction>) async {
+        guard case .verified(let transaction) = result else { return }
+        if let progress {
+            await fulfill(transaction, progress: progress)
+        } else {
+            queuedTransactions.append(transaction)
+        }
+    }
+
+    private func fulfill(_ transaction: Transaction, progress: LevelProgressStore) async {
+        if let id = IAPProductID(rawValue: transaction.productID) {
+            applyIfNeeded(
+                transactionID: transaction.id,
+                productID: id,
+                to: progress
+            )
+        }
+        await transaction.finish()
+    }
+
+    private func processedIDs() -> Set<String> {
+        Set(defaults.stringArray(forKey: processedTransactionsKey) ?? [])
+    }
+
+    private func markProcessed(_ transactionID: UInt64) {
+        var ids = processedIDs()
+        ids.insert(String(transactionID))
+        defaults.set(Array(ids).sorted(), forKey: processedTransactionsKey)
     }
 
     private func checkVerified<T>(_ result: VerificationResult<T>) throws -> T {
