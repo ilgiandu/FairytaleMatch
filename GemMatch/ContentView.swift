@@ -549,6 +549,7 @@ struct ContentView: View {
         if args.contains("-gmSettings") { return .settings }
         if args.contains("-gmLibrary") { return .library }
         if args.contains("-gmBook") { return .libraryBook(adventureID: AdventureID.primordial) }
+        if args.contains("-gmBookShadow") { return .libraryBook(adventureID: AdventureID.shadowSea) }
         if args.contains("-gmStamps") { return .dailyStamps(celebration: nil) }
         if args.contains("-gmTutorial") { return .tutorial }
         #endif

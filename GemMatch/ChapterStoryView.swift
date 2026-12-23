@@ -36,6 +36,8 @@ struct ChapterStoryView: View {
             Group {
                 if let fold = canvas.fold {
                     foldStory(fold: fold, canvas: canvas)
+                } else if canvas.usesSplitHub {
+                    landscapeStory(canvas: canvas)
                 } else {
                     VStack(spacing: 0) {
                         ScrollView(showsIndicators: false) {
@@ -60,12 +62,9 @@ struct ChapterStoryView: View {
         DuoPaneSplit(fold: fold) {
             Group {
                 if let illustrationName {
-                    storyIllustration(
-                        named: illustrationName,
-                        maxHeight: max(120, fold.first.height - 24),
-                        fillsHeight: true
-                    )
-                    .padding(12)
+                    fittedIllustration(named: illustrationName)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     storyCopy(compact: true)
                         .background { storyPageBackground }
@@ -89,26 +88,55 @@ struct ChapterStoryView: View {
         }
     }
 
-    private func storybookPage(canvas: DuoCanvas) -> some View {
-        Group {
-            if canvas.usesSplitHub, let illustrationName {
-                HStack(alignment: .top, spacing: 0) {
-                    storyIllustration(named: illustrationName, maxHeight: min(canvas.size.height - 120, 420), fillsHeight: true)
-                        .frame(maxWidth: canvas.size.width * 0.46)
-                    storyCopy(compact: false)
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    if let illustrationName {
-                        storyIllustration(
-                            named: illustrationName,
-                            maxHeight: canvas.isShort ? min(128, canvas.size.height * 0.20) : 300,
-                            fillsHeight: false
-                        )
+    private func landscapeStory(canvas: DuoCanvas) -> some View {
+        VStack(spacing: 0) {
+            Group {
+                if let illustrationName {
+                    GeometryReader { geo in
+                        HStack(alignment: .center, spacing: 0) {
+                            fittedIllustration(named: illustrationName)
+                                .frame(width: geo.size.width * 0.54, height: geo.size.height)
+                            Rectangle()
+                                .fill(Color(red: 0.72, green: 0.55, blue: 0.28).opacity(0.28))
+                                .frame(width: 1)
+                                .padding(.vertical, 18)
+                            ScrollView(showsIndicators: false) {
+                                storyCopy(compact: false)
+                            }
+                            .frame(width: max(0, geo.size.width * 0.46 - 1), height: geo.size.height)
+                        }
                     }
-                    storyCopy(compact: canvas.isShort)
+                } else {
+                    ScrollView(showsIndicators: false) {
+                        storyCopy(compact: false)
+                    }
                 }
             }
+            .background { storyPageBackground }
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .padding(.horizontal, 28)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            footerActions(compact: true)
+                .padding(.leading, 28)
+                .padding(.trailing, 36)
+                .padding(.top, 6)
+                .padding(.bottom, 12)
+        }
+    }
+
+    private func storybookPage(canvas: DuoCanvas) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let illustrationName {
+                storyIllustration(
+                    named: illustrationName,
+                    maxHeight: canvas.isShort ? min(128, canvas.size.height * 0.20) : 300,
+                    fillsHeight: false
+                )
+            }
+            storyCopy(compact: canvas.isShort)
         }
         .background { storyPageBackground }
         .overlay(alignment: .leading) {
@@ -208,6 +236,30 @@ struct ChapterStoryView: View {
                         )
                 }
                 .shadow(color: .black.opacity(0.35), radius: 18, y: 10)
+    }
+
+    private func fittedIllustration(named name: String) -> some View {
+        GeometryReader { geo in
+            ZStack {
+                Image(name)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                    .blur(radius: 20)
+                    .overlay(Color(red: 0.18, green: 0.12, blue: 0.08).opacity(0.22))
+
+                Image(name)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: max(0, geo.size.width - 20), height: max(0, geo.size.height - 20))
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .accessibilityHidden(true)
     }
 
     private func storyIllustration(named name: String, maxHeight: CGFloat, fillsHeight: Bool) -> some View {
