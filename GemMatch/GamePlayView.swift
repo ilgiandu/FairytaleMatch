@@ -173,7 +173,7 @@ struct GamePlayView: View {
     private func playStage(in geo: GeometryProxy) -> some View {
         let wide = geo.size.width > geo.size.height + 24
         if #available(iOS 27.1, *), wide || DuoPlaySpace.hasActiveDivision(geo) {
-            foldSplitPlay
+            foldSplitPlay(safeTrailing: geo.safeAreaInsets.trailing)
         } else if wide {
             widePlay(in: geo)
         } else {
@@ -182,33 +182,33 @@ struct GamePlayView: View {
     }
 
     @available(iOS 27.1, *)
-    private var foldSplitPlay: some View {
+    private func foldSplitPlay(safeTrailing: CGFloat) -> some View {
         ArrangementView {
             GameBoardView(game: game)
                 .padding(6)
                 .splitArrangementLayoutRatio(
-                    minHorizontal: 0.52,
-                    idealHorizontal: 0.64,
-                    maxHorizontal: 0.76,
+                    minHorizontal: 0.46,
+                    idealHorizontal: 0.56,
+                    maxHorizontal: 0.64,
                     minVertical: 0.48,
                     idealVertical: 0.62,
                     maxVertical: 0.74
                 )
         } secondary: {
-            sideChrome
-                .splitArrangementLayoutSize(minWidth: 216, idealWidth: 280, maxWidth: 340)
+            sideChrome(safeTrailing: safeTrailing)
+                .splitArrangementLayoutSize(minWidth: 280, idealWidth: 360, maxWidth: 440)
         }
         .arrangementViewStyle(.split)
     }
 
     private func widePlay(in geo: GeometryProxy) -> some View {
-        let chrome = min(300, max(216, geo.size.width * 0.32))
+        let chrome = min(380, max(260, geo.size.width * 0.36))
         let boardSide = max(120, min(geo.size.height - 16, geo.size.width - chrome - 28))
         return HStack(spacing: 12) {
             Spacer(minLength: 0)
             GameBoardView(game: game)
                 .frame(width: boardSide, height: boardSide)
-            sideChrome
+            sideChrome(safeTrailing: geo.safeAreaInsets.trailing)
                 .frame(width: chrome)
             Spacer(minLength: 0)
         }
@@ -232,60 +232,78 @@ struct GamePlayView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    private var sideChrome: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 8) {
-                header
-                objectivePanel()
-                comboBannerSlot
-                boosterBar()
-            }
-            .padding(.vertical, 4)
-            .padding(.horizontal, 4)
+    private func sideChrome(safeTrailing: CGFloat) -> some View {
+        VStack(spacing: 10) {
+            header(stackedTitle: true)
+            objectivePanel()
+            comboBannerSlot
+            Spacer(minLength: 8)
+            boosterBar()
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+        .padding(.leading, 8)
+        .padding(.trailing, max(16, safeTrailing + 8))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Button(action: requestQuit) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(.white.opacity(0.12), in: Circle())
+        header(stackedTitle: false)
+    }
+
+    private func header(stackedTitle: Bool) -> some View {
+        VStack(alignment: .leading, spacing: stackedTitle ? 8 : 0) {
+            HStack(spacing: 12) {
+                Button(action: requestQuit) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(.white.opacity(0.12), in: Circle())
+                }
+                .accessibilityLabel(L10n.tr("a11y.back_map"))
+
+                if !stackedTitle {
+                    titleBlock
+                }
+
+                Spacer(minLength: 8)
+
+                LivesBadge(progress: progress, compact: true)
+
+                Button {
+                    requestBoardReset()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(.white.opacity(0.12), in: Circle())
+                }
+                .accessibilityLabel(L10n.tr("a11y.restart_life"))
+                .disabled(game.isBusy || game.isWon || game.isLost)
+                .opacity(game.isBusy || game.isWon || game.isLost ? 0.35 : 1)
             }
-            .accessibilityLabel(L10n.tr("a11y.back_map"))
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(headerLevelLabel)
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.55))
-                Text(game.level.title)
-                    .font(.system(size: 22, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+            if stackedTitle {
+                titleBlock
             }
-            .layoutPriority(0)
-
-            Spacer(minLength: 8)
-
-            LivesBadge(progress: progress, compact: true)
-
-            Button {
-                requestBoardReset()
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(.white.opacity(0.12), in: Circle())
-            }
-            .accessibilityLabel(L10n.tr("a11y.restart_life"))
-            .disabled(game.isBusy || game.isWon || game.isLost)
-            .opacity(game.isBusy || game.isWon || game.isLost ? 0.35 : 1)
         }
+    }
+
+    private var titleBlock: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(headerLevelLabel)
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.55))
+            Text(game.level.title)
+                .font(.system(size: 22, weight: .black, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .layoutPriority(1)
     }
 
     @ViewBuilder
@@ -347,12 +365,14 @@ struct GamePlayView: View {
                         .font(.system(size: 11, weight: .heavy, design: .rounded))
                         .foregroundStyle(.orange)
                         .tracking(0.6)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
 
                     Text(game.level.goal.detail)
                         .font(.system(size: 17, weight: .black, design: .rounded))
                         .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.75)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.8)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
