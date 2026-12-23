@@ -376,26 +376,37 @@ struct StoryBookReaderView: View {
     }
 
     var body: some View {
+        GeometryReader { geo in
+            let canvas = DuoCanvas.resolve(in: geo)
+            Group {
+                if let fold = canvas.fold {
+                    foldReader(fold: fold, canvas: canvas)
+                } else {
+                    stackedReader(canvas: canvas)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .onAppear {
+            pageIndex = min(pageIndex, max(0, pages.count - 1))
+        }
+    }
+
+    private func stackedReader(canvas: DuoCanvas) -> some View {
         VStack(spacing: 0) {
             readerHeader
-                .padding(.horizontal, 18)
-                .padding(.top, 8)
-                .padding(.bottom, 8)
+                .padding(.horizontal, canvas.isRegularWidth ? 28 : 18)
+                .padding(.top, canvas.isShort ? 4 : 8)
+                .padding(.bottom, canvas.isShort ? 6 : 8)
 
             if pages.isEmpty {
-                Spacer()
-                Text(L10n.tr("library.empty"))
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 28)
-                Spacer()
+                emptyPages
             } else {
                 TabView(selection: $pageIndex) {
                     ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
                         ScrollView(showsIndicators: false) {
-                            pageContent(page)
-                                .padding(.horizontal, 18)
+                            pageContent(page, canvas: canvas)
+                                .padding(.horizontal, canvas.isRegularWidth ? 28 : 18)
                                 .padding(.bottom, 16)
                         }
                         .tag(index)
@@ -404,13 +415,65 @@ struct StoryBookReaderView: View {
                 .tabViewStyle(.page(indexDisplayMode: .never))
 
                 pageChrome
-                    .padding(.horizontal, 22)
+                    .padding(.horizontal, canvas.isRegularWidth ? 32 : 22)
                     .padding(.top, 6)
-                    .padding(.bottom, 24)
+                    .padding(.bottom, canvas.isShort ? 12 : 24)
             }
         }
-        .onAppear {
-            pageIndex = min(pageIndex, max(0, pages.count - 1))
+    }
+
+    private func foldReader(fold: DuoFoldPanes, canvas: DuoCanvas) -> some View {
+        DuoPaneSplit(fold: fold) {
+            VStack(spacing: 0) {
+                readerHeader
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 8)
+
+                if pages.isEmpty {
+                    emptyPages
+                } else if let page = currentPage {
+                    ScrollView(showsIndicators: false) {
+                        foldPrimary(page, canvas: canvas)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 12)
+                    }
+                }
+            }
+        } second: {
+            VStack(spacing: 0) {
+                if pages.isEmpty {
+                    Spacer()
+                } else if let page = currentPage {
+                    ScrollView(showsIndicators: false) {
+                        foldSecondary(page, canvas: canvas)
+                            .padding(.horizontal, 12)
+                            .padding(.top, fold.axis == .vertical ? 16 : 8)
+                            .padding(.bottom, 8)
+                    }
+                    pageChrome
+                        .padding(.horizontal, 16)
+                        .padding(.top, 4)
+                        .padding(.bottom, 12)
+                }
+            }
+        }
+    }
+
+    private var currentPage: LibraryStoryPage? {
+        guard pages.indices.contains(pageIndex) else { return pages.first }
+        return pages[pageIndex]
+    }
+
+    private var emptyPages: some View {
+        VStack {
+            Spacer()
+            Text(L10n.tr("library.empty"))
+                .font(.system(size: 15, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.7))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 28)
+            Spacer()
         }
     }
 
@@ -483,16 +546,65 @@ struct StoryBookReaderView: View {
     }
 
     @ViewBuilder
-    private func pageContent(_ page: LibraryStoryPage) -> some View {
+    private func pageContent(_ page: LibraryStoryPage, canvas: DuoCanvas) -> some View {
         switch page.kind {
         case .cover(let title, let cleared, let total):
             coverPage(title: title, cleared: cleared, total: total)
         case .story(let chapter, let mode):
-            storyPage(chapter: chapter, mode: mode)
+            if canvas.usesSplitHub {
+                HStack(alignment: .top, spacing: 0) {
+                    storyIllustration(chapter: chapter, mode: mode, canvas: canvas)
+                        .frame(maxWidth: canvas.size.width * 0.46)
+                    storyCopy(chapter: chapter, mode: mode)
+                }
+                .background { parchmentBackground }
+            } else {
+                storyPage(chapter: chapter, mode: mode, canvas: canvas)
+            }
         }
     }
 
-    private func coverPage(title: String, cleared: Int, total: Int) -> some View {
+    @ViewBuilder
+    private func foldPrimary(_ page: LibraryStoryPage, canvas: DuoCanvas) -> some View {
+        switch page.kind {
+        case .cover(let title, let cleared, let total):
+            coverPage(title: title, cleared: cleared, total: total, showsHint: false)
+        case .story(let chapter, let mode):
+            if StoryArt.illustration(for: chapter, mode: mode) != nil {
+                storyIllustration(chapter: chapter, mode: mode, canvas: canvas)
+                    .background { parchmentBackground }
+            } else {
+                storyCopy(chapter: chapter, mode: mode)
+                    .background { parchmentBackground }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func foldSecondary(_ page: LibraryStoryPage, canvas: DuoCanvas) -> some View {
+        switch page.kind {
+        case .cover:
+            VStack(alignment: .leading, spacing: 16) {
+                Text(L10n.tr("library.cover.hint"))
+                    .font(.system(size: 16, weight: .regular, design: .serif))
+                    .foregroundStyle(Color(red: 0.22, green: 0.16, blue: 0.12).opacity(0.9))
+                    .lineSpacing(5)
+                Image(systemName: "book.pages.fill")
+                    .font(.system(size: 36, weight: .regular))
+                    .foregroundStyle(Color(red: 0.55, green: 0.38, blue: 0.18).opacity(0.45))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+            }
+            .padding(22)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background { parchmentBackground }
+        case .story(let chapter, let mode):
+            storyCopy(chapter: chapter, mode: mode)
+                .background { parchmentBackground }
+        }
+    }
+
+    private func coverPage(title: String, cleared: Int, total: Int, showsHint: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(L10n.tr("library.cover.eyebrow"))
                 .font(.system(size: 12, weight: .bold, design: .rounded))
@@ -518,107 +630,117 @@ struct StoryBookReaderView: View {
                 .italic()
                 .foregroundStyle(Color(red: 0.38, green: 0.28, blue: 0.18).opacity(0.85))
 
-            Rectangle()
-                .fill(Color(red: 0.72, green: 0.55, blue: 0.28).opacity(0.35))
-                .frame(height: 1)
-
-            Text(L10n.tr("library.cover.hint"))
-                .font(.system(size: 16, weight: .regular, design: .serif))
-                .foregroundStyle(Color(red: 0.22, green: 0.16, blue: 0.12).opacity(0.9))
-                .lineSpacing(5)
-
-            Spacer(minLength: 12)
-
-            Image(systemName: "book.pages.fill")
-                .font(.system(size: 36, weight: .regular))
-                .foregroundStyle(Color(red: 0.55, green: 0.38, blue: 0.18).opacity(0.45))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-        }
-        .padding(22)
-        .frame(maxWidth: .infinity, minHeight: 280, alignment: .topLeading)
-        .background { parchmentBackground }
-    }
-
-    private func storyPage(chapter: ChapterDefinition, mode: ChapterStoryMode) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let art = StoryArt.illustration(for: chapter, mode: mode) {
-                Color.clear
-                    .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                    .frame(maxWidth: .infinity, maxHeight: 280)
-                    .overlay {
-                        Image(art)
-                            .resizable()
-                            .scaledToFill()
-                    }
-                    .clipped()
-                    .overlay(alignment: .bottom) {
-                        LinearGradient(
-                            colors: [
-                                .clear,
-                                Color(red: 0.95, green: 0.90, blue: 0.78)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .frame(height: 56)
-                    }
-                    .clipShape(
-                        UnevenRoundedRectangle(
-                            topLeadingRadius: 26,
-                            bottomLeadingRadius: 0,
-                            bottomTrailingRadius: 0,
-                            topTrailingRadius: 26,
-                            style: .continuous
-                        )
-                    )
-            }
-
-            VStack(alignment: .leading, spacing: 12) {
-                Text(
-                    mode == .intro
-                        ? L10n.trf("story.chapter_n", chapter.id)
-                        : L10n.tr("story.completed")
-                )
-                .font(.system(size: 12, weight: .bold, design: .rounded))
-                .tracking(1.2)
-                .textCase(.uppercase)
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.85, green: 0.55, blue: 0.18),
-                            Color(red: 1.0, green: 0.78, blue: 0.35)
-                        ],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-
-                Text(chapter.title)
-                    .font(.system(size: 28, weight: .black, design: .serif))
-                    .foregroundStyle(Color(red: 0.16, green: 0.11, blue: 0.08))
-
-                Text(chapter.subtitle)
-                    .font(.system(size: 15, weight: .medium, design: .serif))
-                    .italic()
-                    .foregroundStyle(Color(red: 0.38, green: 0.28, blue: 0.18).opacity(0.85))
-
+            if showsHint {
                 Rectangle()
                     .fill(Color(red: 0.72, green: 0.55, blue: 0.28).opacity(0.35))
                     .frame(height: 1)
-                    .padding(.vertical, 2)
 
-                Text(mode == .intro ? chapter.introStory : chapter.outroStory)
+                Text(L10n.tr("library.cover.hint"))
                     .font(.system(size: 16, weight: .regular, design: .serif))
-                    .foregroundStyle(Color(red: 0.22, green: 0.16, blue: 0.12).opacity(0.92))
-                    .lineSpacing(6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .foregroundStyle(Color(red: 0.22, green: 0.16, blue: 0.12).opacity(0.9))
+                    .lineSpacing(5)
+
+                Spacer(minLength: 12)
+
+                Image(systemName: "book.pages.fill")
+                    .font(.system(size: 36, weight: .regular))
+                    .foregroundStyle(Color(red: 0.55, green: 0.38, blue: 0.18).opacity(0.45))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 22)
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, minHeight: showsHint ? 280 : 0, alignment: .topLeading)
+        .background { parchmentBackground }
+    }
+
+    private func storyPage(chapter: ChapterDefinition, mode: ChapterStoryMode, canvas: DuoCanvas) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            storyIllustration(chapter: chapter, mode: mode, canvas: canvas)
+            storyCopy(chapter: chapter, mode: mode)
         }
         .background { parchmentBackground }
+    }
+
+    @ViewBuilder
+    private func storyIllustration(chapter: ChapterDefinition, mode: ChapterStoryMode, canvas: DuoCanvas) -> some View {
+        if let art = StoryArt.illustration(for: chapter, mode: mode) {
+            Color.clear
+                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                .frame(maxWidth: .infinity, maxHeight: canvas.isShort ? min(128, canvas.size.height * 0.22) : (canvas.usesSplitHub ? 420 : 280))
+                .overlay {
+                    Image(art)
+                        .resizable()
+                        .scaledToFill()
+                }
+                .clipped()
+                .overlay(alignment: .bottom) {
+                    LinearGradient(
+                        colors: [
+                            .clear,
+                            Color(red: 0.95, green: 0.90, blue: 0.78)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 56)
+                }
+                .clipShape(
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 26,
+                        bottomLeadingRadius: 0,
+                        bottomTrailingRadius: 0,
+                        topTrailingRadius: 26,
+                        style: .continuous
+                    )
+                )
+        }
+    }
+
+    private func storyCopy(chapter: ChapterDefinition, mode: ChapterStoryMode) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(
+                mode == .intro
+                    ? L10n.trf("story.chapter_n", chapter.id)
+                    : L10n.tr("story.completed")
+            )
+            .font(.system(size: 12, weight: .bold, design: .rounded))
+            .tracking(1.2)
+            .textCase(.uppercase)
+            .foregroundStyle(
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.85, green: 0.55, blue: 0.18),
+                        Color(red: 1.0, green: 0.78, blue: 0.35)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
+
+            Text(chapter.title)
+                .font(.system(size: 28, weight: .black, design: .serif))
+                .foregroundStyle(Color(red: 0.16, green: 0.11, blue: 0.08))
+
+            Text(chapter.subtitle)
+                .font(.system(size: 15, weight: .medium, design: .serif))
+                .italic()
+                .foregroundStyle(Color(red: 0.38, green: 0.28, blue: 0.18).opacity(0.85))
+
+            Rectangle()
+                .fill(Color(red: 0.72, green: 0.55, blue: 0.28).opacity(0.35))
+                .frame(height: 1)
+                .padding(.vertical, 2)
+
+            Text(mode == .intro ? chapter.introStory : chapter.outroStory)
+                .font(.system(size: 16, weight: .regular, design: .serif))
+                .foregroundStyle(Color(red: 0.22, green: 0.16, blue: 0.12).opacity(0.92))
+                .lineSpacing(6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+        .padding(.bottom, 22)
     }
 
     private var parchmentBackground: some View {

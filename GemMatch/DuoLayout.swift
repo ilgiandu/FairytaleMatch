@@ -50,6 +50,27 @@ struct FittingCard<Content: View>: View {
     }
 }
 
+/// Centers an overlay card in the usable pane so it stays off the Duo hinge.
+struct DuoOverlayHost<Content: View>: View {
+    var maxWidth: CGFloat = 380
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        GeometryReader { geo in
+            let pane = DuoFoldPanes.resolve(in: geo)?.larger
+                ?? CGRect(origin: .zero, size: geo.size)
+            let inset: CGFloat = pane.width < 420 ? 12 : 20
+            let width = min(maxWidth, max(0, pane.width - inset * 2))
+            FittingCard(maxWidth: width) {
+                content()
+            }
+            .padding(.horizontal, inset)
+            .frame(width: pane.width, height: pane.height)
+            .position(x: pane.midX, y: pane.midY)
+        }
+    }
+}
+
 /// Geometry of the current Duo canvas, including an active hinge.
 struct DuoCanvas: Equatable {
     var size: CGSize

@@ -98,6 +98,7 @@ struct GamePlayView: View {
             if activeObstacleTip == nil {
                 activeObstacleTip = progress.nextUnseenObstacleTip(for: game.level)
             }
+            applyDebugLaunchOverlay()
         }
         .onChange(of: game.hasStartedAttempt) { _, started in
             if started {
@@ -118,6 +119,13 @@ struct GamePlayView: View {
         .onChange(of: game.isWon) { _, won in
             if won {
                 progress.clearActiveAttempt()
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("-gmWin") {
+                    victoryCeremonyCompleted = true
+                    showVictoryActions = true
+                    return
+                }
+                #endif
                 showVictoryActions = false
                 victoryCeremonyCompleted = false
                 pendingReviewPrompt = AppReviewPromptStore.shared.registerWinAndShouldPrompt()
@@ -554,7 +562,7 @@ struct GamePlayView: View {
                     }
                 }
 
-            FittingCard(maxWidth: 360) {
+            DuoOverlayHost(maxWidth: 380) {
             VStack(spacing: 16) {
                 Text(L10n.tr("game.pick_color"))
                     .font(.system(size: 22, weight: .black, design: .rounded))
@@ -612,7 +620,7 @@ struct GamePlayView: View {
             Color.black.opacity(0.45)
                 .ignoresSafeArea()
 
-            FittingCard(maxWidth: 360) {
+            DuoOverlayHost(maxWidth: 380) {
             VStack(spacing: 16) {
                 if game.isWon {
                     VictoryStarsView(
@@ -1012,6 +1020,27 @@ struct GamePlayView: View {
             }
         }
     }
+
+    /// Local simulator capture only. Not used in Release.
+    private func applyDebugLaunchOverlay() {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-gmColor") {
+            activeObstacleTip = nil
+            showColorPicker = true
+        }
+        if args.contains("-gmWin") {
+            activeObstacleTip = nil
+            game.debugForceWin()
+            victoryCeremonyCompleted = true
+            showVictoryActions = true
+        }
+        if args.contains("-gmLose") {
+            activeObstacleTip = nil
+            game.debugForceLoss()
+        }
+        #endif
+    }
 }
 
 struct ATTPrePromptOverlay: View {
@@ -1023,7 +1052,7 @@ struct ATTPrePromptOverlay: View {
             Color.black.opacity(0.55)
                 .ignoresSafeArea()
 
-            FittingCard(maxWidth: 360) {
+            DuoOverlayHost(maxWidth: 380) {
                 VStack(spacing: 16) {
                     Image(systemName: "hand.raised.circle.fill")
                         .font(.system(size: 52))
@@ -1089,7 +1118,7 @@ struct AppReviewPromptOverlay: View {
             Color.black.opacity(0.55)
                 .ignoresSafeArea()
 
-            FittingCard(maxWidth: 360) {
+            DuoOverlayHost(maxWidth: 380) {
             VStack(spacing: 16) {
                 Image(systemName: "star.circle.fill")
                     .font(.system(size: 52))
@@ -1178,7 +1207,7 @@ struct ObstacleTipOverlay: View {
                 .ignoresSafeArea()
             }
 
-            FittingCard(maxWidth: 360) {
+            DuoOverlayHost(maxWidth: 380) {
             VStack(spacing: 18) {
                 tipHero
                     .frame(width: 112, height: 112)

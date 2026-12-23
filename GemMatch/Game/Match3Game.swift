@@ -1070,6 +1070,31 @@ final class Match3Game {
         try? await Task.sleep(for: .milliseconds(milliseconds))
     }
 
+    #if DEBUG
+    /// Local simulator capture only. Not used in Release.
+    func debugForceWin() {
+        cancelIdleHintTimer()
+        hintPositions = []
+        isBusy = false
+        isLost = false
+        isWon = true
+        earnedStars = 3
+        lastMessage = L10n.tr("game.msg.level_complete")
+    }
+
+    /// Local simulator capture only. Not used in Release.
+    func debugForceLoss() {
+        cancelIdleHintTimer()
+        hintPositions = []
+        isBusy = false
+        isWon = false
+        isLost = true
+        movesLeft = 0
+        earnedStars = 0
+        lastMessage = L10n.tr("game.msg.moves_over")
+    }
+    #endif
+
     // MARK: - Test support
 
     func installBoardForTesting(_ kinds: [[GemKind]]) {
