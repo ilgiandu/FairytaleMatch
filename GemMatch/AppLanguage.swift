@@ -51,10 +51,11 @@ final class AppLanguageStore {
     static let shared = AppLanguageStore()
 
     private let storageKey = "gemmatch.language"
+    private let defaults: UserDefaults
 
     var preference: AppLanguagePreference {
         didSet {
-            UserDefaults.standard.set(preference.rawValue, forKey: storageKey)
+            defaults.set(preference.rawValue, forKey: storageKey)
             L10n.languageCode = preference.languageCode
         }
     }
@@ -63,14 +64,26 @@ final class AppLanguageStore {
     var languageCode: String { preference.languageCode }
 
     private init() {
-        // Launch policy: Italian device → Italian UI; any other device language → English.
-        preference = .preferenceMatchingDevice()
+        self.defaults = .standard
+        preference = Self.loadPreference(from: .standard, storageKey: "gemmatch.language")
         L10n.languageCode = preference.languageCode
     }
 
-    /// Re-apply device language on open (Italian → IT, otherwise EN).
-    func applyDeviceLanguageOnLaunch() {
-        preference = .preferenceMatchingDevice()
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        preference = Self.loadPreference(from: defaults, storageKey: storageKey)
+        L10n.languageCode = preference.languageCode
+    }
+
+    /// Saved `gemmatch.language` wins. Device language is used only on first launch.
+    static func loadPreference(from defaults: UserDefaults, storageKey: String) -> AppLanguagePreference {
+        if let raw = defaults.string(forKey: storageKey),
+           let saved = AppLanguagePreference(rawValue: raw) {
+            return saved
+        }
+        let initial = AppLanguagePreference.preferenceMatchingDevice()
+        defaults.set(initial.rawValue, forKey: storageKey)
+        return initial
     }
 }
 

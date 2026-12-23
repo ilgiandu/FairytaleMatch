@@ -7,7 +7,6 @@ struct GemMatchApp: App {
     @State private var store = StoreKitService.shared
 
     init() {
-        AppLanguageStore.shared.applyDeviceLanguageOnLaunch()
         GameFeedback.prepare()
         HubMusicPlayer.shared.prepare()
         _ = DailyNotificationService.shared
