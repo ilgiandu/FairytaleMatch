@@ -32,7 +32,7 @@ final class ProgressCloudSync {
     init(
         cloud: CloudKeyValueStoring = UbiquitousCloudKeyValueStore.shared,
         defaults: UserDefaults = .standard,
-        storeKit: StoreKitService = .shared,
+        storeKit: StoreKitService? = nil,
         now: @escaping () -> Date = Date.init,
         calendar: Calendar = .current,
         pushDelayNanoseconds: UInt64 = 400_000_000,
@@ -40,7 +40,7 @@ final class ProgressCloudSync {
     ) {
         self.cloud = cloud
         self.defaults = defaults
-        self.storeKit = storeKit
+        self.storeKit = storeKit ?? .shared
         self.now = now
         self.calendar = calendar
         self.pushDelayNanoseconds = pushDelayNanoseconds
@@ -50,11 +50,11 @@ final class ProgressCloudSync {
     func start(
         progress: LevelProgressStore,
         language: AppLanguageStore,
-        storeKit: StoreKitService = .shared
+        storeKit: StoreKitService? = nil
     ) {
         self.progress = progress
         self.language = language
-        self.storeKit = storeKit
+        self.storeKit = storeKit ?? .shared
 
         progress.onLocalPersist = { [weak self] kind in
             self?.handleLocalChange(kind)

@@ -20,11 +20,11 @@ final class LevelProgressStore {
     private let dailyStampDayKey = "gemmatch.daily.stampDay"
     private let infiniteLivesUntilKey = "gemmatch.infiniteLivesUntil"
 
-    static let maxLives = 5
+    nonisolated static let maxLives = 5
     /// Soft ceiling for IAP overflow (regen still fills only up to `maxLives`).
-    static let absoluteMaxLives = 99
+    nonisolated static let absoluteMaxLives = 99
     static let lifeRegenSeconds: TimeInterval = 30 * 60
-    static let dailyStampSlots = 10
+    nonisolated static let dailyStampSlots = 10
     static let dailyStampMilestones: [Int: DailyStampReward] = [
         3: .bomb,
         5: .colorBlast,
