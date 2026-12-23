@@ -769,7 +769,11 @@ struct StoryBookReaderView: View {
     @ViewBuilder
     private func splitIllustration(chapter: ChapterDefinition, mode: ChapterStoryMode, twoColumn: Bool) -> some View {
         if let art = StoryArt.illustration(for: chapter, mode: mode, twoColumn: twoColumn) {
-            filledIllustration(named: art)
+            if twoColumn {
+                DissolvedStoryPlate(name: art)
+            } else {
+                filledIllustration(named: art)
+            }
         }
     }
 

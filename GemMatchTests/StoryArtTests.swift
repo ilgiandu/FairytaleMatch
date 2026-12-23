@@ -51,6 +51,19 @@ final class StoryArtTests: XCTestCase {
         }
     }
 
+    func testTwoColumnPlateFadeBlendsEdgesWithoutEatingTheSubject() {
+        let duoPane = CGSize(width: 390, height: 720)
+        let fade = DissolvedStoryPlate.edgeFade(for: duoPane)
+        XCTAssertGreaterThanOrEqual(fade, 32)
+        XCTAssertLessThanOrEqual(fade, duoPane.width * 0.22)
+        XCTAssertLessThan(fade * 2, duoPane.width * 0.5)
+
+        let landscapeColumn = CGSize(width: 280, height: 360)
+        let landscapeFade = DissolvedStoryPlate.edgeFade(for: landscapeColumn)
+        XCTAssertGreaterThanOrEqual(landscapeFade, 32)
+        XCTAssertLessThan(landscapeFade * 2, min(landscapeColumn.width, landscapeColumn.height) * 0.5)
+    }
+
     func testTwoColumnLayoutFollowsSideBySidePanes() {
         let landscape = DuoCanvas(size: CGSize(width: 900, height: 600), fold: nil)
         XCTAssertTrue(landscape.usesSplitHub)

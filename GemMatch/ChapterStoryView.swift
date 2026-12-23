@@ -27,6 +27,90 @@ enum StoryArt {
     }
 }
 
+/// Two-column plate: the drawing sits on the page and dissolves into the paper.
+struct DissolvedStoryPlate: View {
+    let name: String
+
+    var body: some View {
+        GeometryReader { geo in
+            let plate = fittedPlateSize(in: geo.size)
+            let fade = Self.edgeFade(for: plate)
+            ZStack {
+                paperFill
+                Image(name)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: plate.width, height: plate.height)
+                    .mask {
+                        dissolveMask(size: plate, fade: fade)
+                    }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// Soft edge wide enough to blend into the page, short of the main subject.
+    static func edgeFade(for size: CGSize) -> CGFloat {
+        let shorter = min(size.width, size.height)
+        guard shorter > 0 else { return 0 }
+        return min(max(shorter * 0.16, 32), 78)
+    }
+
+    private var paperFill: some View {
+        LinearGradient(
+            colors: [
+                Color(red: 0.97, green: 0.93, blue: 0.84),
+                Color(red: 0.93, green: 0.87, blue: 0.74),
+                Color(red: 0.90, green: 0.82, blue: 0.66)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    private func fittedPlateSize(in bounds: CGSize) -> CGSize {
+        let imageSize = CGSize(width: 1024, height: 1365)
+        guard bounds.width > 0, bounds.height > 0 else { return bounds }
+        let scale = min(bounds.width / imageSize.width, bounds.height / imageSize.height)
+        return CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+    }
+
+    private func dissolveMask(size: CGSize, fade: CGFloat) -> some View {
+        Rectangle()
+            .fill(
+                LinearGradient(
+                    stops: fadeStops(length: size.width, fade: fade),
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
+            .mask {
+                LinearGradient(
+                    stops: fadeStops(length: size.height, fade: fade),
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+    }
+
+    private func fadeStops(length: CGFloat, fade: CGFloat) -> [Gradient.Stop] {
+        let t = min(0.42, fade / max(length, 1))
+        return [
+            .init(color: .clear, location: 0),
+            .init(color: .white.opacity(0.18), location: t * 0.28),
+            .init(color: .white.opacity(0.52), location: t * 0.55),
+            .init(color: .white.opacity(0.84), location: t * 0.80),
+            .init(color: .white, location: t),
+            .init(color: .white, location: 1 - t),
+            .init(color: .white.opacity(0.84), location: 1 - t * 0.80),
+            .init(color: .white.opacity(0.52), location: 1 - t * 0.55),
+            .init(color: .white.opacity(0.18), location: 1 - t * 0.28),
+            .init(color: .clear, location: 1)
+        ]
+    }
+}
+
 struct ChapterStoryView: View {
     let chapter: ChapterDefinition
     let mode: ChapterStoryMode
@@ -68,7 +152,12 @@ struct ChapterStoryView: View {
     private func foldStory(fold: DuoFoldPanes, canvas: DuoCanvas) -> some View {
         DuoPaneSplit(fold: fold) {
             Group {
-                if let illustrationName = illustrationName(twoColumn: canvas.usesTwoColumnLayout) {
+                if canvas.usesTwoColumnLayout, let illustrationName = illustrationName(twoColumn: true) {
+                    DissolvedStoryPlate(name: illustrationName)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background { storyPageBackground }
+                        .padding(12)
+                } else if let illustrationName = illustrationName(twoColumn: false) {
                     fittedIllustration(named: illustrationName)
                         .padding(12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -101,7 +190,7 @@ struct ChapterStoryView: View {
                 if let illustrationName = illustrationName(twoColumn: true) {
                     GeometryReader { geo in
                         HStack(alignment: .center, spacing: 0) {
-                            fittedIllustration(named: illustrationName)
+                            DissolvedStoryPlate(name: illustrationName)
                                 .frame(width: geo.size.width * 0.54, height: geo.size.height)
                             Rectangle()
                                 .fill(Color(red: 0.72, green: 0.55, blue: 0.28).opacity(0.28))
