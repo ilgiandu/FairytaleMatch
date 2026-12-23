@@ -20,6 +20,8 @@ struct GamePlayView: View {
     @State private var isShowingInterstitial = false
     @State private var pendingReviewPrompt = false
     @State private var showReviewPrompt = false
+    @State private var pendingATTPrompt = false
+    @State private var showATTPrePrompt = false
 
     var body: some View {
         ZStack {
@@ -43,6 +45,19 @@ struct GamePlayView: View {
                         self.activeObstacleTip = progress.nextUnseenObstacleTip(for: game.level)
                     }
                 }
+            }
+
+            if showATTPrePrompt {
+                ATTPrePromptOverlay(
+                    onContinue: {
+                        withAnimation(.easeOut(duration: 0.2)) { showATTPrePrompt = false }
+                        Task { await AdMobTrackingAuthorization.requestIfNeeded() }
+                    },
+                    onLater: {
+                        withAnimation(.easeOut(duration: 0.2)) { showATTPrePrompt = false }
+                    }
+                )
+                .zIndex(41)
             }
 
             if showReviewPrompt {
@@ -83,6 +98,7 @@ struct GamePlayView: View {
             if activeObstacleTip == nil {
                 activeObstacleTip = progress.nextUnseenObstacleTip(for: game.level)
             }
+            applyDebugLaunchOverlay()
         }
         .onChange(of: game.hasStartedAttempt) { _, started in
             if started {
@@ -97,21 +113,39 @@ struct GamePlayView: View {
             usedRewardedContinue = false
             pendingReviewPrompt = false
             showReviewPrompt = false
+            pendingATTPrompt = false
+            showATTPrePrompt = false
         }
         .onChange(of: game.isWon) { _, won in
             if won {
                 progress.clearActiveAttempt()
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("-gmWin") {
+                    victoryCeremonyCompleted = true
+                    showVictoryActions = true
+                    return
+                }
+                #endif
                 showVictoryActions = false
                 victoryCeremonyCompleted = false
                 pendingReviewPrompt = AppReviewPromptStore.shared.registerWinAndShouldPrompt()
                 onCleared(game.level.id, game.earnedStars)
+                pendingATTPrompt = AdTrackingPromptStore.shouldOfferAfterWin(progress: progress)
             } else {
                 showVictoryActions = false
                 victoryCeremonyCompleted = false
             }
         }
         .onChange(of: showVictoryActions) { _, show in
-            guard show, pendingReviewPrompt, !showReviewPrompt else { return }
+            guard show else { return }
+            if pendingATTPrompt, !showATTPrePrompt {
+                pendingATTPrompt = false
+                withAnimation(.easeOut(duration: 0.25)) {
+                    showATTPrePrompt = true
+                }
+                return
+            }
+            guard pendingReviewPrompt, !showReviewPrompt else { return }
             pendingReviewPrompt = false
             AppReviewPromptStore.shared.markPromptPresented()
             withAnimation(.easeOut(duration: 0.25)) {
@@ -146,52 +180,77 @@ struct GamePlayView: View {
     @ViewBuilder
     private func playStage(in geo: GeometryProxy) -> some View {
         let wide = geo.size.width > geo.size.height + 24
-        if #available(iOS 27.1, *), wide || DuoPlaySpace.hasActiveDivision(geo) {
-            foldSplitPlay
+        if #available(iOS 27.1, *), let fold = DuoFoldPanes.resolve(in: geo), fold.axis == .horizontal {
+            horizontalFoldPlay(fold: fold, geo: geo)
+        } else if #available(iOS 27.1, *), wide || DuoPlaySpace.hasActiveDivision(geo) {
+            foldSplitPlay(safeTrailing: geo.safeAreaInsets.trailing)
         } else if wide {
             widePlay(in: geo)
         } else {
-            tallPlay(compact: geo.size.height < 720)
+            tallPlay(compact: geo.size.height < 720, safeTrailing: geo.safeAreaInsets.trailing)
         }
     }
 
     @available(iOS 27.1, *)
-    private var foldSplitPlay: some View {
+    private func foldSplitPlay(safeTrailing: CGFloat) -> some View {
         ArrangementView {
             GameBoardView(game: game)
                 .padding(6)
                 .splitArrangementLayoutRatio(
-                    minHorizontal: 0.52,
-                    idealHorizontal: 0.64,
-                    maxHorizontal: 0.76,
+                    minHorizontal: 0.46,
+                    idealHorizontal: 0.56,
+                    maxHorizontal: 0.64,
                     minVertical: 0.48,
                     idealVertical: 0.62,
                     maxVertical: 0.74
                 )
         } secondary: {
-            sideChrome
-                .splitArrangementLayoutSize(minWidth: 216, idealWidth: 280, maxWidth: 340)
+            sideChrome(safeTrailing: safeTrailing)
+                .splitArrangementLayoutSize(minWidth: 280, idealWidth: 360, maxWidth: 440)
         }
         .arrangementViewStyle(.split)
     }
 
+    @available(iOS 27.1, *)
+    private func horizontalFoldPlay(fold: DuoFoldPanes, geo: GeometryProxy) -> some View {
+        let boardSide = max(120, min(fold.first.width - 28, fold.first.height - 16))
+        return DuoPaneSplit(fold: fold) {
+            GameBoardView(game: game)
+                .frame(width: boardSide, height: boardSide)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } second: {
+            VStack(spacing: 8) {
+                header(stackedTitle: true)
+                objectivePanel(compact: true)
+                comboBannerSlot
+                Spacer(minLength: 4)
+                boosterBar(compact: true)
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 10)
+        }
+        .frame(width: geo.size.width, height: geo.size.height)
+    }
+
     private func widePlay(in geo: GeometryProxy) -> some View {
-        let chrome = min(300, max(216, geo.size.width * 0.32))
+        let chrome = min(380, max(260, geo.size.width * 0.36))
         let boardSide = max(120, min(geo.size.height - 16, geo.size.width - chrome - 28))
         return HStack(spacing: 12) {
             Spacer(minLength: 0)
             GameBoardView(game: game)
                 .frame(width: boardSide, height: boardSide)
-            sideChrome
+            sideChrome(safeTrailing: geo.safeAreaInsets.trailing)
                 .frame(width: chrome)
             Spacer(minLength: 0)
         }
         .padding(.vertical, 8)
     }
 
-    private func tallPlay(compact: Bool) -> some View {
+    private func tallPlay(compact: Bool, safeTrailing: CGFloat) -> some View {
         VStack(spacing: compact ? 4 : 8) {
             header
+                .padding(.trailing, safeTrailing > 20 ? 6 : 0)
             objectivePanel(compact: compact)
             if !compact || game.lastMessage != nil {
                 comboBannerSlot
@@ -206,60 +265,78 @@ struct GamePlayView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    private var sideChrome: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 8) {
-                header
-                objectivePanel()
-                comboBannerSlot
-                boosterBar()
-            }
-            .padding(.vertical, 4)
-            .padding(.horizontal, 4)
+    private func sideChrome(safeTrailing: CGFloat) -> some View {
+        VStack(spacing: 10) {
+            header(stackedTitle: true)
+            objectivePanel()
+            comboBannerSlot
+            Spacer(minLength: 8)
+            boosterBar()
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+        .padding(.leading, 8)
+        .padding(.trailing, max(16, safeTrailing + 8))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Button(action: requestQuit) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(.white.opacity(0.12), in: Circle())
+        header(stackedTitle: false)
+    }
+
+    private func header(stackedTitle: Bool) -> some View {
+        VStack(alignment: .leading, spacing: stackedTitle ? 8 : 0) {
+            HStack(spacing: 12) {
+                Button(action: requestQuit) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(.white.opacity(0.12), in: Circle())
+                }
+                .accessibilityLabel(L10n.tr("a11y.back_map"))
+
+                if !stackedTitle {
+                    titleBlock
+                }
+
+                Spacer(minLength: 8)
+
+                LivesBadge(progress: progress, compact: true)
+
+                Button {
+                    requestBoardReset()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(.white.opacity(0.12), in: Circle())
+                }
+                .accessibilityLabel(L10n.tr("a11y.restart_life"))
+                .disabled(game.isBusy || game.isWon || game.isLost)
+                .opacity(game.isBusy || game.isWon || game.isLost ? 0.35 : 1)
             }
-            .accessibilityLabel(L10n.tr("a11y.back_map"))
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(headerLevelLabel)
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.55))
-                Text(game.level.title)
-                    .font(.system(size: 22, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+            if stackedTitle {
+                titleBlock
             }
-            .layoutPriority(0)
-
-            Spacer(minLength: 8)
-
-            LivesBadge(progress: progress, compact: true)
-
-            Button {
-                requestBoardReset()
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(.white.opacity(0.12), in: Circle())
-            }
-            .accessibilityLabel(L10n.tr("a11y.restart_life"))
-            .disabled(game.isBusy || game.isWon || game.isLost)
-            .opacity(game.isBusy || game.isWon || game.isLost ? 0.35 : 1)
         }
+    }
+
+    private var titleBlock: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(headerLevelLabel)
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.55))
+            Text(game.level.title)
+                .font(.system(size: 22, weight: .black, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .layoutPriority(1)
     }
 
     @ViewBuilder
@@ -321,12 +398,14 @@ struct GamePlayView: View {
                         .font(.system(size: 11, weight: .heavy, design: .rounded))
                         .foregroundStyle(.orange)
                         .tracking(0.6)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
 
                     Text(game.level.goal.detail)
                         .font(.system(size: 17, weight: .black, design: .rounded))
                         .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.75)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.8)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -483,7 +562,7 @@ struct GamePlayView: View {
                     }
                 }
 
-            FittingCard(maxWidth: 360) {
+            DuoOverlayHost(maxWidth: 380) {
             VStack(spacing: 16) {
                 Text(L10n.tr("game.pick_color"))
                     .font(.system(size: 22, weight: .black, design: .rounded))
@@ -541,7 +620,7 @@ struct GamePlayView: View {
             Color.black.opacity(0.45)
                 .ignoresSafeArea()
 
-            FittingCard(maxWidth: 360) {
+            DuoOverlayHost(maxWidth: 380) {
             VStack(spacing: 16) {
                 if game.isWon {
                     VictoryStarsView(
@@ -811,7 +890,23 @@ struct GamePlayView: View {
         guard !isShowingInterstitial else { return }
         Task {
             isShowingInterstitial = true
-            await AdMobAdsService.shared.showInterstitialIfAvailable()
+            let chapter = LevelCatalog.chapter(
+                containingLevelID: game.level.id,
+                adventureID: game.level.adventureId
+            )
+            let isChapterFinale = chapter?.levels.last?.id == game.level.id
+            let allowed = InterstitialPolicy.shouldShow(
+                adventureID: game.level.adventureId,
+                levelID: game.level.id,
+                isChapterFinale: isChapterFinale,
+                lastShownAt: InterstitialPolicy.lastShownAt()
+            )
+            if allowed {
+                let shown = await AdMobAdsService.shared.showInterstitialIfAvailable()
+                if shown {
+                    InterstitialPolicy.markShown()
+                }
+            }
             isShowingInterstitial = false
             action()
         }
@@ -925,6 +1020,92 @@ struct GamePlayView: View {
             }
         }
     }
+
+    /// Local simulator capture only. Not used in Release.
+    private func applyDebugLaunchOverlay() {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-gmColor") {
+            activeObstacleTip = nil
+            showColorPicker = true
+        }
+        if args.contains("-gmWin") {
+            activeObstacleTip = nil
+            game.debugForceWin()
+            victoryCeremonyCompleted = true
+            showVictoryActions = true
+        }
+        if args.contains("-gmLose") {
+            activeObstacleTip = nil
+            game.debugForceLoss()
+        }
+        #endif
+    }
+}
+
+struct ATTPrePromptOverlay: View {
+    let onContinue: () -> Void
+    let onLater: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.55)
+                .ignoresSafeArea()
+
+            DuoOverlayHost(maxWidth: 380) {
+                VStack(spacing: 16) {
+                    Image(systemName: "hand.raised.circle.fill")
+                        .font(.system(size: 52))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [.cyan, .indigo],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+
+                    Text(L10n.tr("att.preprompt.title"))
+                        .font(.system(size: 24, weight: .black, design: .rounded))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+
+                    Text(L10n.tr("att.preprompt.message"))
+                        .font(.system(size: 15, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Button(action: onContinue) {
+                        Text(L10n.tr("att.preprompt.continue"))
+                            .font(.system(size: 17, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(
+                                LinearGradient(
+                                    colors: [.indigo, .cyan],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                ),
+                                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            )
+                    }
+
+                    Button(action: onLater) {
+                        Text(L10n.tr("att.preprompt.later"))
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                }
+                .padding(24)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            }
+        }
+        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+    }
 }
 
 struct AppReviewPromptOverlay: View {
@@ -937,7 +1118,7 @@ struct AppReviewPromptOverlay: View {
             Color.black.opacity(0.55)
                 .ignoresSafeArea()
 
-            FittingCard(maxWidth: 360) {
+            DuoOverlayHost(maxWidth: 380) {
             VStack(spacing: 16) {
                 Image(systemName: "star.circle.fill")
                     .font(.system(size: 52))
@@ -1026,7 +1207,7 @@ struct ObstacleTipOverlay: View {
                 .ignoresSafeArea()
             }
 
-            FittingCard(maxWidth: 360) {
+            DuoOverlayHost(maxWidth: 380) {
             VStack(spacing: 18) {
                 tipHero
                     .frame(width: 112, height: 112)

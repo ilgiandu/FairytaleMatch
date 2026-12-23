@@ -154,21 +154,23 @@ struct ChapterMapView: View {
     }
 
     private var comingSoonPanel: some View {
-        let subtitle = adventureID == AdventureID.shadowSea
-            ? L10n.tr("adventure.shadow.coming")
-            : L10n.tr("adventure.coming.subtitle")
-        return lockPanel(
+        lockPanel(
             title: L10n.tr("adventure.coming.badge"),
-            subtitle: subtitle
+            subtitle: L10n.tr("adventure.coming.subtitle")
         )
     }
 
     private var lockedAdventurePanel: some View {
         let adventure = AdventureCatalog.adventure(id: adventureID)
         let required = adventure?.unlockAfterPrimordialLevel ?? 0
-        let subtitle = required > 0
-            ? L10n.trf("adventure.locked.unlock_level", required)
-            : L10n.tr("adventure.locked.badge")
+        let subtitle: String
+        if adventureID == AdventureID.shadowSea {
+            subtitle = L10n.tr("adventure.shadow.coming")
+        } else if required > 0 {
+            subtitle = L10n.trf("adventure.locked.unlock_level", required)
+        } else {
+            subtitle = L10n.tr("adventure.locked.badge")
+        }
         return lockPanel(
             title: L10n.tr("adventure.locked.badge"),
             subtitle: subtitle

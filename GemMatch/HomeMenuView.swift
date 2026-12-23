@@ -13,47 +13,149 @@ struct HomeMenuView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let short = geo.size.height < 700
-            VStack(spacing: 0) {
-                topBar
-                    .padding(.horizontal, 20)
-                    .padding(.top, short ? 4 : 8)
-
-                Spacer(minLength: short ? 4 : 12)
-
-                brandHero(compact: short)
-                    .padding(.horizontal, 24)
-
-                Spacer(minLength: short ? 8 : 20)
-
-                primaryCTA
-                    .padding(.horizontal, 28)
-
-                dock
-                    .padding(.horizontal, 20)
-                    .padding(.top, short ? 8 : 14)
-                    .padding(.bottom, short ? 8 : 12)
+            let canvas = DuoCanvas.resolve(in: geo)
+            Group {
+                if let fold = canvas.fold {
+                    foldHome(fold: fold)
+                } else if canvas.usesSplitHub {
+                    landscapeHome(canvas: canvas)
+                } else {
+                    stackedHome(short: canvas.isShort)
+                }
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
     }
 
+    private func stackedHome(short: Bool) -> some View {
+        VStack(spacing: 0) {
+            topBar
+                .padding(.horizontal, 20)
+                .padding(.top, short ? 4 : 8)
+
+            Spacer(minLength: short ? 4 : 12)
+
+            brandHero(compact: short)
+                .padding(.horizontal, 24)
+
+            Spacer(minLength: short ? 8 : 20)
+
+            primaryCTA
+                .padding(.horizontal, 28)
+
+            dock
+                .padding(.horizontal, 20)
+                .padding(.top, short ? 8 : 14)
+                .padding(.bottom, short ? 8 : 12)
+        }
+    }
+
+    @ViewBuilder
+    private func foldHome(fold: DuoFoldPanes) -> some View {
+        if fold.axis == .vertical {
+            DuoPaneSplit(fold: fold) {
+                VStack(spacing: 0) {
+                    HStack {
+                        livesAndStars
+                        Spacer()
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+
+                    Spacer(minLength: 8)
+                    brandHero(compact: true)
+                        .padding(.horizontal, 18)
+                    Spacer(minLength: 8)
+                }
+            } second: {
+                VStack(spacing: 0) {
+                    HStack {
+                        Spacer()
+                        if let onGameCenter {
+                            hubIconButton(systemImage: "gamecontroller.fill", action: onGameCenter)
+                        }
+                        hubIconButton(systemImage: "gearshape.fill", action: onSettings)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+
+                    Spacer(minLength: 12)
+                    primaryCTA
+                        .padding(.horizontal, 22)
+                    dock
+                        .padding(.horizontal, 16)
+                        .padding(.top, 14)
+                    Spacer(minLength: 12)
+                }
+            }
+        } else {
+            DuoPaneSplit(fold: fold) {
+                VStack(spacing: 0) {
+                    topBar
+                        .padding(.horizontal, 20)
+                        .padding(.top, 6)
+                    Spacer(minLength: 4)
+                    brandHero(compact: true)
+                        .padding(.horizontal, 24)
+                    Spacer(minLength: 4)
+                }
+            } second: {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 8)
+                    primaryCTA
+                        .padding(.horizontal, 28)
+                    dock
+                        .padding(.horizontal, 20)
+                        .padding(.top, 10)
+                    Spacer(minLength: 8)
+                }
+            }
+        }
+    }
+
+    private func landscapeHome(canvas: DuoCanvas) -> some View {
+        VStack(spacing: 0) {
+            topBar
+                .padding(.leading, 28)
+                .padding(.trailing, 36)
+                .padding(.top, canvas.isShort ? 6 : 12)
+
+            HStack(alignment: .center, spacing: 28) {
+                brandHero(compact: canvas.isShort)
+                    .frame(maxWidth: .infinity)
+
+                VStack(spacing: canvas.isShort ? 12 : 18) {
+                    primaryCTA
+                    dock
+                }
+                .frame(maxWidth: min(460, canvas.size.width * 0.46))
+            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, canvas.isShort ? 8 : 16)
+            .frame(maxHeight: .infinity)
+        }
+    }
+
+    private var livesAndStars: some View {
+        HStack(spacing: 12) {
+            LivesBadge(progress: progress, compact: true)
+
+            HStack(spacing: 5) {
+                Image(systemName: "star.fill")
+                    .foregroundStyle(.yellow)
+                Text("\(progress.totalStars)/\(progress.maxStars)")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.9))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(.black.opacity(0.35), in: Capsule())
+        }
+    }
+
     private var topBar: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 12) {
-                LivesBadge(progress: progress, compact: true)
-
-                HStack(spacing: 5) {
-                    Image(systemName: "star.fill")
-                        .foregroundStyle(.yellow)
-                    Text("\(progress.totalStars)/\(progress.maxStars)")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.9))
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(.black.opacity(0.35), in: Capsule())
-            }
+            livesAndStars
 
             Spacer()
 

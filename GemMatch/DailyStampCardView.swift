@@ -24,17 +24,18 @@ struct DailyStampCardView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            ScrollView {
-                VStack(spacing: 22) {
-                    titleBlock
-                    gemGrid
-                    milestonesCard
+        GeometryReader { geo in
+            let canvas = DuoCanvas.resolve(in: geo)
+            Group {
+                if let fold = canvas.fold {
+                    foldBody(fold: fold, canvas: canvas)
+                } else if canvas.usesSplitHub {
+                    landscapeBody
+                } else {
+                    stackedBody(compact: canvas.isShort)
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 28)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .onAppear {
             progress.refreshDailyStampStreak()
@@ -58,7 +59,67 @@ struct DailyStampCardView: View {
         }
     }
 
-    private var header: some View {
+    private func stackedBody(compact: Bool) -> some View {
+        VStack(spacing: 0) {
+            header(compact: compact)
+            ScrollView {
+                VStack(spacing: compact ? 14 : 22) {
+                    titleBlock
+                    gemGrid(compact: compact)
+                    milestonesCard
+                }
+                .padding(.horizontal, compact ? 16 : 20)
+                .padding(.bottom, compact ? 18 : 28)
+            }
+        }
+    }
+
+    private var landscapeBody: some View {
+        VStack(spacing: 0) {
+            header(compact: false)
+            HStack(alignment: .top, spacing: 20) {
+                VStack(spacing: 14) {
+                    titleBlock
+                    gemGrid(compact: false)
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity)
+
+                ScrollView(showsIndicators: false) {
+                    milestonesCard
+                        .padding(.bottom, 16)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .padding(.horizontal, 28)
+            .padding(.bottom, 16)
+        }
+    }
+
+    private func foldBody(fold: DuoFoldPanes, canvas: DuoCanvas) -> some View {
+        DuoPaneSplit(fold: fold) {
+            VStack(spacing: 0) {
+                header(compact: true)
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 12) {
+                        titleBlock
+                        gemGrid(compact: fold.axis == .horizontal || canvas.isShort)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+                }
+            }
+        } second: {
+            ScrollView(showsIndicators: false) {
+                milestonesCard
+                    .padding(.horizontal, 16)
+                    .padding(.top, fold.axis == .vertical ? 18 : 8)
+                    .padding(.bottom, 16)
+            }
+        }
+    }
+
+    private func header(compact: Bool) -> some View {
         HStack(alignment: .center, spacing: 12) {
             if celebration == nil {
                 Button(action: onDone) {
@@ -75,8 +136,10 @@ struct DailyStampCardView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(L10n.tr("daily.stamp.title"))
-                    .font(.system(size: 28, weight: .black, design: .rounded))
+                    .font(.system(size: compact ? 24 : 28, weight: .black, design: .rounded))
                     .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Text(L10n.tr("daily.stamp.subtitle"))
                     .font(.system(size: 13, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.7))
@@ -85,9 +148,9 @@ struct DailyStampCardView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
+        .padding(.horizontal, compact ? 16 : 20)
+        .padding(.top, compact ? 4 : 8)
+        .padding(.bottom, compact ? 8 : 12)
     }
 
     private var titleBlock: some View {
@@ -108,14 +171,14 @@ struct DailyStampCardView: View {
         return revealedCount
     }
 
-    private var gemGrid: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 5)
-        return LazyVGrid(columns: columns, spacing: 14) {
+    private func gemGrid(compact: Bool) -> some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: compact ? 8 : 10), count: 5)
+        return LazyVGrid(columns: columns, spacing: compact ? 10 : 14) {
             ForEach(DailyStreakGem.allCases) { gem in
-                gemCell(gem)
+                gemCell(gem, compact: compact)
             }
         }
-        .padding(16)
+        .padding(compact ? 12 : 16)
         .background {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(.black.opacity(0.38))
@@ -126,7 +189,7 @@ struct DailyStampCardView: View {
         }
     }
 
-    private func gemCell(_ gem: DailyStreakGem) -> some View {
+    private func gemCell(_ gem: DailyStreakGem, compact: Bool) -> some View {
         let filled = gem.rawValue <= filledCount
         let isMilestone = LevelProgressStore.dailyStampMilestones[gem.rawValue] != nil
         let isNewest = celebration != nil && gem.rawValue == celebration?.stampCount && filled
@@ -165,7 +228,7 @@ struct DailyStampCardView: View {
                         .padding(5)
                 }
             }
-            .frame(height: isCrystal ? 64 : 56)
+            .frame(height: compact ? (isCrystal ? 52 : 46) : (isCrystal ? 64 : 56))
             .shadow(color: filled ? Color.orange.opacity(0.28) : .clear, radius: 8, y: 2)
 
             Text(L10n.trf("daily.stamp.day_label", gem.rawValue))

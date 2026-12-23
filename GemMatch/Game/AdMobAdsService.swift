@@ -20,26 +20,33 @@ final class AdMobAdsService: NSObject, FullScreenContentDelegate {
     }
 
     func preloadAll() {
+        guard AdConsentCoordinator.shared.canRequestAds else { return }
         preloadInterstitial()
         preloadRewarded()
     }
 
-    func showInterstitialIfAvailable() async {
+    @discardableResult
+    func showInterstitialIfAvailable() async -> Bool {
+        guard AdConsentCoordinator.shared.canRequestAds else { return false }
         if interstitialAd == nil {
             await loadInterstitialAndWait()
         }
         guard let interstitialAd, let presenter = UIApplication.shared.topViewController else {
             preloadInterstitial()
-            return
+            return false
         }
 
         await withCheckedContinuation { continuation in
             interstitialContinuation = continuation
             interstitialAd.present(from: presenter)
         }
+        return true
     }
 
     func showRewardedAd() async throws -> Bool {
+        guard AdConsentCoordinator.shared.canRequestAds else {
+            throw AdMobAdsError.notReady
+        }
         if rewardedAd == nil {
             try await loadRewardedAndWait()
         }
@@ -60,6 +67,7 @@ final class AdMobAdsService: NSObject, FullScreenContentDelegate {
     }
 
     private func preloadInterstitial() {
+        guard AdConsentCoordinator.shared.canRequestAds else { return }
         guard interstitialAd == nil else { return }
         InterstitialAd.load(with: AdMobConfig.interstitialUnitID, request: Request()) { [weak self] ad, error in
             Task { @MainActor in
@@ -75,6 +83,7 @@ final class AdMobAdsService: NSObject, FullScreenContentDelegate {
     }
 
     private func preloadRewarded() {
+        guard AdConsentCoordinator.shared.canRequestAds else { return }
         guard rewardedAd == nil else { return }
         RewardedAd.load(with: AdMobConfig.rewardedUnitID, request: Request()) { [weak self] ad, error in
             Task { @MainActor in
@@ -168,7 +177,7 @@ final class AdMobAdsService {
     static let shared = AdMobAdsService()
     private(set) var isRewardedReady = false
     func preloadAll() {}
-    func showInterstitialIfAvailable() async {}
+    func showInterstitialIfAvailable() async -> Bool { false }
     func showRewardedAd() async throws -> Bool { throw AdMobAdsError.notConfigured }
 }
 

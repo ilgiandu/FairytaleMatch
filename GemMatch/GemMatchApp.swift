@@ -7,11 +7,9 @@ struct GemMatchApp: App {
     @State private var store = StoreKitService.shared
 
     init() {
-        AppLanguageStore.shared.applyDeviceLanguageOnLaunch()
         GameFeedback.prepare()
         HubMusicPlayer.shared.prepare()
         _ = DailyNotificationService.shared
-        AdMobBootstrap.configureIfNeeded()
     }
 
     var body: some Scene {
@@ -25,10 +23,7 @@ struct GemMatchApp: App {
                     gameCenter.start()
                     DailyNotificationService.shared.rescheduleIfNeeded()
                     Task { await store.loadProducts() }
-                    Task {
-                        await AdMobTrackingAuthorization.requestIfNeeded()
-                        AdMobAdsService.shared.preloadAll()
-                    }
+                    Task { await AdConsentCoordinator.shared.gatherConsentIfNeeded() }
                 }
         }
     }

@@ -13,33 +13,52 @@ struct SettingsView: View {
     #endif
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(L10n.tr("settings.title"))
-                    .font(.system(size: 28, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
-                Spacer()
-                Button(L10n.tr("settings.done"), action: onClose)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.7))
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 20)
+        GeometryReader { geo in
+            let canvas = DuoCanvas.resolve(in: geo)
+            Group {
+                if let fold = canvas.fold {
+                    foldBody(fold: fold)
+                } else {
+                    VStack(spacing: 0) {
+                        settingsHeader(canvas: canvas)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    audioSection
-                    languageSection
-                    notificationsSection
-                    gameCenterSection
-                    #if DEBUG
-                    debugSection
-                    #endif
+                        ScrollView {
+                            Group {
+                                if canvas.isRegularWidth {
+                                    HStack(alignment: .top, spacing: 22) {
+                                        VStack(alignment: .leading, spacing: 22) {
+                                            audioSection
+                                            languageSection
+                                        }
+                                        VStack(alignment: .leading, spacing: 22) {
+                                            notificationsSection
+                                            privacySection
+                                            gameCenterSection
+                                            #if DEBUG
+                                            debugSection
+                                            #endif
+                                        }
+                                    }
+                                } else {
+                                    VStack(alignment: .leading, spacing: 22) {
+                                        audioSection
+                                        languageSection
+                                        notificationsSection
+                                        privacySection
+                                        gameCenterSection
+                                        #if DEBUG
+                                        debugSection
+                                        #endif
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
+                            .padding(.bottom, 28)
+                        }
+                    }
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 28)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         #if DEBUG
         .sheet(isPresented: $showObstacleTipsPreview) {
@@ -58,6 +77,79 @@ struct SettingsView: View {
             }
         }
         #endif
+    }
+
+    private func settingsHeader(canvas: DuoCanvas) -> some View {
+        HStack {
+            Text(L10n.tr("settings.title"))
+                .font(.system(size: 28, weight: .black, design: .rounded))
+                .foregroundStyle(.white)
+            Spacer()
+            Button(L10n.tr("settings.done"), action: onClose)
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.7))
+        }
+        .padding(.leading, canvas.isRegularWidth ? 28 : 20)
+        .padding(.trailing, canvas.isRegularWidth ? 36 : 20)
+        .padding(.top, 12)
+        .padding(.bottom, 20)
+    }
+
+    private func foldBody(fold: DuoFoldPanes) -> some View {
+        DuoPaneSplit(fold: fold) {
+            VStack(spacing: 0) {
+                HStack {
+                    Text(L10n.tr("settings.title"))
+                        .font(.system(size: 28, weight: .black, design: .rounded))
+                        .foregroundStyle(.white)
+                    Spacer()
+                    if fold.axis == .horizontal {
+                        Button(L10n.tr("settings.done"), action: onClose)
+                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.7))
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 12)
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        audioSection
+                        languageSection
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+                }
+            }
+        } second: {
+            VStack(spacing: 0) {
+                if fold.axis == .vertical {
+                    HStack {
+                        Spacer()
+                        Button(L10n.tr("settings.done"), action: onClose)
+                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.7))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 16)
+                    .padding(.bottom, 8)
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        notificationsSection
+                        privacySection
+                        gameCenterSection
+                        #if DEBUG
+                        debugSection
+                        #endif
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, fold.axis == .horizontal ? 12 : 0)
+                    .padding(.bottom, 16)
+                }
+            }
+        }
     }
 
     private var audioSection: some View {
@@ -131,12 +223,15 @@ struct SettingsView: View {
                 .foregroundStyle(.orange.opacity(0.9))
                 .padding(.horizontal, 4)
 
-            Toggle(isOn: $progress.debugUnlockAllContent) {
+            Toggle(isOn: Binding(
+                get: { progress.debugUnlockAllContent },
+                set: { progress.debugUnlockAllContent = $0 }
+            )) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Sblocca tutto")
                         .font(.system(size: 16, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("Contenuti sbloccati + vite/aiuti illimitati (non consumano). Solo Debug — assente in Release.")
+                    Text("Contenuti sbloccati + vite/aiuti illimitati (non consumano). Solo Debug — assente in Release. Installazione pulita: spento.")
                         .font(.system(size: 12, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.55))
                 }
@@ -145,6 +240,8 @@ struct SettingsView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
             .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+            debugCloudSyncStatus
 
             Button {
                 showObstacleTipsPreview = true
@@ -186,6 +283,32 @@ struct SettingsView: View {
                 )
             }
             .buttonStyle(.plain)
+        }
+    }
+
+    private var debugCloudSyncStatus: some View {
+        let lines = ProgressCloudSync.shared.debugStatusLines
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Stato sync iCloud")
+                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+            ForEach(lines, id: \.self) { line in
+                Text(line)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .textSelection(.enabled)
+            }
+            Text("Solo Debug. Serve a leggere il restore dopo disinstalla/reinstalla, senza Sblocca tutto.")
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.55))
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .onAppear {
+            ProgressCloudSync.shared.syncOnActive()
+            ProgressCloudSync.shared.refreshDiagnostics()
         }
     }
 
@@ -241,6 +364,41 @@ struct SettingsView: View {
                         .white.opacity(language.preference == option ? 0.14 : 0.08),
                         in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                     )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var privacySection: some View {
+        if AdConsentCoordinator.shared.isPrivacyOptionsRequired {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(L10n.tr("settings.privacy"))
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .padding(.horizontal, 4)
+
+                Button {
+                    Task { await AdConsentCoordinator.shared.presentPrivacyOptions() }
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(L10n.tr("settings.privacy.options"))
+                                .font(.system(size: 16, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                            Text(L10n.tr("settings.privacy.hint"))
+                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.55))
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.45))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }

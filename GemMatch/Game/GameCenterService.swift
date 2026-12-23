@@ -4,6 +4,7 @@ import Observation
 import UIKit
 
 /// Leaderboard and achievement IDs — create the same identifiers in App Store Connect → Game Center.
+/// Existing IDs stay unchanged; Sea of Shadows chapters use the new `shadow_chapter_*` IDs.
 enum GameCenterIDs {
     static let leaderboardTotalStars = "gemmatch.leaderboard.total_stars"
     static let leaderboardLevelsCleared = "gemmatch.leaderboard.levels_completed"
@@ -16,6 +17,88 @@ enum GameCenterIDs {
 
     static func chapterAchievement(id: Int) -> String {
         "gemmatch.achievement.chapter_\(id)"
+    }
+
+    static func shadowChapterAchievement(id: Int) -> String {
+        "gemmatch.achievement.shadow_chapter_\(id)"
+    }
+
+    /// New App Store Connect achievements required for Sea of Shadows chapters.
+    static let shadowChapterAchievementIDs: [String] = (1...5).map { shadowChapterAchievement(id: $0) }
+}
+
+/// Scores and achievement progress derived from both playable stories.
+struct GameCenterProgressSnapshot: Equatable {
+    var totalStars: Int
+    var levelsCleared: Int
+    var firstClear: Bool
+    var primordialChaptersCleared: [Int]
+    var shadowChaptersCleared: [Int]
+    var primordialCampaignComplete: Bool
+
+    @MainActor
+    static func make(from progress: LevelProgressStore) -> GameCenterProgressSnapshot {
+        GameCenterProgressSnapshot(
+            totalStars: progress.totalStarsAllAdventures,
+            levelsCleared: progress.totalClearedLevelsAllAdventures,
+            firstClear: progress.totalClearedLevelsAllAdventures > 0,
+            primordialChaptersCleared: (1...5).filter {
+                progress.isChapterCleared($0, adventureID: AdventureID.primordial)
+            },
+            shadowChaptersCleared: (1...5).filter {
+                progress.isChapterCleared($0, adventureID: AdventureID.shadowSea)
+            },
+            primordialCampaignComplete: progress.primordialClearedCount
+                >= LevelCatalog.all(for: AdventureID.primordial).count
+        )
+    }
+
+    func achievementPercents(
+        newlyCompletedChapterID: Int? = nil,
+        adventureID: String? = nil
+    ) -> [(id: String, percent: Double)] {
+        var items: [(id: String, percent: Double)] = []
+
+        if firstClear {
+            items.append((GameCenterIDs.achievementFirstClear, 100))
+        }
+
+        items.append((GameCenterIDs.achievementStars25, min(100, Double(totalStars) / 25.0 * 100)))
+        items.append((GameCenterIDs.achievementStars75, min(100, Double(totalStars) / 75.0 * 100)))
+        items.append((GameCenterIDs.achievementStars150, min(100, Double(totalStars) / 150.0 * 100)))
+
+        for chapterID in primordialChaptersCleared {
+            items.append((GameCenterIDs.chapterAchievement(id: chapterID), 100))
+        }
+        for chapterID in shadowChaptersCleared {
+            items.append((GameCenterIDs.shadowChapterAchievement(id: chapterID), 100))
+        }
+
+        if let newlyCompletedChapterID {
+            if adventureID == AdventureID.shadowSea {
+                items.append((GameCenterIDs.shadowChapterAchievement(id: newlyCompletedChapterID), 100))
+            } else if adventureID == nil || adventureID == AdventureID.primordial {
+                items.append((GameCenterIDs.chapterAchievement(id: newlyCompletedChapterID), 100))
+            }
+        }
+
+        if primordialCampaignComplete {
+            items.append((GameCenterIDs.achievementCampaignComplete, 100))
+        }
+
+        return items
+    }
+}
+
+/// Presentation rules: never dismiss a view that is already on screen.
+enum GameCenterPresentation {
+    static func shouldSkipPresenting(
+        presenterIsGameCenter: Bool,
+        incomingIsGameCenter: Bool,
+        presenterIsIncoming: Bool
+    ) -> Bool {
+        if presenterIsIncoming { return true }
+        return presenterIsGameCenter && incomingIsGameCenter
     }
 }
 
@@ -93,25 +176,34 @@ final class GameCenterService: NSObject {
         present(vc)
     }
 
-    func syncProgress(from progress: LevelProgressStore, newlyCompletedChapterID: Int? = nil) {
+    func syncProgress(
+        from progress: LevelProgressStore,
+        newlyCompletedChapterID: Int? = nil,
+        adventureID: String? = nil
+    ) {
         guard isAuthenticated else { return }
 
         Task {
             await submitLeaderboards(progress: progress)
-            await reportAchievements(progress: progress, newlyCompletedChapterID: newlyCompletedChapterID)
+            await reportAchievements(
+                progress: progress,
+                newlyCompletedChapterID: newlyCompletedChapterID,
+                adventureID: adventureID
+            )
         }
     }
 
     private func submitLeaderboards(progress: LevelProgressStore) async {
+        let snapshot = GameCenterProgressSnapshot.make(from: progress)
         do {
             try await GKLeaderboard.submitScore(
-                progress.primordialTotalStars,
+                snapshot.totalStars,
                 context: 0,
                 player: GKLocalPlayer.local,
                 leaderboardIDs: [GameCenterIDs.leaderboardTotalStars]
             )
             try await GKLeaderboard.submitScore(
-                progress.primordialClearedCount,
+                snapshot.levelsCleared,
                 context: 0,
                 player: GKLocalPlayer.local,
                 leaderboardIDs: [GameCenterIDs.leaderboardLevelsCleared]
@@ -121,29 +213,17 @@ final class GameCenterService: NSObject {
         }
     }
 
-    private func reportAchievements(progress: LevelProgressStore, newlyCompletedChapterID: Int?) async {
-        var achievements: [GKAchievement] = []
-
-        if progress.primordialClearedCount > 0 {
-            achievements.append(percentAchievement(GameCenterIDs.achievementFirstClear, percent: 100))
-        }
-
-        let stars = progress.primordialTotalStars
-        achievements.append(percentAchievement(GameCenterIDs.achievementStars25, percent: min(100, Double(stars) / 25.0 * 100)))
-        achievements.append(percentAchievement(GameCenterIDs.achievementStars75, percent: min(100, Double(stars) / 75.0 * 100)))
-        achievements.append(percentAchievement(GameCenterIDs.achievementStars150, percent: min(100, Double(stars) / 150.0 * 100)))
-
-        for chapterID in 1...5 where progress.isChapterCleared(chapterID, adventureID: AdventureID.primordial) {
-            achievements.append(percentAchievement(GameCenterIDs.chapterAchievement(id: chapterID), percent: 100))
-        }
-
-        if let newlyCompletedChapterID, progress.activeAdventureID == AdventureID.primordial {
-            achievements.append(percentAchievement(GameCenterIDs.chapterAchievement(id: newlyCompletedChapterID), percent: 100))
-        }
-
-        if progress.primordialClearedCount >= LevelCatalog.all(for: AdventureID.primordial).count {
-            achievements.append(percentAchievement(GameCenterIDs.achievementCampaignComplete, percent: 100))
-        }
+    private func reportAchievements(
+        progress: LevelProgressStore,
+        newlyCompletedChapterID: Int?,
+        adventureID: String?
+    ) async {
+        let snapshot = GameCenterProgressSnapshot.make(from: progress)
+        let planned = snapshot.achievementPercents(
+            newlyCompletedChapterID: newlyCompletedChapterID,
+            adventureID: adventureID ?? progress.activeAdventureID
+        )
+        let achievements = planned.map { percentAchievement($0.id, percent: $0.percent) }
 
         guard !achievements.isEmpty else { return }
         do {
@@ -171,13 +251,17 @@ final class GameCenterService: NSObject {
             pendingAuthViewController = viewController
             return
         }
-        if presenter.presentedViewController != nil {
-            presenter.dismiss(animated: false) {
-                presenter.present(viewController, animated: true)
-            }
-        } else {
-            presenter.present(viewController, animated: true)
+
+        if GameCenterPresentation.shouldSkipPresenting(
+            presenterIsGameCenter: presenter is GKGameCenterViewController,
+            incomingIsGameCenter: viewController is GKGameCenterViewController,
+            presenterIsIncoming: presenter === viewController
+        ) {
+            return
         }
+
+        // Present on the topmost controller. Dismissing here would close ads, sheets, or Game Center itself.
+        presenter.present(viewController, animated: true)
     }
 
     private func topViewController() -> UIViewController? {
@@ -187,7 +271,7 @@ final class GameCenterService: NSObject {
             .first(where: \.isKeyWindow)
             ?? scenes.first?.windows.first
         guard var top = window?.rootViewController else { return nil }
-        while let presented = top.presentedViewController {
+        while let presented = top.presentedViewController, !presented.isBeingDismissed {
             top = presented
         }
         return top

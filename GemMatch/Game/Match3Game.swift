@@ -30,6 +30,8 @@ final class Match3Game {
     private var board: [[UUID?]] = []
     private var idleHintTask: Task<Void, Never>?
     private static let idleHintDelayNanoseconds: UInt64 = 5_000_000_000
+    /// Tests skip swap/cascade sleeps so board logic can run immediately.
+    var skipsPresentationDelays = false
 
     var progress: Double {
         switch level.goal {
@@ -156,7 +158,7 @@ final class Match3Game {
         markAttemptStarted()
         lastMessage = L10n.tr("game.msg.bombs_ready")
         GameFeedback.match(combo: 2, createdSpecial: true)
-        try? await Task.sleep(for: .milliseconds(280))
+        await pause(milliseconds: 280)
 
         var clearIDs = Set(picked.map(\.id))
         clearIDs = expandSpecialClears(clearIDs)
@@ -179,7 +181,7 @@ final class Match3Game {
         let targets = Set(tiles.filter { $0.kind == kind }.map(\.id))
         guard !targets.isEmpty else {
             lastMessage = L10n.trf("game.msg.no_gem_color", kind.displayName.lowercased())
-            try? await Task.sleep(for: .milliseconds(400))
+            await pause(milliseconds: 400)
             lastMessage = nil
             return false
         }
@@ -317,7 +319,7 @@ final class Match3Game {
         GameFeedback.invalidMove()
 
         // Let the player read the message before tiles change.
-        try? await Task.sleep(for: .milliseconds(1_100))
+        await pause(milliseconds: 1_100)
 
         var attempts = 0
         while !hasAvailableMove() && attempts < 50 {
@@ -326,10 +328,10 @@ final class Match3Game {
             if attempts == 1 {
                 GameFeedback.select()
             }
-            try? await Task.sleep(for: .milliseconds(120))
+            await pause(milliseconds: 120)
         }
 
-        try? await Task.sleep(for: .milliseconds(650))
+        await pause(milliseconds: 650)
         isReshuffling = false
         lastMessage = nil
         // Keep isBusy true if the caller still owns the turn; otherwise release.
@@ -580,7 +582,7 @@ final class Match3Game {
         let toSpecial = tile(at: to)?.special ?? .none
 
         swapTiles(from, to)
-        try? await Task.sleep(for: .milliseconds(160))
+        await pause(milliseconds: 160)
 
         if fromSpecial != .none && toSpecial != .none {
             spendMove()
@@ -628,7 +630,7 @@ final class Match3Game {
             swapTiles(from, to)
             lastMessage = L10n.tr("game.msg.no_match")
             GameFeedback.invalidMove()
-            try? await Task.sleep(for: .milliseconds(220))
+            await pause(milliseconds: 220)
             lastMessage = nil
             return
         }
@@ -710,7 +712,7 @@ final class Match3Game {
             }
 
             GameFeedback.match(combo: combo, createdSpecial: createdSpecialMessage != nil)
-            try? await Task.sleep(for: .milliseconds(280))
+            await pause(milliseconds: 280)
 
             remove(ids: toRemove)
             clearingIDs = []
@@ -721,9 +723,9 @@ final class Match3Game {
             }
 
             applyGravity()
-            try? await Task.sleep(for: .milliseconds(200))
+            await pause(milliseconds: 200)
             spawnNewGems()
-            try? await Task.sleep(for: .milliseconds(200))
+            await pause(milliseconds: 200)
 
             runsForSpecials = findMatchRuns()
             if runsForSpecials.isEmpty {
@@ -1061,5 +1063,90 @@ final class Match3Game {
             lastMessage = L10n.tr("game.msg.moves_over")
             GameFeedback.lose()
         }
+    }
+
+    private func pause(milliseconds: Int) async {
+        guard !skipsPresentationDelays else { return }
+        try? await Task.sleep(for: .milliseconds(milliseconds))
+    }
+
+    #if DEBUG
+    /// Local simulator capture only. Not used in Release.
+    func debugForceWin() {
+        cancelIdleHintTimer()
+        hintPositions = []
+        isBusy = false
+        isLost = false
+        isWon = true
+        earnedStars = 3
+        lastMessage = L10n.tr("game.msg.level_complete")
+    }
+
+    /// Local simulator capture only. Not used in Release.
+    func debugForceLoss() {
+        cancelIdleHintTimer()
+        hintPositions = []
+        isBusy = false
+        isWon = false
+        isLost = true
+        movesLeft = 0
+        earnedStars = 0
+        lastMessage = L10n.tr("game.msg.moves_over")
+    }
+    #endif
+
+    // MARK: - Test support
+
+    func installBoardForTesting(_ kinds: [[GemKind]]) {
+        cancelIdleHintTimer()
+        hintPositions = []
+        tiles = []
+        board = Array(repeating: Array(repeating: nil, count: cols), count: rows)
+        obstacles = Array(repeating: Array(repeating: .none, count: cols), count: rows)
+        for row in 0..<rows {
+            for col in 0..<cols {
+                let gem = GemTile(kind: kinds[row][col], position: GridPosition(row: row, col: col))
+                tiles.append(gem)
+                board[row][col] = gem.id
+            }
+        }
+    }
+
+    func matchRunCountForTesting() -> Int {
+        findMatchRuns().count
+    }
+
+    func hasAvailableMoveForTesting() -> Bool {
+        hasAvailableMove()
+    }
+
+    func ensurePlayableBoardForTesting() {
+        ensurePlayableBoardQuietly()
+    }
+
+    /// Mutates a match-free board until no legal swap remains, so reshuffle can be tested.
+    @discardableResult
+    func prepareDeadlockedBoardForTesting() -> Bool {
+        for _ in 0..<12_000 {
+            if findMatchRuns().isEmpty, !hasAvailableMove() {
+                return true
+            }
+            guard let tile = tiles.randomElement(), let index = index(of: tile.id) else { return false }
+            let previous = tiles[index].kind
+            tiles[index].kind = GemKind.random()
+            if !findMatchRuns().isEmpty {
+                tiles[index].kind = previous
+            }
+        }
+        return findMatchRuns().isEmpty && !hasAvailableMove()
+    }
+
+    func performSwapForTesting(from: GridPosition, to: GridPosition) async {
+        skipsPresentationDelays = true
+        await performSwap(from: from, to: to)
+    }
+
+    func kindForTesting(at position: GridPosition) -> GemKind? {
+        tile(at: position)?.kind
     }
 }

@@ -13,29 +13,116 @@ struct DailyChallengeView: View {
     private let corner: CGFloat = 24
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 12)
+        GeometryReader { geo in
+            let canvas = DuoCanvas.resolve(in: geo)
+            Group {
+                if let fold = canvas.fold {
+                    foldBody(fold: fold, canvas: canvas)
+                } else {
+                    VStack(spacing: 0) {
+                        header(compact: canvas.isShort)
+                            .padding(.leading, canvas.isRegularWidth ? 28 : 20)
+                            .padding(.trailing, canvas.isRegularWidth ? 36 : 28)
+                            .padding(.top, canvas.isShort ? 4 : 8)
+                            .padding(.bottom, canvas.isShort ? 8 : 12)
 
-            ScrollView {
-                VStack(spacing: 18) {
-                    heroCard
-                    stampCard
-                    detailsCard
-                    playButton
+                        if canvas.usesSplitHub {
+                            landscapeBody
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else if canvas.isShort {
+                            compactBody
+                        } else {
+                            stackedBody
+                        }
+                    }
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 28)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .onAppear {
             progress.refreshDailyStampStreak()
         }
     }
 
-    private var header: some View {
+    private var stackedBody: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                heroCard(compact: false)
+                stampCard(compact: false)
+                detailsCard(compact: false)
+                playButton(compact: false)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 28)
+        }
+    }
+
+    private var compactBody: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 8) {
+                    heroCard(compact: true)
+                    stampCard(compact: true)
+                    detailsCard(compact: true)
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
+            }
+
+            playButton(compact: true)
+                .padding(.horizontal, 20)
+                .padding(.top, 6)
+                .padding(.bottom, 10)
+        }
+    }
+
+    private func foldBody(fold: DuoFoldPanes, canvas: DuoCanvas) -> some View {
+        DuoPaneSplit(fold: fold) {
+            VStack(spacing: 0) {
+                header(compact: true)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 8)
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 10) {
+                        heroCard(compact: true)
+                        stampCard(compact: true)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+                }
+            }
+        } second: {
+            VStack(spacing: 12) {
+                detailsCard(compact: fold.axis == .horizontal || canvas.isShort)
+                Spacer(minLength: 0)
+                playButton(compact: true)
+            }
+            .padding(.top, fold.axis == .vertical ? 16 : 8)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
+        }
+    }
+
+    private var landscapeBody: some View {
+        HStack(alignment: .top, spacing: 20) {
+            VStack(spacing: 16) {
+                heroCard(compact: false, fillsHeight: true)
+                stampCard(compact: false, fillsHeight: true)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            VStack(spacing: 16) {
+                detailsCard(compact: false, fillsHeight: true)
+                playButton(compact: false)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(.horizontal, 28)
+        .padding(.bottom, 20)
+    }
+
+    private func header(compact: Bool) -> some View {
         HStack(alignment: .center, spacing: 12) {
             Button(action: onBack) {
                 Image(systemName: "chevron.left")
@@ -48,11 +135,12 @@ struct DailyChallengeView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(L10n.tr("daily.title"))
-                    .font(.system(size: 30, weight: .black, design: .rounded))
+                    .font(.system(size: compact ? 26 : 30, weight: .black, design: .rounded))
                     .foregroundStyle(.white)
                 Text(L10n.tr("daily.subtitle"))
                     .font(.system(size: 14, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.7))
+                    .lineLimit(2)
             }
 
             Spacer()
@@ -61,8 +149,8 @@ struct DailyChallengeView: View {
         }
     }
 
-    private var heroCard: some View {
-        HStack(alignment: .top, spacing: 16) {
+    private func heroCard(compact: Bool, fillsHeight: Bool = false) -> some View {
+        HStack(alignment: fillsHeight ? .center : .top, spacing: compact ? 12 : 16) {
             ZStack {
                 Circle()
                     .fill(.black.opacity(0.25))
@@ -85,11 +173,11 @@ struct DailyChallengeView: View {
                 Image(heroGem.assetName)
                     .resizable()
                     .scaledToFit()
-                    .padding(14)
+                    .padding(compact ? 10 : 14)
             }
-            .frame(width: 84, height: 84)
+            .frame(width: compact ? 64 : (fillsHeight ? 108 : 84), height: compact ? 64 : (fillsHeight ? 108 : 84))
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: compact ? 5 : 8) {
                 HStack(spacing: 8) {
                     Text(formattedDate)
                         .font(.system(size: 12, weight: .bold, design: .rounded))
@@ -109,14 +197,14 @@ struct DailyChallengeView: View {
                 }
 
                 Text(level.title)
-                    .font(.system(size: 20, weight: .heavy, design: .rounded))
+                    .font(.system(size: compact ? 18 : (fillsHeight ? 24 : 20), weight: .heavy, design: .rounded))
                     .foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
 
                 Text(level.hint)
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .font(.system(size: compact ? 12 : (fillsHeight ? 15 : 13), weight: .semibold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.78))
                     .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
                     .fixedSize(horizontal: false, vertical: true)
@@ -133,8 +221,9 @@ struct DailyChallengeView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 15)
+        .padding(.horizontal, compact ? 12 : 16)
+        .padding(.vertical, compact ? 10 : (fillsHeight ? 22 : 15))
+        .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: fillsHeight ? .leading : .topLeading)
         .background { heroBackdrop }
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
@@ -179,55 +268,87 @@ struct DailyChallengeView: View {
         )
     }
 
-    private var stampCard: some View {
+    private func stampCard(compact: Bool, fillsHeight: Bool = false) -> some View {
         let previewGem = DailyStreakGem.at(slot: max(1, min(progress.displayedDailyStampCount, LevelProgressStore.dailyStampSlots)))
             ?? .ruby
         return Button {
             onOpenStamps?()
         } label: {
-            HStack(spacing: 16) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(.black.opacity(0.28))
-                        .frame(width: 58, height: 58)
-                    Image(previewGem.assetName)
-                        .resizable()
-                        .scaledToFit()
-                        .padding(8)
-                        .opacity(progress.displayedDailyStampCount > 0 ? 1 : 0.45)
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.tr("daily.stamp.title"))
-                        .font(.system(size: 18, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
-
-                    Text(L10n.trf("daily.stamp.progress", progress.displayedDailyStampCount, LevelProgressStore.dailyStampSlots))
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.78))
-
-                    HStack(spacing: 4) {
-                        ForEach(DailyStreakGem.allCases) { gem in
-                            Image(gem.assetName)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(height: 14)
-                                .opacity(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.22)
-                                .saturation(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.2)
+            Group {
+                if fillsHeight {
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack(spacing: 16) {
+                            stampPreview(gem: previewGem, compact: false, large: true)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(L10n.tr("daily.stamp.title"))
+                                    .font(.system(size: 20, weight: .heavy, design: .rounded))
+                                    .foregroundStyle(.white)
+                                    .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
+                                Text(L10n.trf("daily.stamp.progress", progress.displayedDailyStampCount, LevelProgressStore.dailyStampSlots))
+                                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(.white.opacity(0.78))
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.5))
                         }
+
+                        Spacer(minLength: 8)
+
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 12) {
+                            ForEach(DailyStreakGem.allCases) { gem in
+                                Image(gem.assetName)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(height: 36)
+                                    .opacity(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.22)
+                                    .saturation(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.2)
+                            }
+                        }
+
+                        Spacer(minLength: 4)
                     }
-                    .padding(.top, 2)
+                } else {
+                    HStack(spacing: compact ? 12 : 16) {
+                        stampPreview(gem: previewGem, compact: compact, large: false)
+
+                        VStack(alignment: .leading, spacing: compact ? 4 : 6) {
+                            Text(L10n.tr("daily.stamp.title"))
+                                .font(.system(size: compact ? 16 : 18, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
+                                .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
+
+                            Text(L10n.trf("daily.stamp.progress", progress.displayedDailyStampCount, LevelProgressStore.dailyStampSlots))
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.78))
+
+                            if !compact {
+                                HStack(spacing: 4) {
+                                    ForEach(DailyStreakGem.allCases) { gem in
+                                        Image(gem.assetName)
+                                            .resizable()
+                                            .scaledToFit()
+                                            .frame(height: 14)
+                                            .opacity(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.22)
+                                            .saturation(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.2)
+                                    }
+                                }
+                                .padding(.top, 2)
+                            }
+                        }
+
+                        Spacer(minLength: 0)
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.5))
+                    }
                 }
-
-                Spacer(minLength: 0)
-
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.5))
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 15)
+            .padding(.horizontal, compact ? 12 : 16)
+            .padding(.vertical, compact ? 10 : (fillsHeight ? 20 : 15))
+            .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .leading)
             .background {
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
                     .fill(.black.opacity(0.38))
@@ -253,19 +374,24 @@ struct DailyChallengeView: View {
         .buttonStyle(.plain)
     }
 
-    private var detailsCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(L10n.tr("daily.details_section"))
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.55))
-                .padding(.horizontal, 4)
-
-            VStack(alignment: .leading, spacing: 14) {
-                detailRow(icon: "flag.checkered", title: L10n.tr("daily.objective"), value: level.goal.detail)
-                detailRow(icon: "arrow.left.arrow.right", title: L10n.tr("daily.moves"), value: "\(level.moves)")
-                detailRow(icon: "gift.fill", title: L10n.tr("daily.reward"), value: L10n.tr("daily.reward_detail"))
+    private func detailsCard(compact: Bool, fillsHeight: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: compact ? 8 : 14) {
+            if !compact {
+                Text(L10n.tr("daily.details_section"))
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .padding(.horizontal, 4)
             }
-            .padding(16)
+
+            VStack(alignment: .leading, spacing: compact ? 8 : 14) {
+                detailRow(icon: "flag.checkered", title: L10n.tr("daily.objective"), value: level.goal.detail, large: fillsHeight)
+                if fillsHeight { Spacer(minLength: 8) }
+                detailRow(icon: "arrow.left.arrow.right", title: L10n.tr("daily.moves"), value: "\(level.moves)", large: fillsHeight)
+                if fillsHeight { Spacer(minLength: 8) }
+                detailRow(icon: "gift.fill", title: L10n.tr("daily.reward"), value: L10n.tr("daily.reward_detail"), large: fillsHeight)
+            }
+            .padding(compact ? 12 : (fillsHeight ? 22 : 16))
+            .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
             .background {
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
                     .fill(.black.opacity(0.38))
@@ -275,21 +401,35 @@ struct DailyChallengeView: View {
                     }
             }
         }
+        .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
     }
 
-    private func detailRow(icon: String, title: String, value: String) -> some View {
+    private func stampPreview(gem: DailyStreakGem, compact: Bool, large: Bool) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(.black.opacity(0.28))
+                .frame(width: compact ? 46 : (large ? 72 : 58), height: compact ? 46 : (large ? 72 : 58))
+            Image(gem.assetName)
+                .resizable()
+                .scaledToFit()
+                .frame(width: compact ? 32 : (large ? 52 : 42), height: compact ? 32 : (large ? 52 : 42))
+                .opacity(progress.displayedDailyStampCount > 0 ? 1 : 0.45)
+        }
+    }
+
+    private func detailRow(icon: String, title: String, value: String, large: Bool = false) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 15, weight: .bold))
+                .font(.system(size: large ? 20 : 15, weight: .bold))
                 .foregroundStyle(Color(red: 1.0, green: 0.78, blue: 0.35))
-                .frame(width: 24, height: 24)
+                .frame(width: large ? 28 : 24, height: large ? 28 : 24)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .font(.system(size: large ? 13 : 12, weight: .bold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.5))
                 Text(value)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(.system(size: large ? 20 : 15, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -298,7 +438,7 @@ struct DailyChallengeView: View {
         }
     }
 
-    private var playButton: some View {
+    private func playButton(compact: Bool) -> some View {
         Button {
             progress.refreshLives()
             guard progress.canPlay else {
@@ -315,7 +455,7 @@ struct DailyChallengeView: View {
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 18)
+            .padding(.vertical, compact ? 14 : 18)
             .background(
                 LinearGradient(
                     colors: [

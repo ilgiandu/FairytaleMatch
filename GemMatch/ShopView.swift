@@ -8,23 +8,33 @@ struct ShopView: View {
     @State private var toast: String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 16)
+        GeometryReader { geo in
+            let canvas = DuoCanvas.resolve(in: geo)
+            Group {
+                if let fold = canvas.fold {
+                    foldBody(fold: fold)
+                } else {
+                    VStack(spacing: 0) {
+                        header
+                            .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
+                            .padding(.top, 8)
+                            .padding(.bottom, 16)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    Text(L10n.tr("shop.intro"))
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.65))
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 22) {
+                                Text(L10n.tr("shop.intro"))
+                                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                                    .foregroundStyle(.white.opacity(0.65))
 
-                    iapSection
+                                iapSection(wide: canvas.isRegularWidth)
+                            }
+                            .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
+                            .padding(.bottom, 28)
+                        }
+                    }
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 28)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .task {
             if store.products.isEmpty {
@@ -41,6 +51,49 @@ struct ShopView: View {
                     .background(.black.opacity(0.7), in: Capsule())
                     .padding(.bottom, 28)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+    }
+
+    private func foldBody(fold: DuoFoldPanes) -> some View {
+        let products = Array(IAPProductID.allCases)
+        let splitIndex = fold.axis == .vertical ? 3 : 2
+        let firstProducts = Array(products.prefix(splitIndex))
+        let secondProducts = Array(products.dropFirst(splitIndex))
+        return DuoPaneSplit(fold: fold) {
+            VStack(spacing: 0) {
+                header
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 10)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text(L10n.tr("shop.intro"))
+                            .font(.system(size: 14, weight: .medium, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.65))
+                        ForEach(firstProducts) { productID in
+                            iapCard(for: productID)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+                }
+            }
+        } second: {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(secondProducts) { productID in
+                        iapCard(for: productID)
+                    }
+                    if let error = store.lastErrorMessage, store.products.isEmpty {
+                        Text(error)
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(.orange.opacity(0.9))
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, fold.axis == .vertical ? 18 : 12)
+                .padding(.bottom, 16)
             }
         }
     }
@@ -68,7 +121,7 @@ struct ShopView: View {
         }
     }
 
-    private var iapSection: some View {
+    private func iapSection(wide: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.tr("shop.iap.section"))
                 .font(.system(size: 13, weight: .bold, design: .rounded))
@@ -80,6 +133,15 @@ struct ShopView: View {
                     .tint(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 20)
+            } else if wide {
+                LazyVGrid(
+                    columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)],
+                    spacing: 16
+                ) {
+                    ForEach(IAPProductID.allCases) { productID in
+                        iapCard(for: productID)
+                    }
+                }
             } else {
                 ForEach(IAPProductID.allCases) { productID in
                     iapCard(for: productID)
@@ -95,7 +157,9 @@ struct ShopView: View {
     }
 
     private func iapCard(for productID: IAPProductID) -> some View {
-        let price = store.displayPrice(for: productID) ?? fallbackPrice(for: productID)
+        let loadedPrice = store.displayPrice(for: productID)
+        let isAvailable = loadedPrice != nil
+        let price = loadedPrice ?? L10n.tr("shop.unavailable")
         let busy = store.purchaseInFlightID == productID.rawValue
 
         return VStack(alignment: .leading, spacing: 12) {
@@ -157,7 +221,8 @@ struct ShopView: View {
                 )
             }
             .buttonStyle(.plain)
-            .disabled(busy || store.purchaseInFlightID != nil)
+            .disabled(!isAvailable || busy || store.purchaseInFlightID != nil)
+            .opacity(isAvailable ? 1 : 0.45)
         }
         .padding(16)
         .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -174,13 +239,6 @@ struct ShopView: View {
         case .boosterBombs: return BoosterKind.bombPack.icon
         case .boosterColor: return BoosterKind.colorBlast.icon
         case .starterPack: return "star.circle.fill"
-        }
-    }
-
-    private func fallbackPrice(for id: IAPProductID) -> String {
-        switch id {
-        case .starterPack: return "2,99 €"
-        default: return "0,99 €"
         }
     }
 

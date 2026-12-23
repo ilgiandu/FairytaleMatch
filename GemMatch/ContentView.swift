@@ -24,7 +24,7 @@ private enum AppScreen: Equatable {
 struct ContentView: View {
     @State private var progress = LevelProgressStore()
     @State private var activeGame: Match3Game?
-    @State private var screen: AppScreen = .menu
+    @State private var screen: AppScreen = Self.launchScreen
     @State private var returnScreenAfterTutorial: AppScreen = .menu
     @State private var activeChapterID: Int = 1
     @State private var selectedAdventureID: String = AdventureID.primordial
@@ -312,7 +312,8 @@ struct ContentView: View {
                             let result = progress.markCleared(levelID, stars: stars)
                             gameCenter.syncProgress(
                                 from: progress,
-                                newlyCompletedChapterID: result.chapterJustCompleted?.id
+                                newlyCompletedChapterID: result.chapterJustCompleted?.id,
+                                adventureID: activeGame.level.adventureId
                             )
                             if let chapter = result.chapterJustCompleted {
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
@@ -348,6 +349,8 @@ struct ContentView: View {
             .duoColumn(duoColumnStyle)
         }
         .onAppear {
+            StoreKitService.shared.attach(progress: progress)
+            ProgressCloudSync.shared.start(progress: progress, language: language)
             progress.refreshLives()
             progress.refreshDailyStampStreak()
             // Fullscreen ads (and other presented VCs) can re-fire onAppear without a process kill.
@@ -361,6 +364,12 @@ struct ContentView: View {
             if !progress.hasSeenTutorial {
                 openTutorial(returningTo: .menu)
             }
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-gmPlay"), activeGame == nil,
+               let level = LevelCatalog.level(id: 1, adventureID: AdventureID.primordial) {
+                start(level: level, returningTo: .menu)
+            }
+            #endif
             if gameCenter.isAuthenticated {
                 gameCenter.syncProgress(from: progress)
             }
@@ -381,7 +390,10 @@ struct ContentView: View {
             HubMusicPlayer.shared.handleScenePhase(phase)
             if phase == .active {
                 progress.refreshLives()
+                ProgressCloudSync.shared.syncOnActive()
                 DailyNotificationService.shared.rescheduleIfNeeded()
+            } else if phase == .inactive || phase == .background {
+                ProgressCloudSync.shared.flush()
             }
         }
         .alert(L10n.tr("alert.no_lives.title"), isPresented: $showNoLivesAlert) {
@@ -407,7 +419,7 @@ struct ContentView: View {
         case .chapters, .levels:
             return .dodgeFold
         default:
-            return .readable(maxWidth: 600)
+            return .hub
         }
     }
 
@@ -527,6 +539,26 @@ struct ContentView: View {
     private func syncMusicForCurrentScreen() {
         // menu_sound loops across hub and all gameplay (settings toggle still applies).
         HubMusicPlayer.shared.setHubActive(true)
+    }
+
+    /// Local simulator capture only. Not used in Release.
+    private static var launchScreen: AppScreen {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-gmDaily") { return .daily }
+        if args.contains("-gmStory") { return .story(chapterID: 1, mode: .intro) }
+        if args.contains("-gmAdventures") { return .adventures }
+        if args.contains("-gmChapters") { return .chapters }
+        if args.contains("-gmLevels") { return .levels(chapterID: 1) }
+        if args.contains("-gmShop") { return .shop }
+        if args.contains("-gmSettings") { return .settings }
+        if args.contains("-gmLibrary") { return .library }
+        if args.contains("-gmBook") { return .libraryBook(adventureID: AdventureID.primordial) }
+        if args.contains("-gmBookShadow") { return .libraryBook(adventureID: AdventureID.shadowSea) }
+        if args.contains("-gmStamps") { return .dailyStamps(celebration: nil) }
+        if args.contains("-gmTutorial") { return .tutorial }
+        #endif
+        return .menu
     }
 }
 
