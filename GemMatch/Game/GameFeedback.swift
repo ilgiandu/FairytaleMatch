@@ -84,14 +84,17 @@ private final class TonePlayer {
     private var engine: AVAudioEngine?
     private var player: AVAudioPlayerNode?
     private var isReady = false
+    private var didFail = false
+    private var prepareTask: Task<Void, Never>?
 
     func prepare() {
-        guard !isReady else { return }
+        guard !isReady, !didFail, prepareTask == nil else { return }
+        prepareTask = Task { await finishPrepare() }
+    }
 
+    private func finishPrepare() async {
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
-            try session.setActive(true)
+            try await AppAudioSession.activateAmbientMixing()
 
             let engine = AVAudioEngine()
             let player = AVAudioPlayerNode()
@@ -99,7 +102,7 @@ private final class TonePlayer {
             let format = AVAudioFormat(standardFormatWithSampleRate: 22_050, channels: 1)!
             engine.connect(player, to: engine.mainMixerNode, format: format)
             engine.mainMixerNode.outputVolume = 1
-            try engine.start()
+            try await AppAudioSession.startEngine(engine)
             player.play()
 
             self.engine = engine
@@ -107,17 +110,38 @@ private final class TonePlayer {
             isReady = true
         } catch {
             isReady = false
+            didFail = true
         }
     }
 
     func play(frequency: Double, duration: Double, volume: Float, delay: TimeInterval = 0) {
         prepare()
+        if isReady {
+            schedule(frequency: frequency, duration: duration, volume: volume, delay: delay)
+            return
+        }
+        if didFail {
+            AudioServicesPlaySystemSound(1_104)
+            return
+        }
+
+        Task { @MainActor in
+            await prepareTask?.value
+            guard self.isReady else {
+                AudioServicesPlaySystemSound(1_104)
+                return
+            }
+            self.schedule(frequency: frequency, duration: duration, volume: volume, delay: delay)
+        }
+    }
+
+    private func schedule(frequency: Double, duration: Double, volume: Float, delay: TimeInterval) {
         guard isReady, let player, let engine else {
             AudioServicesPlaySystemSound(1_104)
             return
         }
 
-        let work = {
+        let work: @MainActor @Sendable () -> Void = {
             guard let buffer = Self.makeBuffer(
                 frequency: frequency,
                 duration: duration,
@@ -126,17 +150,28 @@ private final class TonePlayer {
             ) else { return }
 
             if !engine.isRunning {
-                try? engine.start()
-                player.play()
+                Task { @MainActor in
+                    try? await AppAudioSession.startEngine(engine)
+                    player.play()
+                    Self.enqueue(buffer, on: player)
+                }
+                return
             }
-            player.scheduleBuffer(buffer, completionHandler: nil)
+            Self.enqueue(buffer, on: player)
         }
 
         if delay > 0 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(delay))
+                work()
+            }
         } else {
             work()
         }
+    }
+
+    private static func enqueue(_ buffer: AVAudioPCMBuffer, on player: AVAudioPlayerNode) {
+        player.scheduleBuffer(buffer, completionHandler: nil)
     }
 
     private static func makeBuffer(
