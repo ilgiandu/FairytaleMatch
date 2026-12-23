@@ -141,7 +141,7 @@ private final class TonePlayer {
             return
         }
 
-        let work = {
+        let work: @MainActor @Sendable () -> Void = {
             guard let buffer = Self.makeBuffer(
                 frequency: frequency,
                 duration: duration,
@@ -157,7 +157,10 @@ private final class TonePlayer {
         }
 
         if delay > 0 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(delay))
+                work()
+            }
         } else {
             work()
         }
