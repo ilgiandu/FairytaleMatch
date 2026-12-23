@@ -95,7 +95,9 @@ struct ShopView: View {
     }
 
     private func iapCard(for productID: IAPProductID) -> some View {
-        let price = store.displayPrice(for: productID) ?? fallbackPrice(for: productID)
+        let loadedPrice = store.displayPrice(for: productID)
+        let isAvailable = loadedPrice != nil
+        let price = loadedPrice ?? L10n.tr("shop.unavailable")
         let busy = store.purchaseInFlightID == productID.rawValue
 
         return VStack(alignment: .leading, spacing: 12) {
@@ -157,7 +159,8 @@ struct ShopView: View {
                 )
             }
             .buttonStyle(.plain)
-            .disabled(busy || store.purchaseInFlightID != nil)
+            .disabled(!isAvailable || busy || store.purchaseInFlightID != nil)
+            .opacity(isAvailable ? 1 : 0.45)
         }
         .padding(16)
         .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -174,13 +177,6 @@ struct ShopView: View {
         case .boosterBombs: return BoosterKind.bombPack.icon
         case .boosterColor: return BoosterKind.colorBlast.icon
         case .starterPack: return "star.circle.fill"
-        }
-    }
-
-    private func fallbackPrice(for id: IAPProductID) -> String {
-        switch id {
-        case .starterPack: return "2,99 €"
-        default: return "0,99 €"
         }
     }
 
