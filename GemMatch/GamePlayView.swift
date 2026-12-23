@@ -177,7 +177,7 @@ struct GamePlayView: View {
         } else if wide {
             widePlay(in: geo)
         } else {
-            tallPlay(compact: geo.size.height < 720)
+            tallPlay(compact: geo.size.height < 720, safeTrailing: geo.safeAreaInsets.trailing)
         }
     }
 
@@ -215,9 +215,10 @@ struct GamePlayView: View {
         .padding(.vertical, 8)
     }
 
-    private func tallPlay(compact: Bool) -> some View {
+    private func tallPlay(compact: Bool, safeTrailing: CGFloat) -> some View {
         VStack(spacing: compact ? 4 : 8) {
             header
+                .padding(.trailing, safeTrailing > 20 ? 6 : 0)
             objectivePanel(compact: compact)
             if !compact || game.lastMessage != nil {
                 comboBannerSlot

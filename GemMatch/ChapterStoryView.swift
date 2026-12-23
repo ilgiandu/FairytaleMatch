@@ -37,14 +37,14 @@ struct ChapterStoryView: View {
                 ScrollView(showsIndicators: false) {
                     storybookPage(canvas: canvas)
                         .padding(.horizontal, canvas.isRegularWidth ? 28 : 18)
-                        .padding(.top, 10)
-                        .padding(.bottom, 20)
+                        .padding(.top, canvas.isShort ? 6 : 10)
+                        .padding(.bottom, canvas.isShort ? 12 : 20)
                 }
 
-                footerActions
+                footerActions(compact: canvas.isShort)
                     .padding(.horizontal, canvas.isRegularWidth ? 28 : 22)
-                    .padding(.top, 8)
-                    .padding(.bottom, canvas.isShort ? 16 : 26)
+                    .padding(.top, canvas.isShort ? 6 : 8)
+                    .padding(.bottom, canvas.isShort ? 12 : 26)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -56,18 +56,18 @@ struct ChapterStoryView: View {
                 HStack(alignment: .top, spacing: 0) {
                     storyIllustration(named: illustrationName, maxHeight: min(canvas.size.height - 120, 420), fillsHeight: true)
                         .frame(maxWidth: canvas.size.width * 0.46)
-                    storyCopy
+                    storyCopy(compact: false)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     if let illustrationName {
                         storyIllustration(
                             named: illustrationName,
-                            maxHeight: canvas.isShort ? min(180, canvas.size.height * 0.28) : 300,
+                            maxHeight: canvas.isShort ? min(128, canvas.size.height * 0.20) : 300,
                             fillsHeight: false
                         )
                     }
-                    storyCopy
+                    storyCopy(compact: canvas.isShort)
                 }
             }
         }
@@ -87,8 +87,8 @@ struct ChapterStoryView: View {
         }
     }
 
-    private var storyCopy: some View {
-            VStack(alignment: .leading, spacing: 12) {
+    private func storyCopy(compact: Bool) -> some View {
+            VStack(alignment: .leading, spacing: compact ? 8 : 12) {
                 Text(mode == .intro ? L10n.trf("story.chapter_n", chapter.id) : L10n.tr("story.completed"))
                     .font(.system(size: 12, weight: .bold, design: .rounded))
                     .tracking(1.2)
@@ -105,13 +105,13 @@ struct ChapterStoryView: View {
                     )
 
                 Text(chapter.title)
-                    .font(.system(size: 30, weight: .black, design: .serif))
+                    .font(.system(size: compact ? 26 : 30, weight: .black, design: .serif))
                     .foregroundStyle(Color(red: 0.16, green: 0.11, blue: 0.08))
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
 
                 Text(chapter.subtitle)
-                    .font(.system(size: 15, weight: .medium, design: .serif))
+                    .font(.system(size: compact ? 14 : 15, weight: .medium, design: .serif))
                     .italic()
                     .foregroundStyle(Color(red: 0.38, green: 0.28, blue: 0.18).opacity(0.85))
 
@@ -130,14 +130,14 @@ struct ChapterStoryView: View {
                     .padding(.vertical, 4)
 
                 Text(mode == .intro ? chapter.introStory : chapter.outroStory)
-                    .font(.system(size: 16, weight: .regular, design: .serif))
+                    .font(.system(size: compact ? 15 : 16, weight: .regular, design: .serif))
                     .foregroundStyle(Color(red: 0.22, green: 0.16, blue: 0.12).opacity(0.92))
-                    .lineSpacing(6)
+                    .lineSpacing(compact ? 4 : 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 22)
+            .padding(.top, compact ? 12 : 16)
+            .padding(.bottom, compact ? 16 : 22)
     }
 
     private var storyPageBackground: some View {
@@ -217,14 +217,14 @@ struct ChapterStoryView: View {
             .accessibilityHidden(true)
     }
 
-    private var footerActions: some View {
-        VStack(spacing: 12) {
+    private func footerActions(compact: Bool) -> some View {
+        VStack(spacing: compact ? 8 : 12) {
             Button(action: onContinue) {
                 Text(mode == .intro ? L10n.tr("story.start_chapter") : L10n.tr("story.continue"))
                     .font(.system(size: 17, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 15)
+                    .padding(.vertical, compact ? 13 : 15)
                     .background(
                         LinearGradient(
                             colors: [

@@ -60,7 +60,7 @@ struct DuoCanvas: Equatable {
     var isWide: Bool { size.width > size.height + 24 }
     var isShort: Bool { size.height < 700 }
     var isRegularWidth: Bool { size.width >= 700 }
-    var usesSplitHub: Bool { isWide && isRegularWidth }
+    var usesSplitHub: Bool { isWide && size.width >= 640 }
 
     static func resolve(in geo: GeometryProxy) -> DuoCanvas {
         DuoCanvas(size: geo.size, fold: DuoFoldPanes.resolve(in: geo))
