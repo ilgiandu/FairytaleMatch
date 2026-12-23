@@ -34,6 +34,10 @@ final class LevelProgressStore {
 
     private let defaults: UserDefaults
 
+    /// Fired after a local persist so iCloud can push. Nil in unit tests that do not attach sync.
+    var onLocalPersist: ((ProgressCloudChangeKind) -> Void)?
+    private var isApplyingCloudState = false
+
     /// Adventure whose level progress APIs currently read/write.
     var activeAdventureID: String = AdventureID.primordial
 
@@ -84,6 +88,7 @@ final class LevelProgressStore {
             defaults.set(isMusicEnabled, forKey: musicKey)
             GameFeedback.isMusicEnabled = isMusicEnabled
             HubMusicPlayer.shared.syncPlayback()
+            noteLocalPersist(.settings)
         }
     }
 
@@ -91,6 +96,7 @@ final class LevelProgressStore {
         didSet {
             defaults.set(isSFXEnabled, forKey: sfxKey)
             GameFeedback.isSFXEnabled = isSFXEnabled
+            noteLocalPersist(.settings)
         }
     }
 
@@ -437,6 +443,7 @@ final class LevelProgressStore {
         dailyStarsToday = max(dailyStarsToday, earned)
         defaults.set(key, forKey: dailyClearedDayKey)
         defaults.set(dailyStarsToday, forKey: dailyStarsKey)
+        noteLocalPersist(.daily)
     }
 
     /// Adds today's stamp if the daily was newly cleared and the streak is intact.
@@ -510,6 +517,7 @@ final class LevelProgressStore {
         } else {
             defaults.removeObject(forKey: dailyStampDayKey)
         }
+        noteLocalPersist(.daily)
     }
 
     func nextUnseenObstacleTip(for level: LevelDefinition) -> ObstacleTipKind? {
@@ -645,6 +653,7 @@ final class LevelProgressStore {
         } else {
             defaults.removeObject(forKey: infiniteLivesUntilKey)
         }
+        noteLocalPersist(.inventory)
     }
 
     /// Call when the player has started an attempt (first move / board booster).
@@ -819,11 +828,13 @@ final class LevelProgressStore {
 
     private func persistUnlocked(for adventureID: String) {
         defaults.set(highestUnlockedByAdventure[adventureID] ?? 1, forKey: unlockedKey(for: adventureID))
+        noteLocalPersist(.progress)
     }
 
     private func persistCleared(for adventureID: String) {
         let cleared = clearedByAdventure[adventureID] ?? []
         defaults.set(Array(cleared).sorted(), forKey: clearedKey(for: adventureID))
+        noteLocalPersist(.progress)
     }
 
     private func persistStars(for adventureID: String) {
@@ -832,16 +843,19 @@ final class LevelProgressStore {
             stored[String(id)] = stars
         }
         defaults.set(stored, forKey: starsKey(for: adventureID))
+        noteLocalPersist(.progress)
     }
 
     private func persistIntros(for adventureID: String) {
         let seen = seenIntrosByAdventure[adventureID] ?? []
         defaults.set(Array(seen).sorted(), forKey: introsKey(for: adventureID))
+        noteLocalPersist(.progress)
     }
 
     private func persistOutros(for adventureID: String) {
         let seen = seenOutrosByAdventure[adventureID] ?? []
         defaults.set(Array(seen).sorted(), forKey: outrosKey(for: adventureID))
+        noteLocalPersist(.progress)
     }
 
     private func persistBoosters() {
@@ -850,6 +864,7 @@ final class LevelProgressStore {
             stored[kind.rawValue] = boosterCounts[kind] ?? 0
         }
         defaults.set(stored, forKey: boostersKey)
+        noteLocalPersist(.inventory)
     }
 
     private func persistLives() {
@@ -859,7 +874,153 @@ final class LevelProgressStore {
         } else {
             defaults.removeObject(forKey: lifeTimerKey)
         }
+        noteLocalPersist(.inventory)
     }
+
+    private func noteLocalPersist(_ kind: ProgressCloudChangeKind) {
+        guard !isApplyingCloudState else { return }
+        onLocalPersist?(kind)
+    }
+
+    // MARK: - iCloud snapshot (local keys stay `gemmatch.*`)
+
+    func exportAdventureProgress(for adventureID: String) -> AdventureCloudProgress {
+        var stars: [String: Int] = [:]
+        for (id, value) in starsByAdventure[adventureID] ?? [:] {
+            stars[String(id)] = value
+        }
+        return AdventureCloudProgress(
+            unlockedLevel: highestUnlockedByAdventure[adventureID] ?? 1,
+            clearedLevels: Array(clearedByAdventure[adventureID] ?? []).sorted(),
+            starsByLevel: stars,
+            seenIntros: Array(seenIntrosByAdventure[adventureID] ?? []).sorted(),
+            seenOutros: Array(seenOutrosByAdventure[adventureID] ?? []).sorted()
+        )
+    }
+
+    func exportInventory(
+        processedTransactionIDs: [String],
+        updatedAt: Double
+    ) -> InventoryCloudState {
+        var boosters: [String: Int] = [:]
+        for kind in BoosterKind.allCases {
+            boosters[kind.rawValue] = boosterCounts[kind] ?? 0
+        }
+        return InventoryCloudState(
+            lives: lives,
+            lifeTimerStart: lifeTimerStart?.timeIntervalSince1970,
+            boosters: boosters,
+            infiniteLivesUntil: infiniteLivesUntil?.timeIntervalSince1970,
+            processedTransactionIDs: processedTransactionIDs,
+            updatedAt: updatedAt
+        )
+    }
+
+    func exportDaily() -> DailyCloudState {
+        DailyCloudState(
+            clearedDay: dailyClearedDayKeyValue,
+            stars: dailyStarsToday,
+            stampCount: dailyStampCount,
+            stampDay: dailyStampDayKeyValue
+        )
+    }
+
+    func exportSettings(language: String, updatedAt: Double) -> SettingsCloudState {
+        SettingsCloudState(
+            language: language,
+            musicEnabled: isMusicEnabled,
+            sfxEnabled: isSFXEnabled,
+            updatedAt: updatedAt
+        )
+    }
+
+    /// Writes merged cloud state into the existing local `gemmatch.*` keys.
+    func applyCloudGameplayState(
+        adventures: [String: AdventureCloudProgress],
+        inventory: InventoryCloudState,
+        daily: DailyCloudState,
+        musicEnabled: Bool,
+        sfxEnabled: Bool
+    ) {
+        isApplyingCloudState = true
+        defer { isApplyingCloudState = false }
+
+        for adventureID in [AdventureID.primordial, AdventureID.shadowSea] {
+            let state = adventures[adventureID] ?? .empty
+            highestUnlockedByAdventure[adventureID] = max(1, state.unlockedLevel)
+            clearedByAdventure[adventureID] = Set(state.clearedLevels)
+            var stars: [Int: Int] = [:]
+            for (key, value) in state.starsByLevel {
+                if let id = Int(key) {
+                    stars[id] = min(3, max(0, value))
+                }
+            }
+            for id in clearedByAdventure[adventureID] ?? [] where stars[id] == nil {
+                stars[id] = 1
+            }
+            starsByAdventure[adventureID] = stars
+            seenIntrosByAdventure[adventureID] = Set(state.seenIntros)
+            seenOutrosByAdventure[adventureID] = Set(state.seenOutros)
+            persistUnlocked(for: adventureID)
+            persistCleared(for: adventureID)
+            persistStars(for: adventureID)
+            persistIntros(for: adventureID)
+            persistOutros(for: adventureID)
+        }
+
+        lives = min(Self.absoluteMaxLives, max(0, inventory.lives))
+        if let interval = inventory.lifeTimerStart, lives < Self.maxLives {
+            lifeTimerStart = Date(timeIntervalSince1970: interval)
+        } else {
+            lifeTimerStart = lives < Self.maxLives ? (lifeTimerStart ?? Date()) : nil
+        }
+        persistLives()
+
+        if let untilInterval = inventory.infiniteLivesUntil {
+            let until = Date(timeIntervalSince1970: untilInterval)
+            infiniteLivesUntil = until > Date() ? until : nil
+        } else {
+            infiniteLivesUntil = nil
+        }
+        persistInfiniteLives()
+
+        var counts: [BoosterKind: Int] = [:]
+        for kind in BoosterKind.allCases {
+            counts[kind] = max(0, inventory.boosters[kind.rawValue] ?? 0)
+        }
+        boosterCounts = counts
+        persistBoosters()
+
+        dailyClearedDayKeyValue = daily.clearedDay
+        if daily.clearedDay == DailyChallenge.dayKey() {
+            dailyStarsToday = max(0, daily.stars)
+        } else {
+            dailyStarsToday = 0
+        }
+        if let dailyClearedDayKeyValue {
+            defaults.set(dailyClearedDayKeyValue, forKey: dailyClearedDayKey)
+        } else {
+            defaults.removeObject(forKey: dailyClearedDayKey)
+        }
+        defaults.set(dailyStarsToday, forKey: dailyStarsKey)
+
+        dailyStampCount = min(Self.dailyStampSlots, max(0, daily.stampCount))
+        dailyStampDayKeyValue = daily.stampDay
+        persistDailyStamps()
+
+        isMusicEnabled = musicEnabled
+        isSFXEnabled = sfxEnabled
+
+        refreshLives()
+        refreshDailyStampStreak()
+    }
+}
+
+enum ProgressCloudChangeKind {
+    case progress
+    case inventory
+    case daily
+    case settings
 }
 
 enum StarRating {

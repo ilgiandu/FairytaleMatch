@@ -52,11 +52,18 @@ final class AppLanguageStore {
 
     private let storageKey = "gemmatch.language"
     private let defaults: UserDefaults
+    private var isApplyingCloudState = false
+
+    /// Fired after the player changes language so iCloud can push settings.
+    var onPreferenceChanged: (() -> Void)?
 
     var preference: AppLanguagePreference {
         didSet {
             defaults.set(preference.rawValue, forKey: storageKey)
             L10n.languageCode = preference.languageCode
+            if !isApplyingCloudState {
+                onPreferenceChanged?()
+            }
         }
     }
 
@@ -73,6 +80,18 @@ final class AppLanguageStore {
         self.defaults = defaults
         preference = Self.loadPreference(from: defaults, storageKey: storageKey)
         L10n.languageCode = preference.languageCode
+    }
+
+    /// Applies a language pulled from iCloud without treating it as a fresh player edit.
+    func applySyncedPreference(_ rawValue: String) {
+        guard let synced = AppLanguagePreference(rawValue: rawValue) else { return }
+        guard synced != preference else {
+            defaults.set(synced.rawValue, forKey: storageKey)
+            return
+        }
+        isApplyingCloudState = true
+        preference = synced
+        isApplyingCloudState = false
     }
 
     /// Saved `gemmatch.language` wins. Device language is used only on first launch.

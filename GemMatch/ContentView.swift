@@ -349,6 +349,7 @@ struct ContentView: View {
         }
         .onAppear {
             StoreKitService.shared.attach(progress: progress)
+            ProgressCloudSync.shared.start(progress: progress, language: language)
             progress.refreshLives()
             progress.refreshDailyStampStreak()
             // Fullscreen ads (and other presented VCs) can re-fire onAppear without a process kill.
@@ -388,6 +389,7 @@ struct ContentView: View {
             HubMusicPlayer.shared.handleScenePhase(phase)
             if phase == .active {
                 progress.refreshLives()
+                ProgressCloudSync.shared.syncOnActive()
                 DailyNotificationService.shared.rescheduleIfNeeded()
             }
         }

@@ -117,6 +117,16 @@ final class StoreKitService {
         processedIDs().contains(String(transactionID))
     }
 
+    func exportedProcessedTransactionIDs() -> [String] {
+        Array(processedIDs()).sorted()
+    }
+
+    /// Union-merge of IAP transaction ids so a restore never grants the same purchase twice.
+    func applyProcessedTransactionIDs(_ ids: [String]) {
+        let merged = processedIDs().union(ids)
+        defaults.set(Array(merged).sorted(), forKey: processedTransactionsKey)
+    }
+
     private func apply(productID: IAPProductID, to progress: LevelProgressStore) {
         switch productID {
         case .livesPack3:
