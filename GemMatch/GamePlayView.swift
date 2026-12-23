@@ -20,6 +20,8 @@ struct GamePlayView: View {
     @State private var isShowingInterstitial = false
     @State private var pendingReviewPrompt = false
     @State private var showReviewPrompt = false
+    @State private var pendingATTPrompt = false
+    @State private var showATTPrePrompt = false
 
     var body: some View {
         ZStack {
@@ -43,6 +45,19 @@ struct GamePlayView: View {
                         self.activeObstacleTip = progress.nextUnseenObstacleTip(for: game.level)
                     }
                 }
+            }
+
+            if showATTPrePrompt {
+                ATTPrePromptOverlay(
+                    onContinue: {
+                        withAnimation(.easeOut(duration: 0.2)) { showATTPrePrompt = false }
+                        Task { await AdMobTrackingAuthorization.requestIfNeeded() }
+                    },
+                    onLater: {
+                        withAnimation(.easeOut(duration: 0.2)) { showATTPrePrompt = false }
+                    }
+                )
+                .zIndex(41)
             }
 
             if showReviewPrompt {
@@ -97,6 +112,8 @@ struct GamePlayView: View {
             usedRewardedContinue = false
             pendingReviewPrompt = false
             showReviewPrompt = false
+            pendingATTPrompt = false
+            showATTPrePrompt = false
         }
         .onChange(of: game.isWon) { _, won in
             if won {
@@ -105,13 +122,22 @@ struct GamePlayView: View {
                 victoryCeremonyCompleted = false
                 pendingReviewPrompt = AppReviewPromptStore.shared.registerWinAndShouldPrompt()
                 onCleared(game.level.id, game.earnedStars)
+                pendingATTPrompt = AdTrackingPromptStore.shouldOfferAfterWin(progress: progress)
             } else {
                 showVictoryActions = false
                 victoryCeremonyCompleted = false
             }
         }
         .onChange(of: showVictoryActions) { _, show in
-            guard show, pendingReviewPrompt, !showReviewPrompt else { return }
+            guard show else { return }
+            if pendingATTPrompt, !showATTPrePrompt {
+                pendingATTPrompt = false
+                withAnimation(.easeOut(duration: 0.25)) {
+                    showATTPrePrompt = true
+                }
+                return
+            }
+            guard pendingReviewPrompt, !showReviewPrompt else { return }
             pendingReviewPrompt = false
             AppReviewPromptStore.shared.markPromptPresented()
             withAnimation(.easeOut(duration: 0.25)) {
@@ -924,6 +950,71 @@ struct GamePlayView: View {
                 if boosterToast == text { boosterToast = nil }
             }
         }
+    }
+}
+
+struct ATTPrePromptOverlay: View {
+    let onContinue: () -> Void
+    let onLater: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.55)
+                .ignoresSafeArea()
+
+            FittingCard(maxWidth: 360) {
+                VStack(spacing: 16) {
+                    Image(systemName: "hand.raised.circle.fill")
+                        .font(.system(size: 52))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [.cyan, .indigo],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+
+                    Text(L10n.tr("att.preprompt.title"))
+                        .font(.system(size: 24, weight: .black, design: .rounded))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+
+                    Text(L10n.tr("att.preprompt.message"))
+                        .font(.system(size: 15, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Button(action: onContinue) {
+                        Text(L10n.tr("att.preprompt.continue"))
+                            .font(.system(size: 17, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(
+                                LinearGradient(
+                                    colors: [.indigo, .cyan],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                ),
+                                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            )
+                    }
+
+                    Button(action: onLater) {
+                        Text(L10n.tr("att.preprompt.later"))
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                }
+                .padding(24)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            }
+        }
+        .transition(.opacity.combined(with: .scale(scale: 0.96)))
     }
 }
 

@@ -20,11 +20,13 @@ final class AdMobAdsService: NSObject, FullScreenContentDelegate {
     }
 
     func preloadAll() {
+        guard AdConsentCoordinator.shared.canRequestAds else { return }
         preloadInterstitial()
         preloadRewarded()
     }
 
     func showInterstitialIfAvailable() async {
+        guard AdConsentCoordinator.shared.canRequestAds else { return }
         if interstitialAd == nil {
             await loadInterstitialAndWait()
         }
@@ -40,6 +42,9 @@ final class AdMobAdsService: NSObject, FullScreenContentDelegate {
     }
 
     func showRewardedAd() async throws -> Bool {
+        guard AdConsentCoordinator.shared.canRequestAds else {
+            throw AdMobAdsError.notReady
+        }
         if rewardedAd == nil {
             try await loadRewardedAndWait()
         }
@@ -60,6 +65,7 @@ final class AdMobAdsService: NSObject, FullScreenContentDelegate {
     }
 
     private func preloadInterstitial() {
+        guard AdConsentCoordinator.shared.canRequestAds else { return }
         guard interstitialAd == nil else { return }
         InterstitialAd.load(with: AdMobConfig.interstitialUnitID, request: Request()) { [weak self] ad, error in
             Task { @MainActor in
@@ -75,6 +81,7 @@ final class AdMobAdsService: NSObject, FullScreenContentDelegate {
     }
 
     private func preloadRewarded() {
+        guard AdConsentCoordinator.shared.canRequestAds else { return }
         guard rewardedAd == nil else { return }
         RewardedAd.load(with: AdMobConfig.rewardedUnitID, request: Request()) { [weak self] ad, error in
             Task { @MainActor in

@@ -32,6 +32,7 @@ struct SettingsView: View {
                     audioSection
                     languageSection
                     notificationsSection
+                    privacySection
                     gameCenterSection
                     #if DEBUG
                     debugSection
@@ -241,6 +242,41 @@ struct SettingsView: View {
                         .white.opacity(language.preference == option ? 0.14 : 0.08),
                         in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                     )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var privacySection: some View {
+        if AdConsentCoordinator.shared.isPrivacyOptionsRequired {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(L10n.tr("settings.privacy"))
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .padding(.horizontal, 4)
+
+                Button {
+                    Task { await AdConsentCoordinator.shared.presentPrivacyOptions() }
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(L10n.tr("settings.privacy.options"))
+                                .font(.system(size: 16, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                            Text(L10n.tr("settings.privacy.hint"))
+                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.55))
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.45))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
