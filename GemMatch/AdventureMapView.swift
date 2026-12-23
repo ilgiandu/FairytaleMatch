@@ -7,30 +7,41 @@ struct AdventureMapView: View {
     let onOpenLibrary: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 12)
+        GeometryReader { geo in
+            let canvas = DuoCanvas.resolve(in: geo)
+            let columns = canvas.isRegularWidth
+                ? [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
+                : [GridItem(.flexible())]
 
-            ScrollView {
-                LazyVStack(spacing: 18) {
-                    LibraryEntryCard(action: onOpenLibrary)
+            VStack(spacing: 0) {
+                header
+                    .padding(.leading, canvas.isRegularWidth ? 28 : 20)
+                    .padding(.trailing, canvas.isRegularWidth ? 36 : 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 12)
 
-                    ForEach(AdventureCatalog.all) { adventure in
-                        AdventurePathCard(
-                            adventure: adventure,
-                            isPlayable: progress.isAdventurePlayable(adventure),
-                            progressLabel: progressLabel(for: adventure),
-                            statusText: statusText(for: adventure)
-                        ) {
-                            onOpenAdventure(adventure)
+                ScrollView {
+                    VStack(spacing: 18) {
+                        LibraryEntryCard(action: onOpenLibrary)
+
+                        LazyVGrid(columns: columns, spacing: 16) {
+                            ForEach(AdventureCatalog.all) { adventure in
+                                AdventurePathCard(
+                                    adventure: adventure,
+                                    isPlayable: progress.isAdventurePlayable(adventure),
+                                    progressLabel: progressLabel(for: adventure),
+                                    statusText: statusText(for: adventure)
+                                ) {
+                                    onOpenAdventure(adventure)
+                                }
+                            }
                         }
                     }
+                    .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
+                    .padding(.bottom, 28)
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 28)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
     }
 

@@ -13,34 +13,58 @@ struct SettingsView: View {
     #endif
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(L10n.tr("settings.title"))
-                    .font(.system(size: 28, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
-                Spacer()
-                Button(L10n.tr("settings.done"), action: onClose)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.7))
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 20)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    audioSection
-                    languageSection
-                    notificationsSection
-                    privacySection
-                    gameCenterSection
-                    #if DEBUG
-                    debugSection
-                    #endif
+        GeometryReader { geo in
+            let canvas = DuoCanvas.resolve(in: geo)
+            VStack(spacing: 0) {
+                HStack {
+                    Text(L10n.tr("settings.title"))
+                        .font(.system(size: 28, weight: .black, design: .rounded))
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Button(L10n.tr("settings.done"), action: onClose)
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.7))
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 28)
+                .padding(.leading, canvas.isRegularWidth ? 28 : 20)
+                .padding(.trailing, canvas.isRegularWidth ? 36 : 20)
+                .padding(.top, 12)
+                .padding(.bottom, 20)
+
+                ScrollView {
+                    Group {
+                        if canvas.isRegularWidth {
+                            HStack(alignment: .top, spacing: 22) {
+                                VStack(alignment: .leading, spacing: 22) {
+                                    audioSection
+                                    languageSection
+                                }
+                                VStack(alignment: .leading, spacing: 22) {
+                                    notificationsSection
+                                    privacySection
+                                    gameCenterSection
+                                    #if DEBUG
+                                    debugSection
+                                    #endif
+                                }
+                            }
+                        } else {
+                            VStack(alignment: .leading, spacing: 22) {
+                                audioSection
+                                languageSection
+                                notificationsSection
+                                privacySection
+                                gameCenterSection
+                                #if DEBUG
+                                debugSection
+                                #endif
+                            }
+                        }
+                    }
+                    .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
+                    .padding(.bottom, 28)
+                }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         #if DEBUG
         .sheet(isPresented: $showObstacleTipsPreview) {

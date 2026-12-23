@@ -408,7 +408,7 @@ struct ContentView: View {
         case .chapters, .levels:
             return .dodgeFold
         default:
-            return .readable(maxWidth: 600)
+            return .hub
         }
     }
 

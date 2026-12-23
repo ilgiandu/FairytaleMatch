@@ -12,24 +12,28 @@ struct StoryLibraryView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 12)
+        GeometryReader { geo in
+            let canvas = DuoCanvas.resolve(in: geo)
+            VStack(spacing: 0) {
+                header
+                    .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 12)
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 22) {
-                    Text(L10n.tr("library.shelf.caption"))
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.7))
-                        .padding(.horizontal, 4)
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 22) {
+                        Text(L10n.tr("library.shelf.caption"))
+                            .font(.system(size: 14, weight: .medium, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .padding(.horizontal, 4)
 
-                    shelf
+                        shelf(wide: canvas.isRegularWidth, split: canvas.usesSplitHub)
+                    }
+                    .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
+                    .padding(.bottom, 36)
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 36)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
     }
 
@@ -51,28 +55,37 @@ struct StoryLibraryView: View {
         }
     }
 
-    private var shelf: some View {
-        VStack(spacing: 20) {
-            // Top shelf — Primordial + Lira
-            if let top = volumes.first {
-                FantasyShelfRow(
-                    volumes: [top],
-                    progress: progress,
-                    onOpen: onOpenBook,
-                    shelfAsset: "LibraryShelfPlank",
-                    companion: .lira
-                )
-            }
+    private func shelf(wide: Bool, split: Bool) -> some View {
+        let topRow = volumes.first.map { top in
+            FantasyShelfRow(
+                volumes: [top],
+                progress: progress,
+                onOpen: onOpenBook,
+                shelfAsset: "LibraryShelfPlank",
+                companion: .lira,
+                wide: wide
+            )
+        }
+        let bottomRow = volumes.count > 1
+            ? FantasyShelfRow(
+                volumes: Array(volumes.dropFirst()),
+                progress: progress,
+                onOpen: onOpenBook,
+                shelfAsset: "LibraryShelfPlankShadow",
+                companion: .giandu,
+                wide: wide
+            )
+            : nil
 
-            // Bottom shelf — Mare d'Ombra + Giandu (pirate cabin library)
-            if volumes.count > 1 {
-                FantasyShelfRow(
-                    volumes: Array(volumes.dropFirst()),
-                    progress: progress,
-                    onOpen: onOpenBook,
-                    shelfAsset: "LibraryShelfPlankShadow",
-                    companion: .giandu
-                )
+        return VStack(spacing: 20) {
+            if split, let topRow, let bottomRow {
+                HStack(alignment: .top, spacing: 20) {
+                    topRow
+                    bottomRow
+                }
+            } else {
+                if let topRow { topRow }
+                if let bottomRow { bottomRow }
             }
 
             if volumes.allSatisfy({ !$0.isReadable(progress: progress) }) {
@@ -118,6 +131,7 @@ private struct FantasyShelfRow: View {
     let onOpen: (String) -> Void
     var shelfAsset: String = "LibraryShelfPlank"
     var companion: LibraryShelfCompanion = .none
+    var wide: Bool = false
 
     private var hasCompanion: Bool { companion != .none }
 
@@ -194,7 +208,10 @@ private struct FantasyShelfRow: View {
         }
     }
 
-    private var stageHeight: CGFloat { hasCompanion ? 248 : 210 }
+    private var stageHeight: CGFloat {
+        let base: CGFloat = hasCompanion ? 248 : 210
+        return wide ? base + 36 : base
+    }
     private var shelfPaddingBottom: CGFloat { hasCompanion ? 90 : 84 }
 
     private func companionFigure(asset: String, height: CGFloat) -> some View {
@@ -236,7 +253,7 @@ private struct FantasyShelfRow: View {
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
-                    .frame(height: hasCompanion ? 118 : 108)
+                    .frame(height: (hasCompanion ? 118 : 108) + (wide ? 16 : 0))
                     .rotationEffect(.degrees(tilt), anchor: .bottom)
                     .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
                     .shadow(color: volume.accent.opacity(isOpen ? 0.28 : 0), radius: 10, y: 2)

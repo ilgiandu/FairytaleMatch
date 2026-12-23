@@ -13,29 +13,83 @@ struct DailyChallengeView: View {
     private let corner: CGFloat = 24
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 12)
+        GeometryReader { geo in
+            let canvas = DuoCanvas.resolve(in: geo)
+            VStack(spacing: 0) {
+                header(compact: canvas.isShort)
+                    .padding(.leading, canvas.isRegularWidth ? 28 : 20)
+                    .padding(.trailing, canvas.isRegularWidth ? 36 : 20)
+                    .padding(.top, canvas.isShort ? 4 : 8)
+                    .padding(.bottom, canvas.isShort ? 8 : 12)
 
-            ScrollView {
-                VStack(spacing: 18) {
-                    heroCard
-                    stampCard
-                    detailsCard
-                    playButton
+                if canvas.usesSplitHub {
+                    landscapeBody
+                } else if canvas.isShort {
+                    compactBody
+                } else {
+                    stackedBody
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 28)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .onAppear {
             progress.refreshDailyStampStreak()
         }
     }
 
-    private var header: some View {
+    private var stackedBody: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                heroCard
+                stampCard
+                detailsCard
+                playButton
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 28)
+        }
+    }
+
+    private var compactBody: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 12) {
+                    heroCard
+                    stampCard
+                    detailsCard
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
+            }
+
+            playButton
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+        }
+    }
+
+    private var landscapeBody: some View {
+        HStack(alignment: .top, spacing: 20) {
+            VStack(spacing: 14) {
+                heroCard
+                stampCard
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity)
+
+            VStack(spacing: 14) {
+                detailsCard
+                playButton
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, 28)
+        .padding(.bottom, 16)
+    }
+
+    private func header(compact: Bool) -> some View {
         HStack(alignment: .center, spacing: 12) {
             Button(action: onBack) {
                 Image(systemName: "chevron.left")
@@ -48,11 +102,12 @@ struct DailyChallengeView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(L10n.tr("daily.title"))
-                    .font(.system(size: 30, weight: .black, design: .rounded))
+                    .font(.system(size: compact ? 26 : 30, weight: .black, design: .rounded))
                     .foregroundStyle(.white)
                 Text(L10n.tr("daily.subtitle"))
                     .font(.system(size: 14, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.7))
+                    .lineLimit(2)
             }
 
             Spacer()

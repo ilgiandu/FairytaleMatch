@@ -31,27 +31,63 @@ struct ChapterStoryView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView(showsIndicators: false) {
-                storybookPage
-                    .padding(.horizontal, 18)
-                    .padding(.top, 10)
-                    .padding(.bottom, 20)
-            }
+        GeometryReader { geo in
+            let canvas = DuoCanvas.resolve(in: geo)
+            VStack(spacing: 0) {
+                ScrollView(showsIndicators: false) {
+                    storybookPage(canvas: canvas)
+                        .padding(.horizontal, canvas.isRegularWidth ? 28 : 18)
+                        .padding(.top, 10)
+                        .padding(.bottom, 20)
+                }
 
-            footerActions
-                .padding(.horizontal, 22)
-                .padding(.top, 8)
-                .padding(.bottom, 26)
+                footerActions
+                    .padding(.horizontal, canvas.isRegularWidth ? 28 : 22)
+                    .padding(.top, 8)
+                    .padding(.bottom, canvas.isShort ? 16 : 26)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
     }
 
-    private var storybookPage: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let illustrationName {
-                storyIllustration(named: illustrationName)
+    private func storybookPage(canvas: DuoCanvas) -> some View {
+        Group {
+            if canvas.usesSplitHub, let illustrationName {
+                HStack(alignment: .top, spacing: 0) {
+                    storyIllustration(named: illustrationName, maxHeight: min(canvas.size.height - 120, 420), fillsHeight: true)
+                        .frame(maxWidth: canvas.size.width * 0.46)
+                    storyCopy
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let illustrationName {
+                        storyIllustration(
+                            named: illustrationName,
+                            maxHeight: canvas.isShort ? min(180, canvas.size.height * 0.28) : 300,
+                            fillsHeight: false
+                        )
+                    }
+                    storyCopy
+                }
             }
+        }
+        .background { storyPageBackground }
+        .overlay(alignment: .leading) {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.45, green: 0.28, blue: 0.12).opacity(0.18),
+                    .clear
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(width: 14)
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .allowsHitTesting(false)
+        }
+    }
 
+    private var storyCopy: some View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(mode == .intro ? L10n.trf("story.chapter_n", chapter.id) : L10n.tr("story.completed"))
                     .font(.system(size: 12, weight: .bold, design: .rounded))
@@ -100,10 +136,11 @@ struct ChapterStoryView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 20)
-            .padding(.top, illustrationName == nil ? 22 : 16)
+            .padding(.top, 16)
             .padding(.bottom, 22)
-        }
-        .background {
+    }
+
+    private var storyPageBackground: some View {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .fill(
                     LinearGradient(
@@ -132,27 +169,13 @@ struct ChapterStoryView: View {
                         )
                 }
                 .shadow(color: .black.opacity(0.35), radius: 18, y: 10)
-        }
-        // Soft page edge / binding hint on the left.
-        .overlay(alignment: .leading) {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.45, green: 0.28, blue: 0.12).opacity(0.18),
-                    .clear
-                ],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-            .frame(width: 14)
-            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .allowsHitTesting(false)
-        }
     }
 
-    private func storyIllustration(named name: String) -> some View {
+    private func storyIllustration(named name: String, maxHeight: CGFloat, fillsHeight: Bool) -> some View {
         Color.clear
-            .aspectRatio(16.0 / 9.0, contentMode: .fit)
-            .frame(maxWidth: .infinity, maxHeight: 300)
+            .aspectRatio(fillsHeight ? nil : 16.0 / 9.0, contentMode: .fit)
+            .frame(maxWidth: .infinity, maxHeight: maxHeight)
+            .frame(minHeight: fillsHeight ? maxHeight : nil)
             .overlay {
                 Image(name)
                     .resizable()

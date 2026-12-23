@@ -2,11 +2,13 @@ import SwiftUI
 
 /// Places hub content for iPhone Duo.
 ///
-/// Readable columns stay a comfortable width on the inner display.
-/// When the hinge is active, content moves into the larger pane so it does not sit on the fold.
+/// Hub screens use the available pane. Readable columns stay a comfortable
+/// width only where long text needs it. When the hinge is active, content
+/// moves into a pane so it does not sit on the fold.
 struct DuoColumn: ViewModifier {
     enum Style {
         case passthrough
+        case hub
         case readable(maxWidth: CGFloat)
         case dodgeFold
     }
@@ -17,6 +19,8 @@ struct DuoColumn: ViewModifier {
         switch style {
         case .passthrough:
             content
+        case .hub:
+            DuoPlaced(maxWidth: nil) { content }
         case .readable(let maxWidth):
             DuoPlaced(maxWidth: maxWidth) { content }
         case .dodgeFold:
@@ -48,35 +52,29 @@ struct FittingCard<Content: View>: View {
     }
 }
 
-private struct DuoPlaced<Content: View>: View {
-    var maxWidth: CGFloat?
-    @ViewBuilder var content: () -> Content
+/// Geometry of the current Duo canvas, including an active vertical hinge.
+struct DuoCanvas: Equatable {
+    var size: CGSize
+    var fold: DuoFoldPanes?
 
-    var body: some View {
-        GeometryReader { geo in
-            let placement = DuoPlacement.resolve(in: geo, maxWidth: maxWidth)
-            content()
-                .frame(width: placement.width, height: geo.size.height, alignment: .top)
-                .offset(x: placement.originX)
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
-        }
+    var isWide: Bool { size.width > size.height + 24 }
+    var isShort: Bool { size.height < 700 }
+    var isRegularWidth: Bool { size.width >= 700 }
+    var usesSplitHub: Bool { isWide && isRegularWidth }
+
+    static func resolve(in geo: GeometryProxy) -> DuoCanvas {
+        DuoCanvas(size: geo.size, fold: DuoFoldPanes.resolve(in: geo))
     }
 }
 
-private struct DuoPlacement {
-    var originX: CGFloat
-    var width: CGFloat
+struct DuoFoldPanes: Equatable {
+    var left: CGRect
+    var right: CGRect
+    var band: CGRect
 
-    static func resolve(in geo: GeometryProxy, maxWidth: CGFloat?) -> DuoPlacement {
-        let pane = verticalFoldPane(in: geo) ?? CGRect(origin: .zero, size: geo.size)
-        let available = max(0, pane.width)
-        let width = min(available, maxWidth ?? available)
-        let origin = pane.minX + max(0, (available - width) / 2)
-        return DuoPlacement(originX: origin, width: width)
-    }
+    var larger: CGRect { left.width >= right.width ? left : right }
 
-    /// The larger side of an active vertical hinge, in this view's coordinates.
-    private static func verticalFoldPane(in geo: GeometryProxy) -> CGRect? {
+    static func resolve(in geo: GeometryProxy) -> DuoFoldPanes? {
         guard #available(iOS 27.1, *) else { return nil }
         let folds = geo.reservedRegions(kind: .division).filter { region in
             let frame = region.frame
@@ -97,9 +95,45 @@ private struct DuoPlacement {
             width: max(0, geo.size.width - bandMaxX),
             height: geo.size.height
         )
-        let pane = left.width >= right.width ? left : right
-        guard pane.width >= 160 else { return nil }
-        return pane
+        guard left.width >= 160, right.width >= 160 else { return nil }
+        return DuoFoldPanes(
+            left: left,
+            right: right,
+            band: CGRect(
+                x: bandMinX,
+                y: 0,
+                width: max(0, bandMaxX - bandMinX),
+                height: geo.size.height
+            )
+        )
+    }
+}
+
+private struct DuoPlaced<Content: View>: View {
+    var maxWidth: CGFloat?
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        GeometryReader { geo in
+            let placement = DuoPlacement.resolve(in: geo, maxWidth: maxWidth)
+            content()
+                .frame(width: placement.width, height: geo.size.height, alignment: .top)
+                .offset(x: placement.originX)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
+        }
+    }
+}
+
+private struct DuoPlacement {
+    var originX: CGFloat
+    var width: CGFloat
+
+    static func resolve(in geo: GeometryProxy, maxWidth: CGFloat?) -> DuoPlacement {
+        let pane = DuoFoldPanes.resolve(in: geo)?.larger ?? CGRect(origin: .zero, size: geo.size)
+        let available = max(0, pane.width)
+        let width = min(available, maxWidth ?? available)
+        let origin = pane.minX + max(0, (available - width) / 2)
+        return DuoPlacement(originX: origin, width: width)
     }
 }
 
