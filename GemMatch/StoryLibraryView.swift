@@ -340,25 +340,16 @@ struct LibraryVolume: Identifiable {
             )
         ]
 
-        let showShadow: Bool
-        #if DEBUG
-        showShadow = progress.debugUnlockAllContent
-            || progress.clearedChapterCount(for: AdventureID.shadowSea) > 0
-        #else
-        showShadow = progress.clearedChapterCount(for: AdventureID.shadowSea) > 0
-        #endif
-
-        if showShadow {
-            list.append(
-                LibraryVolume(
-                    adventureID: AdventureID.shadowSea,
-                    title: L10n.tr("adventure.shadow.title"),
-                    coverAsset: "LibraryBookShadowSea",
-                    accent: Color(red: 0.35, green: 0.55, blue: 0.95),
-                    alwaysOnShelf: false
-                )
+        // Preview the Sea of Shadows volume even while the adventure is locked.
+        list.append(
+            LibraryVolume(
+                adventureID: AdventureID.shadowSea,
+                title: L10n.tr("adventure.shadow.title"),
+                coverAsset: "LibraryBookShadowSea",
+                accent: Color(red: 0.35, green: 0.55, blue: 0.95),
+                alwaysOnShelf: true
             )
-        }
+        )
 
         return list
     }
