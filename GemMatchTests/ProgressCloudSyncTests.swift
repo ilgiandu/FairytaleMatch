@@ -225,6 +225,48 @@ final class ProgressCloudSyncTests: XCTestCase {
         XCTAssertFalse(progress.isAdventurePlayable(id: AdventureID.shadowSea))
     }
 
+    func testICloudRestoreKeepsBothStoriesAndUnlocksShadowSeaWhenPrimordialIsComplete() {
+        var remote = ProgressCloudSnapshot.empty(now: frozenNow)
+        remote.adventures[AdventureID.primordial] = AdventureCloudProgress(
+            unlockedLevel: 50,
+            clearedLevels: Array(1...50),
+            starsByLevel: Dictionary(uniqueKeysWithValues: (1...50).map { (String($0), 2) }),
+            seenIntros: [1, 2, 3, 4, 5],
+            seenOutros: [1, 2, 3, 4, 5]
+        )
+        remote.adventures[AdventureID.shadowSea] = AdventureCloudProgress(
+            unlockedLevel: 3,
+            clearedLevels: [1, 2],
+            starsByLevel: ["1": 3, "2": 1],
+            seenIntros: [1],
+            seenOutros: []
+        )
+        writeCloud(remote)
+
+        defaults.removePersistentDomain(forName: suiteName)
+        progress = LevelProgressStore(defaults: defaults)
+        progress.selectAdventure(AdventureID.primordial)
+        language = AppLanguageStore(defaults: defaults)
+        storeKit = StoreKitService(defaults: defaults, startListener: false)
+        sync = makeSync()
+
+        attachAndPull(reason: .externalChange)
+
+        XCTAssertEqual(progress.clearedLevels.count, 50)
+        XCTAssertEqual(progress.stars(for: 50), 2)
+        XCTAssertTrue(progress.isAdventurePlayable(id: AdventureID.shadowSea))
+        XCTAssertTrue(progress.isCleared(1, adventureID: AdventureID.shadowSea))
+        XCTAssertTrue(progress.isCleared(2, adventureID: AdventureID.shadowSea))
+        XCTAssertEqual(
+            LevelProgressStore(defaults: defaults).totalStars(for: AdventureID.shadowSea),
+            4
+        )
+        XCTAssertEqual(decodeCloud()?.adventures[AdventureID.primordial]?.clearedLevels.count, 50)
+        XCTAssertEqual(decodeCloud()?.adventures[AdventureID.shadowSea]?.clearedLevels, [1, 2])
+        XCTAssertEqual(defaults.array(forKey: "gemmatch.clearedLevels") as? [Int], Array(1...50))
+        XCTAssertEqual(defaults.array(forKey: "gemmatch.shadow_sea.clearedLevels") as? [Int], [1, 2])
+    }
+
     func testCleanInstallRestoresLevelStarsLivesAndBoostersFromICloud() {
         var remote = ProgressCloudSnapshot.empty(now: frozenNow)
         remote.adventures[AdventureID.primordial] = AdventureCloudProgress(
