@@ -292,9 +292,16 @@ final class LevelProgressStore {
         }
     }
 
-    /// Cleared level count for Game Center (primordial campaign only).
+    /// Cleared level count for the first story.
     var primordialClearedCount: Int {
         (clearedByAdventure[AdventureID.primordial] ?? []).count
+    }
+
+    /// Cleared levels across both playable stories (Game Center).
+    var totalClearedLevelsAllAdventures: Int {
+        [AdventureID.primordial, AdventureID.shadowSea].reduce(0) { partial, adventure in
+            partial + (clearedByAdventure[adventure] ?? []).count
+        }
     }
 
     var primordialTotalStars: Int {

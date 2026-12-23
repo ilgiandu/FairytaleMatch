@@ -312,7 +312,8 @@ struct ContentView: View {
                             let result = progress.markCleared(levelID, stars: stars)
                             gameCenter.syncProgress(
                                 from: progress,
-                                newlyCompletedChapterID: result.chapterJustCompleted?.id
+                                newlyCompletedChapterID: result.chapterJustCompleted?.id,
+                                adventureID: activeGame.level.adventureId
                             )
                             if let chapter = result.chapterJustCompleted {
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
