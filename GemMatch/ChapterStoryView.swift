@@ -7,16 +7,23 @@ enum ChapterStoryMode {
 
 enum StoryArt {
     /// Storybook plate for a chapter beat.
-    static func illustration(for chapter: ChapterDefinition, mode: ChapterStoryMode) -> String? {
+    /// Two-column layouts use the vertical plate; single-column layouts keep the original.
+    static func illustration(
+        for chapter: ChapterDefinition,
+        mode: ChapterStoryMode,
+        twoColumn: Bool = false
+    ) -> String? {
         let suffix = mode == .intro ? "Intro" : "Outro"
+        let base: String
         switch chapter.adventureId {
         case AdventureID.primordial:
-            return "StoryPrimordialCh\(chapter.id)\(suffix)"
+            base = "StoryPrimordialCh\(chapter.id)\(suffix)"
         case AdventureID.shadowSea:
-            return "StoryShadowSeaCh\(chapter.id)\(suffix)"
+            base = "StoryShadowSeaCh\(chapter.id)\(suffix)"
         default:
             return nil
         }
+        return twoColumn ? "\(base)Verticale" : base
     }
 }
 
@@ -26,8 +33,8 @@ struct ChapterStoryView: View {
     let onContinue: () -> Void
     var onSkipToMap: (() -> Void)? = nil
 
-    private var illustrationName: String? {
-        StoryArt.illustration(for: chapter, mode: mode)
+    private func illustrationName(twoColumn: Bool) -> String? {
+        StoryArt.illustration(for: chapter, mode: mode, twoColumn: twoColumn)
     }
 
     var body: some View {
@@ -61,7 +68,7 @@ struct ChapterStoryView: View {
     private func foldStory(fold: DuoFoldPanes, canvas: DuoCanvas) -> some View {
         DuoPaneSplit(fold: fold) {
             Group {
-                if let illustrationName {
+                if let illustrationName = illustrationName(twoColumn: canvas.usesTwoColumnLayout) {
                     fittedIllustration(named: illustrationName)
                         .padding(12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -91,7 +98,7 @@ struct ChapterStoryView: View {
     private func landscapeStory(canvas: DuoCanvas) -> some View {
         VStack(spacing: 0) {
             Group {
-                if let illustrationName {
+                if let illustrationName = illustrationName(twoColumn: true) {
                     GeometryReader { geo in
                         HStack(alignment: .center, spacing: 0) {
                             fittedIllustration(named: illustrationName)
@@ -129,7 +136,7 @@ struct ChapterStoryView: View {
 
     private func storybookPage(canvas: DuoCanvas) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let illustrationName {
+            if let illustrationName = illustrationName(twoColumn: false) {
                 storyIllustration(
                     named: illustrationName,
                     maxHeight: canvas.isShort ? min(128, canvas.size.height * 0.20) : 300,

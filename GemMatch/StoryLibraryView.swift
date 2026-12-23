@@ -600,7 +600,7 @@ struct StoryBookReaderView: View {
             coverPage(title: title, cleared: cleared, total: total, showsHint: false)
         case .story(let chapter, let mode):
             if StoryArt.illustration(for: chapter, mode: mode) != nil {
-                splitIllustration(chapter: chapter, mode: mode)
+                splitIllustration(chapter: chapter, mode: mode, twoColumn: canvas.usesTwoColumnLayout)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background { parchmentBackground }
             } else {
@@ -741,7 +741,7 @@ struct StoryBookReaderView: View {
     private func landscapeStory(chapter: ChapterDefinition, mode: ChapterStoryMode) -> some View {
         GeometryReader { geo in
             HStack(alignment: .center, spacing: 0) {
-                splitIllustration(chapter: chapter, mode: mode)
+                splitIllustration(chapter: chapter, mode: mode, twoColumn: true)
                     .frame(width: geo.size.width * 0.54, height: geo.size.height)
                 Rectangle()
                     .fill(Color(red: 0.72, green: 0.55, blue: 0.28).opacity(0.28))
@@ -767,8 +767,8 @@ struct StoryBookReaderView: View {
     }
 
     @ViewBuilder
-    private func splitIllustration(chapter: ChapterDefinition, mode: ChapterStoryMode) -> some View {
-        if let art = StoryArt.illustration(for: chapter, mode: mode) {
+    private func splitIllustration(chapter: ChapterDefinition, mode: ChapterStoryMode, twoColumn: Bool) -> some View {
+        if let art = StoryArt.illustration(for: chapter, mode: mode, twoColumn: twoColumn) {
             filledIllustration(named: art)
         }
     }
@@ -799,7 +799,7 @@ struct StoryBookReaderView: View {
 
     @ViewBuilder
     private func storyIllustration(chapter: ChapterDefinition, mode: ChapterStoryMode, canvas: DuoCanvas) -> some View {
-        if let art = StoryArt.illustration(for: chapter, mode: mode) {
+        if let art = StoryArt.illustration(for: chapter, mode: mode, twoColumn: false) {
             Color.clear
                 .aspectRatio(16.0 / 9.0, contentMode: .fit)
                 .frame(maxWidth: .infinity, maxHeight: canvas.isShort ? min(128, canvas.size.height * 0.22) : 280)

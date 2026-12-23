@@ -82,6 +82,11 @@ struct DuoCanvas: Equatable {
     var usesSplitHub: Bool { isWide && size.width >= 640 }
     var hasVerticalFold: Bool { fold?.axis == .vertical }
     var hasHorizontalFold: Bool { fold?.axis == .horizontal }
+    /// Side-by-side panes: landscape split hub, or a vertical hinge.
+    var usesTwoColumnLayout: Bool {
+        if let fold { return fold.axis == .vertical }
+        return usesSplitHub
+    }
 
     static func resolve(in geo: GeometryProxy) -> DuoCanvas {
         DuoCanvas(size: geo.size, fold: DuoFoldPanes.resolve(in: geo))
