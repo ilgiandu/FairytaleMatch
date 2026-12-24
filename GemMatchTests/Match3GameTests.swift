@@ -153,6 +153,43 @@ final class Match3GameTests: XCTestCase {
         XCTAssertEqual(game.lastSpawnToken, 0)
     }
 
+    func testKnownCascadeReportsMeasuredGravityAndSpawnFalls() {
+        let bottomGame = Match3Game(level: LevelCatalog.level(id: 1)!)
+        bottomGame.installBoardForTesting(fillerBoard())
+        let bottomClear = bottomGame.cascadeFallDistancesForTesting(
+            removing: [
+                GridPosition(row: 5, col: 0),
+                GridPosition(row: 6, col: 0),
+                GridPosition(row: 7, col: 0)
+            ]
+        )
+        XCTAssertEqual(bottomClear.gravity, 3)
+        XCTAssertEqual(bottomClear.spawn, 3)
+        XCTAssertEqual(max(bottomClear.gravity, bottomClear.spawn), 3)
+
+        let topGame = Match3Game(level: LevelCatalog.level(id: 1)!)
+        topGame.installBoardForTesting(fillerBoard())
+        let topClear = topGame.cascadeFallDistancesForTesting(
+            removing: [
+                GridPosition(row: 0, col: 1),
+                GridPosition(row: 1, col: 1),
+                GridPosition(row: 2, col: 1)
+            ]
+        )
+        XCTAssertEqual(topClear.gravity, 0)
+        XCTAssertEqual(topClear.spawn, 3)
+        XCTAssertEqual(max(topClear.gravity, topClear.spawn), 3)
+
+        let singleGame = Match3Game(level: LevelCatalog.level(id: 1)!)
+        singleGame.installBoardForTesting(fillerBoard())
+        let singleClear = singleGame.cascadeFallDistancesForTesting(
+            removing: [GridPosition(row: 7, col: 2)]
+        )
+        XCTAssertEqual(singleClear.gravity, 1)
+        XCTAssertEqual(singleClear.spawn, 1)
+        XCTAssertEqual(max(singleClear.gravity, singleClear.spawn), 1)
+    }
+
     private func matchSwapBoard() -> [[GemKind]] {
         var kinds = fillerBoard()
         kinds[0][0] = .ruby

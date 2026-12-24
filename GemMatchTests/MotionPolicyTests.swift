@@ -367,4 +367,131 @@ final class MotionPolicyTests: XCTestCase {
         )
         XCTAssertTrue(MotionPolicy.allowsSpawnFall(reduceMotion: false))
     }
+
+    func testCascadeFallPauseFollowsDistanceAtComboOne() {
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 1, combo: 1, reduceMotion: false),
+            220
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 3, combo: 1, reduceMotion: false),
+            310
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 6, combo: 1, reduceMotion: false),
+            420
+        )
+    }
+
+    func testCascadeFallPauseClampsDistanceAndComboFloor() {
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 0, combo: 1, reduceMotion: false),
+            220
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 8, combo: 1, reduceMotion: false),
+            420
+        )
+        XCTAssertEqual(MotionPolicy.cascadeComboFactor(combo: 1), 1.0, accuracy: 0.0001)
+        XCTAssertEqual(MotionPolicy.cascadeComboFactor(combo: 2), 0.88, accuracy: 0.0001)
+        XCTAssertEqual(MotionPolicy.cascadeComboFactor(combo: 3), 0.7744, accuracy: 0.0001)
+        XCTAssertEqual(MotionPolicy.cascadeComboFactor(combo: 4), 0.70, accuracy: 0.0001)
+        XCTAssertEqual(MotionPolicy.cascadeComboFactor(combo: 5), 0.70, accuracy: 0.0001)
+    }
+
+    func testCascadePausesShortenWithCombo() {
+        XCTAssertEqual(
+            MotionPolicy.cascadeClearingPauseMilliseconds(combo: 1, reduceMotion: false),
+            280
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeClearingPauseMilliseconds(combo: 2, reduceMotion: false),
+            246
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeClearingPauseMilliseconds(combo: 3, reduceMotion: false),
+            217
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeClearingPauseMilliseconds(combo: 5, reduceMotion: false),
+            196
+        )
+        XCTAssertGreaterThanOrEqual(
+            MotionPolicy.cascadeClearingPauseMilliseconds(combo: 5, reduceMotion: false),
+            MotionPolicy.cascadeClearingMinMilliseconds
+        )
+
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 1, combo: 2, reduceMotion: false),
+            194
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 3, combo: 2, reduceMotion: false),
+            273
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 6, combo: 2, reduceMotion: false),
+            370
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 1, combo: 3, reduceMotion: false),
+            170
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 3, combo: 3, reduceMotion: false),
+            240
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 6, combo: 3, reduceMotion: false),
+            325
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 1, combo: 5, reduceMotion: false),
+            154
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 3, combo: 5, reduceMotion: false),
+            217
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 6, combo: 5, reduceMotion: false),
+            294
+        )
+    }
+
+    func testReduceMotionShortensCascadePausesAndKeepsLowerFloors() {
+        XCTAssertEqual(MotionPolicy.cascadeReduceMotionFactor, 0.6)
+        XCTAssertEqual(
+            MotionPolicy.cascadeClearingPauseMilliseconds(combo: 1, reduceMotion: true),
+            168
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeClearingPauseMilliseconds(combo: 5, reduceMotion: true),
+            120
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 1, combo: 1, reduceMotion: true),
+            140
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 3, combo: 1, reduceMotion: true),
+            186
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 6, combo: 1, reduceMotion: true),
+            252
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 1, combo: 3, reduceMotion: true),
+            140
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadePauseMilliseconds(100, reduceMotion: true, reduceMotionMinimum: 140),
+            140
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadePauseMilliseconds(280, reduceMotion: false, reduceMotionMinimum: 120),
+            280
+        )
+    }
 }

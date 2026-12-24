@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, and cascade refill.
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, and cascade pauses.
 enum MotionPolicy {
     /// Shared board spring for gem position changes, including cascade falls and refill drops.
     static let boardPositionSpringResponse: Double = 0.32
@@ -312,6 +312,59 @@ enum MotionPolicy {
         guard isCascadeSpawn else { return .identity }
         guard allowsSpawnFall(reduceMotion: reduceMotion), fallCells > 0 else { return .fade }
         return .fall(cells: fallCells, fadesIn: fadesIn)
+    }
+
+    // MARK: - Cascade pauses
+
+    static let cascadeClearingBaseMilliseconds = 280
+    static let cascadeClearingMinMilliseconds = 190
+    static let cascadeFallBaseMilliseconds = 175
+    static let cascadeFallPerCellMilliseconds = 45
+    static let cascadeFallMinMilliseconds = 220
+    static let cascadeFallMaxMilliseconds = 420
+    static let cascadeComboDecay = 0.88
+    static let cascadeComboFloor = 0.70
+    static let cascadeReduceMotionFactor = 0.6
+    static let cascadeClearingReduceMotionMinMilliseconds = 120
+    static let cascadeFallReduceMotionMinMilliseconds = 140
+
+    /// Combo 1 keeps full pauses. Later combos decay by 0.88, then hold at 0.70 from combo 4.
+    static func cascadeComboFactor(combo: Int) -> Double {
+        let step = max(combo, 1) - 1
+        return max(cascadeComboFloor, pow(cascadeComboDecay, Double(step)))
+    }
+
+    static func cascadeClearingPauseMilliseconds(combo: Int, reduceMotion: Bool) -> Int {
+        let scaled = Int((Double(cascadeClearingBaseMilliseconds) * cascadeComboFactor(combo: combo)).rounded())
+        let pause = max(cascadeClearingMinMilliseconds, scaled)
+        return cascadePauseMilliseconds(
+            pause,
+            reduceMotion: reduceMotion,
+            reduceMotionMinimum: cascadeClearingReduceMotionMinMilliseconds
+        )
+    }
+
+    /// Fall wait follows the longest drop in the cascade, then shortens with the combo.
+    static func cascadeFallPauseMilliseconds(distance: Int, combo: Int, reduceMotion: Bool) -> Int {
+        let cells = max(distance, 0)
+        let raw = cascadeFallBaseMilliseconds + cascadeFallPerCellMilliseconds * cells
+        let clamped = min(max(raw, cascadeFallMinMilliseconds), cascadeFallMaxMilliseconds)
+        let scaled = Int((Double(clamped) * cascadeComboFactor(combo: combo)).rounded())
+        return cascadePauseMilliseconds(
+            scaled,
+            reduceMotion: reduceMotion,
+            reduceMotionMinimum: cascadeFallReduceMotionMinMilliseconds
+        )
+    }
+
+    static func cascadePauseMilliseconds(
+        _ milliseconds: Int,
+        reduceMotion: Bool,
+        reduceMotionMinimum: Int
+    ) -> Int {
+        guard reduceMotion else { return milliseconds }
+        let reduced = Int((Double(milliseconds) * cascadeReduceMotionFactor).rounded())
+        return max(reduceMotionMinimum, reduced)
     }
 }
 

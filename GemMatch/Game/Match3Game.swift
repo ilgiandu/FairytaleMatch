@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 @Observable
 @MainActor
@@ -742,7 +743,12 @@ final class Match3Game {
             }
 
             GameFeedback.match(combo: combo, createdSpecial: createdSpecialMessage != nil)
-            await pause(milliseconds: 280)
+            await pause(
+                milliseconds: MotionPolicy.cascadeClearingPauseMilliseconds(
+                    combo: combo,
+                    reduceMotion: cascadeReduceMotionEnabled
+                )
+            )
 
             remove(ids: toRemove)
             clearingIDs = []
@@ -752,9 +758,15 @@ final class Match3Game {
                 return
             }
 
-            applyGravity()
-            spawnNewGems()
-            await pause(milliseconds: 400)
+            let gravityFallCells = applyGravity()
+            let spawnFallCells = spawnNewGems()
+            await pause(
+                milliseconds: MotionPolicy.cascadeFallPauseMilliseconds(
+                    distance: max(gravityFallCells, spawnFallCells),
+                    combo: combo,
+                    reduceMotion: cascadeReduceMotionEnabled
+                )
+            )
 
             runsForSpecials = findMatchRuns()
             if runsForSpecials.isEmpty {
@@ -960,9 +972,12 @@ final class Match3Game {
         tiles.removeAll { ids.contains($0.id) }
     }
 
-    private func applyGravity() {
+    /// Returns the longest fall, in cells, among gems that were already on the board.
+    @discardableResult
+    private func applyGravity() -> Int {
+        var maxFallCells = 0
         for col in 0..<cols {
-            var stack: [(id: UUID, obstacle: CellObstacle)] = []
+            var stack: [(id: UUID, obstacle: CellObstacle, fromRow: Int)] = []
             for row in stride(from: rows - 1, through: 0, by: -1) {
                 if obstacles[row][col].isStone { continue }
                 if let id = board[row][col] {
@@ -974,7 +989,7 @@ final class Match3Game {
                     case .none, .stone:
                         carried = .none
                     }
-                    stack.append((id, carried))
+                    stack.append((id, carried, row))
                     board[row][col] = nil
                     obstacles[row][col] = .none
                 }
@@ -993,13 +1008,17 @@ final class Match3Game {
                 if let idx = index(of: entry.id) {
                     tiles[idx].position = GridPosition(row: writeRow, col: col)
                 }
+                maxFallCells = max(maxFallCells, writeRow - entry.fromRow)
                 indexInStack += 1
                 writeRow -= 1
             }
         }
+        return maxFallCells
     }
 
-    private func spawnNewGems() {
+    /// Returns the longest fall, in cells, among gems created by this refill.
+    @discardableResult
+    private func spawnNewGems() -> Int {
         var fallCellsAt = Array(repeating: Array(repeating: 0, count: cols), count: rows)
         var fadeAt = Array(repeating: Array(repeating: false, count: cols), count: rows)
 
@@ -1059,6 +1078,7 @@ final class Match3Game {
         lastSpawnFallCells = fallCellsByID
         lastSpawnFadeIDs = fadeIDs
         lastSpawnToken += 1
+        return fallCellsByID.values.max() ?? 0
     }
 
     private func clearCascadeSpawnMotion() {
@@ -1152,6 +1172,10 @@ final class Match3Game {
         }
     }
 
+    private var cascadeReduceMotionEnabled: Bool {
+        UIAccessibility.isReduceMotionEnabled
+    }
+
     private func pause(milliseconds: Int) async {
         guard !skipsPresentationDelays else { return }
         try? await Task.sleep(for: .milliseconds(milliseconds))
@@ -1236,5 +1260,14 @@ final class Match3Game {
 
     func kindForTesting(at position: GridPosition) -> GemKind? {
         tile(at: position)?.kind
+    }
+
+    /// Clears the given cells, then returns gravity and spawn fall distances for that cascade step.
+    func cascadeFallDistancesForTesting(
+        removing positions: [GridPosition]
+    ) -> (gravity: Int, spawn: Int) {
+        let ids = Set(positions.compactMap { tile(at: $0)?.id })
+        remove(ids: ids)
+        return (applyGravity(), spawnNewGems())
     }
 }
