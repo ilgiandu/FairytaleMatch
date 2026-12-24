@@ -1,0 +1,386 @@
+import SwiftUI
+
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, and cascade pauses.
+enum MotionPolicy {
+    /// Shared board spring for gem position changes, including cascade falls and refill drops.
+    static let boardPositionSpringResponse: Double = 0.32
+    static let boardPositionSpringDamping: Double = 0.78
+
+    static var boardPositionAnimation: Animation {
+        .spring(response: boardPositionSpringResponse, dampingFraction: boardPositionSpringDamping)
+    }
+
+    static let selectionScale: CGFloat = 1.06
+    static let hintScale: CGFloat = 1.02
+    /// Unused by current board themes; kept so the previous fallback scales stay identical.
+    static let fallbackSelectionScale: CGFloat = 1.08
+    static let fallbackHintScale: CGFloat = 1.05
+
+    static let selectionSpringResponse: Double = 0.28
+    static let selectionSpringDamping: Double = 0.7
+    static let reducedSelectionDuration: Double = 0.15
+
+    static let hintPulseMinOpacity: Double = 0.82
+    static let hintPulseDuration: Double = 0.85
+
+    static let boardPunchScale: CGFloat = 0.978
+    static let boardPunchSpringResponse: Double = 0.16
+    static let boardPunchSpringDamping: Double = 0.52
+    static let boardPunchHold: TimeInterval = 0.09
+
+    static func gemRestScale(
+        theme: BoardTheme,
+        isSelected: Bool,
+        isHinted: Bool
+    ) -> CGFloat {
+        let usesTrayTokens = theme == .gems || theme == .marineRelics
+        if isSelected {
+            return usesTrayTokens ? selectionScale : fallbackSelectionScale
+        }
+        if isHinted {
+            return usesTrayTokens ? hintScale : fallbackHintScale
+        }
+        return 1
+    }
+
+    static func selectionAnimation(reduceMotion: Bool) -> Animation {
+        if reduceMotion {
+            return .easeInOut(duration: reducedSelectionDuration)
+        }
+        return .spring(response: selectionSpringResponse, dampingFraction: selectionSpringDamping)
+    }
+
+    static func hintPulseAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsHintPulse(reduceMotion: reduceMotion) else { return nil }
+        return .easeInOut(duration: hintPulseDuration).repeatForever(autoreverses: true)
+    }
+
+    static func allowsHintPulse(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func hintOpacity(isActive: Bool, pulsed: Bool, reduceMotion: Bool) -> Double {
+        guard isActive, allowsHintPulse(reduceMotion: reduceMotion) else { return 1 }
+        return pulsed ? 1 : hintPulseMinOpacity
+    }
+
+    static func allowsBoardPunch(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func boardScale(punching: Bool, reduceMotion: Bool) -> CGFloat {
+        guard punching, allowsBoardPunch(reduceMotion: reduceMotion) else { return 1 }
+        return boardPunchScale
+    }
+
+    static func boardPunchAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsBoardPunch(reduceMotion: reduceMotion) else { return nil }
+        return .spring(response: boardPunchSpringResponse, dampingFraction: boardPunchSpringDamping)
+    }
+
+    static let buttonPressedScale: CGFloat = 0.96
+    /// Darkens pressed fills without letting the dark backdrop bleed through the gradient.
+    static let buttonPressedBrightness: Double = -0.04
+    static let buttonPressSpringResponse: Double = 0.22
+    static let buttonPressSpringDamping: Double = 0.7
+    static let buttonPressReducedDuration: Double = 0.12
+
+    static func allowsButtonPressScale(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func buttonPressScale(isPressed: Bool, reduceMotion: Bool) -> CGFloat {
+        guard isPressed, allowsButtonPressScale(reduceMotion: reduceMotion) else { return 1 }
+        return buttonPressedScale
+    }
+
+    static func buttonPressBrightness(isPressed: Bool) -> Double {
+        isPressed ? buttonPressedBrightness : 0
+    }
+
+    /// Press is immediate. Release uses the shared spring, unless Reduce Motion keeps a short fade.
+    static func buttonPressAnimation(isPressed: Bool, reduceMotion: Bool) -> Animation? {
+        if reduceMotion {
+            return .easeInOut(duration: buttonPressReducedDuration)
+        }
+        guard !isPressed else { return nil }
+        return .spring(response: buttonPressSpringResponse, dampingFraction: buttonPressSpringDamping)
+    }
+
+    static let invalidSwapShakeAmplitude: CGFloat = 3
+    static let invalidSwapShakeOscillations: Double = 3
+    static let invalidSwapShakeDuration: TimeInterval = 0.30
+    /// Covers the 0.32 s return spring plus a short read after shake and return finish.
+    static let invalidSwapRejectDuration: TimeInterval = 0.62
+    static var invalidSwapRejectMilliseconds: Int {
+        Int((invalidSwapRejectDuration * 1_000).rounded())
+    }
+
+    static func allowsInvalidSwapShake(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func invalidSwapShakeAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsInvalidSwapShake(reduceMotion: reduceMotion) else { return nil }
+        return .linear(duration: invalidSwapShakeDuration)
+    }
+
+    static func invalidSwapShakeOffset(
+        progress: CGFloat,
+        isRejected: Bool,
+        reduceMotion: Bool
+    ) -> CGFloat {
+        guard isRejected, allowsInvalidSwapShake(reduceMotion: reduceMotion) else { return 0 }
+        let clamped = min(max(progress, 0), 1)
+        let angle = Double(clamped) * invalidSwapShakeOscillations * 2 * Double.pi
+        return CGFloat(sin(angle)) * invalidSwapShakeAmplitude
+    }
+
+    /// Reduce Motion keeps a static rim on the two gems for the reject window.
+    static func showsInvalidSwapHighlight(isRejected: Bool, reduceMotion: Bool) -> Bool {
+        isRejected && reduceMotion
+    }
+
+    // MARK: - Gem drag
+
+    static let dragAxisLockDistance: CGFloat = 8
+    static let dragInvalidMaxCells: CGFloat = 0.18
+    static let dragCancelThresholdFactor: CGFloat = 0.5
+    static let dragReturnSpringResponse: Double = 0.22
+    static let dragReturnSpringDamping: Double = 0.86
+    /// Matches the existing board swap spring so a committed drag finishes as one motion.
+    static let dragCommitSpringResponse: Double = 0.32
+    static let dragCommitSpringDamping: Double = 0.78
+
+    static func swipeThreshold(cell: CGFloat) -> CGFloat {
+        max(18, cell * 0.28)
+    }
+
+    static func allowsDragFollow(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func dragReturnAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsDragFollow(reduceMotion: reduceMotion) else { return nil }
+        return .spring(response: dragReturnSpringResponse, dampingFraction: dragReturnSpringDamping)
+    }
+
+    static func dragCommitAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsDragFollow(reduceMotion: reduceMotion) else { return nil }
+        return .spring(response: dragCommitSpringResponse, dampingFraction: dragCommitSpringDamping)
+    }
+
+    static func dragDistance(_ translation: CGSize) -> CGFloat {
+        hypot(translation.width, translation.height)
+    }
+
+    static func dominantDragAxis(for translation: CGSize) -> BoardDragAxis {
+        abs(translation.width) >= abs(translation.height) ? .horizontal : .vertical
+    }
+
+    /// Locks after `dragAxisLockDistance`. A later direction change cannot switch axis.
+    static func resolvedDragAxis(
+        translation: CGSize,
+        lockedAxis: BoardDragAxis?
+    ) -> BoardDragAxis? {
+        if let lockedAxis { return lockedAxis }
+        guard dragDistance(translation) >= dragAxisLockDistance else { return nil }
+        return dominantDragAxis(for: translation)
+    }
+
+    /// Axis used for live follow: locked axis if present, otherwise the current dominant axis.
+    static func activeDragAxis(
+        translation: CGSize,
+        lockedAxis: BoardDragAxis?
+    ) -> BoardDragAxis {
+        lockedAxis ?? dominantDragAxis(for: translation)
+    }
+
+    static func dragAxisTranslation(_ translation: CGSize, axis: BoardDragAxis) -> CGFloat {
+        axis == .horizontal ? translation.width : translation.height
+    }
+
+    static func dragDirection(axis: BoardDragAxis, axisTranslation: CGFloat) -> SwipeDirection? {
+        guard axisTranslation != 0 else { return nil }
+        switch axis {
+        case .horizontal:
+            return axisTranslation > 0 ? .right : .left
+        case .vertical:
+            return axisTranslation > 0 ? .down : .up
+        }
+    }
+
+    /// Finger travel as a 0...1 swap preview. Clamped so a full visual swap is one cell step.
+    static func dragProgress(axisDistance: CGFloat, step: CGFloat) -> CGFloat {
+        guard step > 0 else { return 0 }
+        return min(max(axisDistance / step, 0), 1)
+    }
+
+    static func dragFollowOffset(
+        axisTranslation: CGFloat,
+        step: CGFloat,
+        reduceMotion: Bool
+    ) -> CGFloat {
+        guard allowsDragFollow(reduceMotion: reduceMotion) else { return 0 }
+        let sign: CGFloat = axisTranslation < 0 ? -1 : 1
+        return sign * dragProgress(axisDistance: abs(axisTranslation), step: step) * step
+    }
+
+    /// Rubber-band travel toward a blocked edge or obstacle. Neighbor gems stay put.
+    static func resistedDragOffset(
+        axisTranslation: CGFloat,
+        cell: CGFloat,
+        reduceMotion: Bool
+    ) -> CGFloat {
+        guard allowsDragFollow(reduceMotion: reduceMotion) else { return 0 }
+        let limit = dragInvalidMaxCells * cell
+        guard limit > 0 else { return 0 }
+        let distance = abs(axisTranslation)
+        let resisted = limit * distance / (distance + limit)
+        return axisTranslation < 0 ? -resisted : resisted
+    }
+
+    static func dragOffset(
+        axis: BoardDragAxis,
+        signedOffset: CGFloat,
+        reduceMotion: Bool
+    ) -> CGSize {
+        guard allowsDragFollow(reduceMotion: reduceMotion) else { return .zero }
+        switch axis {
+        case .horizontal:
+            return CGSize(width: signedOffset, height: 0)
+        case .vertical:
+            return CGSize(width: 0, height: signedOffset)
+        }
+    }
+
+    /// Commit only past the current swipe threshold. Cancel if the finger already crossed
+    /// the threshold and then came back under half of it. Otherwise a short drag is a tap.
+    static func dragReleaseDecision(
+        axisDistance: CGFloat,
+        peakDistance: CGFloat,
+        threshold: CGFloat,
+        directionIsValid: Bool
+    ) -> BoardDragRelease {
+        if !directionIsValid {
+            return peakDistance >= threshold ? .cancel : .tap
+        }
+        if axisDistance >= threshold {
+            return .commit
+        }
+        if peakDistance >= threshold, axisDistance < threshold * dragCancelThresholdFactor {
+            return .cancel
+        }
+        return .tap
+    }
+
+    // MARK: - Cascade refill
+
+    /// Short drop used when a refill segment sits under a stone and cannot enter from the top edge.
+    static let spawnFallUnderStoneCells = 1
+
+    /// Top segments drop as a compact stack of `newGemCount` cells. Segments under a stone drop one cell.
+    static func spawnFallCells(segmentStartRow: Int, newGemCount: Int) -> Int {
+        guard newGemCount > 0 else { return 0 }
+        if segmentStartRow == 0 {
+            return newGemCount
+        }
+        return spawnFallUnderStoneCells
+    }
+
+    static func spawnFadesIn(segmentStartRow: Int) -> Bool {
+        segmentStartRow != 0
+    }
+
+    static func allowsSpawnFall(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func spawnFallOffset(cells: Int, step: CGFloat, reduceMotion: Bool) -> CGFloat {
+        guard allowsSpawnFall(reduceMotion: reduceMotion) else { return 0 }
+        return -CGFloat(max(cells, 0)) * step
+    }
+
+    /// Cascade insertions fall, unless Reduce Motion keeps a fade. Other insertions stay at identity here
+    /// so the board can keep today's default appearance for loads and reshuffles.
+    static func spawnInsertion(
+        isCascadeSpawn: Bool,
+        fallCells: Int,
+        fadesIn: Bool,
+        reduceMotion: Bool
+    ) -> SpawnInsertion {
+        guard isCascadeSpawn else { return .identity }
+        guard allowsSpawnFall(reduceMotion: reduceMotion), fallCells > 0 else { return .fade }
+        return .fall(cells: fallCells, fadesIn: fadesIn)
+    }
+
+    // MARK: - Cascade pauses
+
+    static let cascadeClearingBaseMilliseconds = 280
+    static let cascadeClearingMinMilliseconds = 190
+    static let cascadeFallBaseMilliseconds = 175
+    static let cascadeFallPerCellMilliseconds = 45
+    static let cascadeFallMinMilliseconds = 220
+    static let cascadeFallMaxMilliseconds = 420
+    static let cascadeComboDecay = 0.88
+    static let cascadeComboFloor = 0.70
+    static let cascadeReduceMotionFactor = 0.6
+    static let cascadeClearingReduceMotionMinMilliseconds = 120
+    static let cascadeFallReduceMotionMinMilliseconds = 140
+
+    /// Combo 1 keeps full pauses. Later combos decay by 0.88, then hold at 0.70 from combo 4.
+    static func cascadeComboFactor(combo: Int) -> Double {
+        let step = max(combo, 1) - 1
+        return max(cascadeComboFloor, pow(cascadeComboDecay, Double(step)))
+    }
+
+    static func cascadeClearingPauseMilliseconds(combo: Int, reduceMotion: Bool) -> Int {
+        let scaled = Int((Double(cascadeClearingBaseMilliseconds) * cascadeComboFactor(combo: combo)).rounded())
+        let pause = max(cascadeClearingMinMilliseconds, scaled)
+        return cascadePauseMilliseconds(
+            pause,
+            reduceMotion: reduceMotion,
+            reduceMotionMinimum: cascadeClearingReduceMotionMinMilliseconds
+        )
+    }
+
+    /// Fall wait follows the longest drop in the cascade, then shortens with the combo.
+    static func cascadeFallPauseMilliseconds(distance: Int, combo: Int, reduceMotion: Bool) -> Int {
+        let cells = max(distance, 0)
+        let raw = cascadeFallBaseMilliseconds + cascadeFallPerCellMilliseconds * cells
+        let clamped = min(max(raw, cascadeFallMinMilliseconds), cascadeFallMaxMilliseconds)
+        let scaled = Int((Double(clamped) * cascadeComboFactor(combo: combo)).rounded())
+        return cascadePauseMilliseconds(
+            scaled,
+            reduceMotion: reduceMotion,
+            reduceMotionMinimum: cascadeFallReduceMotionMinMilliseconds
+        )
+    }
+
+    static func cascadePauseMilliseconds(
+        _ milliseconds: Int,
+        reduceMotion: Bool,
+        reduceMotionMinimum: Int
+    ) -> Int {
+        guard reduceMotion else { return milliseconds }
+        let reduced = Int((Double(milliseconds) * cascadeReduceMotionFactor).rounded())
+        return max(reduceMotionMinimum, reduced)
+    }
+}
+
+enum BoardDragAxis: Equatable {
+    case horizontal
+    case vertical
+}
+
+enum BoardDragRelease: Equatable {
+    case tap
+    case cancel
+    case commit
+}
+
+enum SpawnInsertion: Equatable {
+    case identity
+    case fade
+    case fall(cells: Int, fadesIn: Bool)
+}

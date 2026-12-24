@@ -32,6 +32,56 @@ final class Match3GameTests: XCTestCase {
         XCTAssertFalse(game.isBusy)
     }
 
+    func testInvalidSwapDoesNotSpendMoveAndClearsRejection() async {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        game.installBoardForTesting(fillerBoard())
+        let from = GridPosition(row: 0, col: 0)
+        let to = GridPosition(row: 0, col: 1)
+        let startMoves = game.movesLeft
+        let fromKind = game.kindForTesting(at: from)
+        let toKind = game.kindForTesting(at: to)
+
+        await game.performSwapForTesting(from: from, to: to)
+
+        XCTAssertEqual(game.movesLeft, startMoves)
+        XCTAssertEqual(game.kindForTesting(at: from), fromKind)
+        XCTAssertEqual(game.kindForTesting(at: to), toKind)
+        XCTAssertEqual(game.rejectionToken, 1)
+        XCTAssertTrue(game.rejectedPositions.isEmpty)
+        XCTAssertNil(game.lastMessage)
+        XCTAssertNil(game.selected)
+        XCTAssertFalse(game.isBusy)
+
+        await game.performSwapForTesting(from: from, to: to)
+
+        XCTAssertEqual(game.movesLeft, startMoves)
+        XCTAssertEqual(game.rejectionToken, 2)
+        XCTAssertTrue(game.rejectedPositions.isEmpty)
+        XCTAssertFalse(game.isBusy)
+    }
+
+    func testCanSwapFromDirectionRejectsEdgesChainsAndStones() {
+        let openGame = Match3Game(level: LevelCatalog.level(id: 1)!)
+        openGame.installBoardForTesting(fillerBoard())
+        XCTAssertFalse(openGame.canSwap(from: GridPosition(row: 0, col: 0), direction: .up))
+        XCTAssertFalse(openGame.canSwap(from: GridPosition(row: 0, col: 0), direction: .left))
+        XCTAssertTrue(openGame.canSwap(from: GridPosition(row: 0, col: 0), direction: .right))
+        XCTAssertTrue(openGame.canSwap(from: GridPosition(row: 0, col: 0), direction: .down))
+
+        let iceGame = Match3Game(level: LevelCatalog.level(id: 11)!)
+        XCTAssertTrue(iceGame.canSwap(from: GridPosition(row: 0, col: 0), direction: .right))
+
+        let chainGame = Match3Game(level: LevelCatalog.level(id: 31)!)
+        XCTAssertFalse(chainGame.canSwap(from: GridPosition(row: 3, col: 3), direction: .right))
+        XCTAssertFalse(chainGame.canSwap(from: GridPosition(row: 3, col: 2), direction: .right))
+        XCTAssertTrue(chainGame.canSwap(from: GridPosition(row: 3, col: 1), direction: .right))
+
+        let stoneGame = Match3Game(level: LevelCatalog.level(id: 22)!)
+        XCTAssertFalse(stoneGame.canSwap(from: GridPosition(row: 3, col: 1), direction: .right))
+        XCTAssertFalse(stoneGame.canSwap(from: GridPosition(row: 3, col: 2), direction: .left))
+        XCTAssertTrue(stoneGame.canSwap(from: GridPosition(row: 3, col: 0), direction: .right))
+    }
+
     func testDeadlockBoardIsReshuffledIntoPlayableState() {
         let game = Match3Game(level: LevelCatalog.level(id: 1)!)
         game.installBoardForTesting(fillerBoard())
@@ -53,6 +103,91 @@ final class Match3GameTests: XCTestCase {
         XCTAssertTrue(game.hasAvailableMoveForTesting())
         XCTAssertEqual(game.tiles.count, 64)
         XCTAssertEqual(game.matchRunCountForTesting(), 0)
+    }
+
+    func testLevelLoadDoesNotMarkGemsAsFalling() {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        XCTAssertTrue(game.lastSpawnFallCells.isEmpty)
+        XCTAssertTrue(game.lastSpawnFadeIDs.isEmpty)
+        XCTAssertEqual(game.lastSpawnToken, 0)
+
+        game.installBoardForTesting(fillerBoard())
+        XCTAssertTrue(game.lastSpawnFallCells.isEmpty)
+        XCTAssertEqual(game.lastSpawnToken, 0)
+
+        game.startLevel(LevelCatalog.level(id: 2)!)
+        XCTAssertTrue(game.lastSpawnFallCells.isEmpty)
+        XCTAssertTrue(game.lastSpawnFadeIDs.isEmpty)
+        XCTAssertEqual(game.lastSpawnToken, 0)
+        XCTAssertEqual(game.tiles.count, 64)
+    }
+
+    func testCascadeRefillRecordsCompactFallDistances() async {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        game.installBoardForTesting(matchSwapBoard())
+
+        await game.performSwapForTesting(
+            from: GridPosition(row: 0, col: 2),
+            to: GridPosition(row: 1, col: 2)
+        )
+
+        XCTAssertFalse(game.lastSpawnFallCells.isEmpty)
+        XCTAssertTrue(game.lastSpawnFadeIDs.isEmpty)
+        XCTAssertGreaterThan(game.lastSpawnToken, 0)
+
+        for col in 0..<game.cols {
+            let spawned = game.tiles
+                .filter { $0.position.col == col && game.lastSpawnFallCells[$0.id] != nil }
+                .sorted { $0.position.row < $1.position.row }
+            guard !spawned.isEmpty else { continue }
+
+            XCTAssertEqual(spawned.map(\.position.row), Array(0..<spawned.count))
+            for tile in spawned {
+                XCTAssertEqual(game.lastSpawnFallCells[tile.id], spawned.count)
+            }
+        }
+
+        game.restart()
+        XCTAssertTrue(game.lastSpawnFallCells.isEmpty)
+        XCTAssertTrue(game.lastSpawnFadeIDs.isEmpty)
+        XCTAssertEqual(game.lastSpawnToken, 0)
+    }
+
+    func testKnownCascadeReportsMeasuredGravityAndSpawnFalls() {
+        let bottomGame = Match3Game(level: LevelCatalog.level(id: 1)!)
+        bottomGame.installBoardForTesting(fillerBoard())
+        let bottomClear = bottomGame.cascadeFallDistancesForTesting(
+            removing: [
+                GridPosition(row: 5, col: 0),
+                GridPosition(row: 6, col: 0),
+                GridPosition(row: 7, col: 0)
+            ]
+        )
+        XCTAssertEqual(bottomClear.gravity, 3)
+        XCTAssertEqual(bottomClear.spawn, 3)
+        XCTAssertEqual(max(bottomClear.gravity, bottomClear.spawn), 3)
+
+        let topGame = Match3Game(level: LevelCatalog.level(id: 1)!)
+        topGame.installBoardForTesting(fillerBoard())
+        let topClear = topGame.cascadeFallDistancesForTesting(
+            removing: [
+                GridPosition(row: 0, col: 1),
+                GridPosition(row: 1, col: 1),
+                GridPosition(row: 2, col: 1)
+            ]
+        )
+        XCTAssertEqual(topClear.gravity, 0)
+        XCTAssertEqual(topClear.spawn, 3)
+        XCTAssertEqual(max(topClear.gravity, topClear.spawn), 3)
+
+        let singleGame = Match3Game(level: LevelCatalog.level(id: 1)!)
+        singleGame.installBoardForTesting(fillerBoard())
+        let singleClear = singleGame.cascadeFallDistancesForTesting(
+            removing: [GridPosition(row: 7, col: 2)]
+        )
+        XCTAssertEqual(singleClear.gravity, 1)
+        XCTAssertEqual(singleClear.spawn, 1)
+        XCTAssertEqual(max(singleClear.gravity, singleClear.spawn), 1)
     }
 
     private func matchSwapBoard() -> [[GemKind]] {

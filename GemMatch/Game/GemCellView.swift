@@ -7,6 +7,9 @@ struct GemCellView: View {
     let isSelected: Bool
     let isHinted: Bool
     let isClearing: Bool
+    var isRejected: Bool = false
+    var rejectionToken: Int = 0
+    var reduceMotion: Bool = false
     @Environment(\.boardTheme) private var boardTheme
 
     var body: some View {
@@ -43,18 +46,19 @@ struct GemCellView: View {
         .scaleEffect(restScale)
         .modifier(ClearPopModifier(isClearing: isClearing, flash: glow))
         .rotationEffect(.degrees(isClearing ? 12 : 0))
-        .modifier(HintPulseModifier(isActive: isHinted && !isClearing))
+        .modifier(HintPulseModifier(isActive: isHinted && !isClearing, reduceMotion: reduceMotion))
+        .modifier(
+            InvalidSwapRejectModifier(
+                isRejected: isRejected && !isClearing,
+                rejectionToken: rejectionToken,
+                reduceMotion: reduceMotion,
+                cornerRadius: boardTheme == .marineRelics || boardTheme == .gems ? 10 : 14
+            )
+        )
     }
 
     private var restScale: CGFloat {
-        if boardTheme == .gems || boardTheme == .marineRelics {
-            if isSelected { return 1.06 }
-            if isHinted { return 1.02 }
-            return 1.0
-        }
-        if isSelected { return 1.08 }
-        if isHinted { return 1.05 }
-        return 1
+        MotionPolicy.gemRestScale(theme: boardTheme, isSelected: isSelected, isHinted: isHinted)
     }
 
     @ViewBuilder
@@ -209,24 +213,99 @@ private struct StripeDirectionArrows: View {
 /// Soft pulse while idle-hint tiles are highlighted.
 private struct HintPulseModifier: ViewModifier {
     let isActive: Bool
+    let reduceMotion: Bool
     @State private var pulsed = false
 
     func body(content: Content) -> some View {
         content
-            .opacity(isActive ? (pulsed ? 1 : 0.82) : 1)
-            .onChange(of: isActive) { _, active in
-                pulsed = false
-                guard active else { return }
-                withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
-                    pulsed = true
-                }
+            .opacity(MotionPolicy.hintOpacity(isActive: isActive, pulsed: pulsed, reduceMotion: reduceMotion))
+            .onChange(of: isActive) { _, _ in
+                syncPulse()
+            }
+            .onChange(of: reduceMotion) { _, _ in
+                syncPulse()
             }
             .onAppear {
-                guard isActive else { return }
-                withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
-                    pulsed = true
+                syncPulse()
+            }
+    }
+
+    private func syncPulse() {
+        stopPulse()
+        guard isActive, let animation = MotionPolicy.hintPulseAnimation(reduceMotion: reduceMotion) else {
+            return
+        }
+        withAnimation(animation) {
+            pulsed = true
+        }
+    }
+
+    private func stopPulse() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            pulsed = false
+        }
+    }
+}
+
+/// Horizontal reject shake, or a static rim when Reduce Motion is on. Does not change grid position.
+private struct InvalidSwapRejectModifier: ViewModifier {
+    let isRejected: Bool
+    let rejectionToken: Int
+    let reduceMotion: Bool
+    let cornerRadius: CGFloat
+    @State private var shakeProgress: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .offset(
+                x: MotionPolicy.invalidSwapShakeOffset(
+                    progress: shakeProgress,
+                    isRejected: isRejected,
+                    reduceMotion: reduceMotion
+                )
+            )
+            .overlay {
+                if MotionPolicy.showsInvalidSwapHighlight(isRejected: isRejected, reduceMotion: reduceMotion) {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .stroke(Color.orange.opacity(0.95), lineWidth: 2.6)
+                        .allowsHitTesting(false)
                 }
             }
+            .onChange(of: rejectionToken) { _, _ in
+                playShakeIfNeeded()
+            }
+            .onChange(of: isRejected) { _, rejected in
+                if !rejected {
+                    resetShake()
+                }
+            }
+            .onChange(of: reduceMotion) { _, reduced in
+                if reduced {
+                    resetShake()
+                } else {
+                    playShakeIfNeeded()
+                }
+            }
+    }
+
+    private func playShakeIfNeeded() {
+        resetShake()
+        guard isRejected, let animation = MotionPolicy.invalidSwapShakeAnimation(reduceMotion: reduceMotion) else {
+            return
+        }
+        withAnimation(animation) {
+            shakeProgress = 1
+        }
+    }
+
+    private func resetShake() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            shakeProgress = 0
+        }
     }
 }
 

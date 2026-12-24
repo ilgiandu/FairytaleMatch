@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 @Observable
 @MainActor
@@ -26,6 +27,16 @@ final class Match3Game {
     private(set) var isReshuffling = false
     /// Positions highlighted as an idle move hint (the pair to swap).
     private(set) var hintPositions: Set<GridPosition> = []
+    /// Cells involved in the latest invalid swap. Presentation only; cleared when the reject window ends.
+    private(set) var rejectedPositions: Set<GridPosition> = []
+    /// Increments on every invalid swap so repeating the same cells still retriggers the shake.
+    private(set) var rejectionToken = 0
+    /// Fall distance in cells for gems created by the latest cascade refill. Empty outside cascades.
+    private(set) var lastSpawnFallCells: [UUID: Int] = [:]
+    /// Cascade refill gems that should fade in because their segment sits under a stone.
+    private(set) var lastSpawnFadeIDs: Set<UUID> = []
+    /// Increments on every cascade refill so the board can start the insertion transition.
+    private(set) var lastSpawnToken = 0
 
     private var board: [[UUID?]] = []
     private var idleHintTask: Task<Void, Never>?
@@ -91,6 +102,9 @@ final class Match3Game {
         hasStartedAttempt = false
         isReshuffling = false
         hintPositions = []
+        clearInvalidSwapRejection()
+        rejectionToken = 0
+        clearCascadeSpawnMotion()
         tiles = []
         board = Array(repeating: Array(repeating: nil, count: cols), count: rows)
         obstacles = Array(repeating: Array(repeating: .none, count: cols), count: rows)
@@ -219,13 +233,23 @@ final class Match3Game {
         }
     }
 
-    func swipe(from position: GridPosition, direction: SwipeDirection) {
-        guard !isBusy, !isWon, !isLost, !isReshuffling else { return }
+    @discardableResult
+    func swipe(from position: GridPosition, direction: SwipeDirection) -> Bool {
+        guard !isBusy, !isWon, !isLost, !isReshuffling else { return false }
         let destination = position.neighbor(in: direction)
-        guard isValid(destination), canSwap(position, destination) else { return }
+        guard isValid(destination), canSwap(position, destination) else { return false }
         clearHintAndRescheduleIdle()
         selected = nil
         Task { await performSwap(from: position, to: destination) }
+        return true
+    }
+
+    /// Physical swap allowance for drag preview. Reuses the same adjacency and obstacle rules as swipe.
+    func canSwap(from position: GridPosition, direction: SwipeDirection) -> Bool {
+        guard isValid(position) else { return false }
+        let destination = position.neighbor(in: direction)
+        guard isValid(destination) else { return false }
+        return canSwap(position, destination)
     }
 
     // MARK: - Board helpers
@@ -573,6 +597,7 @@ final class Match3Game {
         cancelIdleHintTimer()
         defer {
             isBusy = false
+            clearInvalidSwapRejection()
             if !isWon && !isLost {
                 scheduleIdleHint()
             }
@@ -628,10 +653,16 @@ final class Match3Game {
             }
 
             swapTiles(from, to)
-            lastMessage = L10n.tr("game.msg.no_match")
+            let rejectMessage = L10n.tr("game.msg.no_match")
+            rejectedPositions = [from, to]
+            rejectionToken += 1
+            lastMessage = rejectMessage
             GameFeedback.invalidMove()
-            await pause(milliseconds: 220)
-            lastMessage = nil
+            await pause(milliseconds: MotionPolicy.invalidSwapRejectMilliseconds)
+            if lastMessage == rejectMessage {
+                lastMessage = nil
+            }
+            clearInvalidSwapRejection()
             return
         }
 
@@ -712,7 +743,12 @@ final class Match3Game {
             }
 
             GameFeedback.match(combo: combo, createdSpecial: createdSpecialMessage != nil)
-            await pause(milliseconds: 280)
+            await pause(
+                milliseconds: MotionPolicy.cascadeClearingPauseMilliseconds(
+                    combo: combo,
+                    reduceMotion: cascadeReduceMotionEnabled
+                )
+            )
 
             remove(ids: toRemove)
             clearingIDs = []
@@ -722,10 +758,15 @@ final class Match3Game {
                 return
             }
 
-            applyGravity()
-            await pause(milliseconds: 200)
-            spawnNewGems()
-            await pause(milliseconds: 200)
+            let gravityFallCells = applyGravity()
+            let spawnFallCells = spawnNewGems()
+            await pause(
+                milliseconds: MotionPolicy.cascadeFallPauseMilliseconds(
+                    distance: max(gravityFallCells, spawnFallCells),
+                    combo: combo,
+                    reduceMotion: cascadeReduceMotionEnabled
+                )
+            )
 
             runsForSpecials = findMatchRuns()
             if runsForSpecials.isEmpty {
@@ -931,9 +972,12 @@ final class Match3Game {
         tiles.removeAll { ids.contains($0.id) }
     }
 
-    private func applyGravity() {
+    /// Returns the longest fall, in cells, among gems that were already on the board.
+    @discardableResult
+    private func applyGravity() -> Int {
+        var maxFallCells = 0
         for col in 0..<cols {
-            var stack: [(id: UUID, obstacle: CellObstacle)] = []
+            var stack: [(id: UUID, obstacle: CellObstacle, fromRow: Int)] = []
             for row in stride(from: rows - 1, through: 0, by: -1) {
                 if obstacles[row][col].isStone { continue }
                 if let id = board[row][col] {
@@ -945,7 +989,7 @@ final class Match3Game {
                     case .none, .stone:
                         carried = .none
                     }
-                    stack.append((id, carried))
+                    stack.append((id, carried, row))
                     board[row][col] = nil
                     obstacles[row][col] = .none
                 }
@@ -964,13 +1008,53 @@ final class Match3Game {
                 if let idx = index(of: entry.id) {
                     tiles[idx].position = GridPosition(row: writeRow, col: col)
                 }
+                maxFallCells = max(maxFallCells, writeRow - entry.fromRow)
                 indexInStack += 1
                 writeRow -= 1
             }
         }
+        return maxFallCells
     }
 
-    private func spawnNewGems() {
+    /// Returns the longest fall, in cells, among gems created by this refill.
+    @discardableResult
+    private func spawnNewGems() -> Int {
+        var fallCellsAt = Array(repeating: Array(repeating: 0, count: cols), count: rows)
+        var fadeAt = Array(repeating: Array(repeating: false, count: cols), count: rows)
+
+        for col in 0..<cols {
+            var row = 0
+            while row < rows {
+                if obstacles[row][col].isStone {
+                    row += 1
+                    continue
+                }
+
+                let segmentStart = row
+                var emptyRows: [Int] = []
+                while row < rows && !obstacles[row][col].isStone {
+                    if board[row][col] == nil {
+                        emptyRows.append(row)
+                    }
+                    row += 1
+                }
+
+                let fallCells = MotionPolicy.spawnFallCells(
+                    segmentStartRow: segmentStart,
+                    newGemCount: emptyRows.count
+                )
+                let fadesIn = MotionPolicy.spawnFadesIn(segmentStartRow: segmentStart)
+                for emptyRow in emptyRows {
+                    fallCellsAt[emptyRow][col] = fallCells
+                    fadeAt[emptyRow][col] = fadesIn
+                }
+            }
+        }
+
+        var fallCellsByID: [UUID: Int] = [:]
+        var fadeIDs: Set<UUID> = []
+
+        // Keep the previous column/row spawn order so generated kinds stay the same.
         for col in 0..<cols {
             for row in 0..<rows {
                 if obstacles[row][col].isStone { continue }
@@ -980,9 +1064,27 @@ final class Match3Game {
                     tiles.append(gem)
                     board[row][col] = gem.id
                     obstacles[row][col] = .none
+                    let fallCells = fallCellsAt[row][col]
+                    if fallCells > 0 {
+                        fallCellsByID[gem.id] = fallCells
+                        if fadeAt[row][col] {
+                            fadeIDs.insert(gem.id)
+                        }
+                    }
                 }
             }
         }
+
+        lastSpawnFallCells = fallCellsByID
+        lastSpawnFadeIDs = fadeIDs
+        lastSpawnToken += 1
+        return fallCellsByID.values.max() ?? 0
+    }
+
+    private func clearCascadeSpawnMotion() {
+        lastSpawnFallCells = [:]
+        lastSpawnFadeIDs = []
+        lastSpawnToken = 0
     }
 
     private func findMatchRuns() -> [MatchRun] {
@@ -1047,7 +1149,12 @@ final class Match3Game {
         return runs
     }
 
+    private func clearInvalidSwapRejection() {
+        rejectedPositions = []
+    }
+
     private func evaluateEndState() {
+        clearInvalidSwapRejection()
         if goalSatisfied {
             cancelIdleHintTimer()
             hintPositions = []
@@ -1063,6 +1170,10 @@ final class Match3Game {
             lastMessage = L10n.tr("game.msg.moves_over")
             GameFeedback.lose()
         }
+    }
+
+    private var cascadeReduceMotionEnabled: Bool {
+        UIAccessibility.isReduceMotionEnabled
     }
 
     private func pause(milliseconds: Int) async {
@@ -1100,6 +1211,7 @@ final class Match3Game {
     func installBoardForTesting(_ kinds: [[GemKind]]) {
         cancelIdleHintTimer()
         hintPositions = []
+        clearCascadeSpawnMotion()
         tiles = []
         board = Array(repeating: Array(repeating: nil, count: cols), count: rows)
         obstacles = Array(repeating: Array(repeating: .none, count: cols), count: rows)
@@ -1148,5 +1260,14 @@ final class Match3Game {
 
     func kindForTesting(at position: GridPosition) -> GemKind? {
         tile(at: position)?.kind
+    }
+
+    /// Clears the given cells, then returns gravity and spawn fall distances for that cascade step.
+    func cascadeFallDistancesForTesting(
+        removing positions: [GridPosition]
+    ) -> (gravity: Int, spawn: Int) {
+        let ids = Set(positions.compactMap { tile(at: $0)?.id })
+        remove(ids: ids)
+        return (applyGravity(), spawnNewGems())
     }
 }

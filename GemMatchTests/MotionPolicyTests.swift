@@ -1,0 +1,497 @@
+import XCTest
+@testable import GemMatch
+
+final class MotionPolicyTests: XCTestCase {
+    func testNormalMotionKeepsCurrentBoardTokens() {
+        XCTAssertEqual(MotionPolicy.selectionScale, 1.06)
+        XCTAssertEqual(MotionPolicy.hintScale, 1.02)
+        XCTAssertEqual(MotionPolicy.hintPulseMinOpacity, 0.82)
+        XCTAssertEqual(MotionPolicy.hintPulseDuration, 0.85)
+        XCTAssertEqual(MotionPolicy.boardPunchScale, 0.978)
+        XCTAssertEqual(MotionPolicy.boardPunchHold, 0.09)
+        XCTAssertEqual(
+            MotionPolicy.gemRestScale(theme: .gems, isSelected: true, isHinted: false),
+            1.06
+        )
+        XCTAssertEqual(
+            MotionPolicy.gemRestScale(theme: .marineRelics, isSelected: false, isHinted: true),
+            1.02
+        )
+    }
+
+    func testReduceMotionKeepsHintVisibleWithoutPulseOrPunch() {
+        XCTAssertFalse(MotionPolicy.allowsHintPulse(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.hintPulseAnimation(reduceMotion: true))
+        XCTAssertEqual(
+            MotionPolicy.hintOpacity(isActive: true, pulsed: false, reduceMotion: true),
+            1
+        )
+        XCTAssertFalse(MotionPolicy.allowsBoardPunch(reduceMotion: true))
+        XCTAssertEqual(MotionPolicy.boardScale(punching: true, reduceMotion: true), 1)
+        XCTAssertNil(MotionPolicy.boardPunchAnimation(reduceMotion: true))
+    }
+
+    func testNormalMotionStillPulsesHintAndPunchesBoard() {
+        XCTAssertTrue(MotionPolicy.allowsHintPulse(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.hintPulseAnimation(reduceMotion: false))
+        XCTAssertEqual(
+            MotionPolicy.hintOpacity(isActive: true, pulsed: false, reduceMotion: false),
+            0.82
+        )
+        XCTAssertTrue(MotionPolicy.allowsBoardPunch(reduceMotion: false))
+        XCTAssertEqual(MotionPolicy.boardScale(punching: true, reduceMotion: false), 0.978)
+        XCTAssertNotNil(MotionPolicy.boardPunchAnimation(reduceMotion: false))
+    }
+
+    func testButtonPressTokensStayCentralized() {
+        XCTAssertEqual(MotionPolicy.buttonPressedScale, 0.96)
+        XCTAssertEqual(MotionPolicy.buttonPressedBrightness, -0.04)
+        XCTAssertEqual(MotionPolicy.buttonPressSpringResponse, 0.22)
+        XCTAssertEqual(MotionPolicy.buttonPressSpringDamping, 0.7)
+        XCTAssertEqual(MotionPolicy.buttonPressReducedDuration, 0.12)
+    }
+
+    func testButtonPressScalesAndDimsWhenMotionIsAllowed() {
+        XCTAssertTrue(MotionPolicy.allowsButtonPressScale(reduceMotion: false))
+        XCTAssertEqual(
+            MotionPolicy.buttonPressScale(isPressed: true, reduceMotion: false),
+            0.96
+        )
+        XCTAssertEqual(MotionPolicy.buttonPressBrightness(isPressed: true), -0.04)
+        XCTAssertEqual(
+            MotionPolicy.buttonPressScale(isPressed: false, reduceMotion: false),
+            1
+        )
+        XCTAssertEqual(MotionPolicy.buttonPressBrightness(isPressed: false), 0)
+        XCTAssertNil(MotionPolicy.buttonPressAnimation(isPressed: true, reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.buttonPressAnimation(isPressed: false, reduceMotion: false))
+    }
+
+    func testReduceMotionKeepsButtonPressDimWithoutScaleOrBounce() {
+        XCTAssertFalse(MotionPolicy.allowsButtonPressScale(reduceMotion: true))
+        XCTAssertEqual(
+            MotionPolicy.buttonPressScale(isPressed: true, reduceMotion: true),
+            1
+        )
+        XCTAssertEqual(
+            MotionPolicy.buttonPressScale(isPressed: false, reduceMotion: true),
+            1
+        )
+        XCTAssertEqual(MotionPolicy.buttonPressBrightness(isPressed: true), -0.04)
+        XCTAssertNotNil(MotionPolicy.buttonPressAnimation(isPressed: true, reduceMotion: true))
+        XCTAssertNotNil(MotionPolicy.buttonPressAnimation(isPressed: false, reduceMotion: true))
+    }
+
+    func testInvalidSwapRejectTokensStayCentralized() {
+        XCTAssertEqual(MotionPolicy.invalidSwapShakeAmplitude, 3)
+        XCTAssertEqual(MotionPolicy.invalidSwapShakeOscillations, 3)
+        XCTAssertEqual(MotionPolicy.invalidSwapShakeDuration, 0.30)
+        XCTAssertEqual(MotionPolicy.invalidSwapRejectDuration, 0.62)
+        XCTAssertEqual(MotionPolicy.invalidSwapRejectMilliseconds, 620)
+    }
+
+    func testInvalidSwapShakeMovesOnlyWhenMotionIsAllowed() {
+        XCTAssertTrue(MotionPolicy.allowsInvalidSwapShake(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.invalidSwapShakeAnimation(reduceMotion: false))
+        XCTAssertEqual(
+            MotionPolicy.invalidSwapShakeOffset(progress: 0, isRejected: true, reduceMotion: false),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.invalidSwapShakeOffset(progress: 1.0 / 12.0, isRejected: true, reduceMotion: false),
+            3,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            MotionPolicy.invalidSwapShakeOffset(progress: 1, isRejected: true, reduceMotion: false),
+            0,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            MotionPolicy.invalidSwapShakeOffset(progress: 1.0 / 12.0, isRejected: false, reduceMotion: false),
+            0
+        )
+    }
+
+    func testReduceMotionKeepsInvalidSwapHighlightWithoutShake() {
+        XCTAssertFalse(MotionPolicy.allowsInvalidSwapShake(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.invalidSwapShakeAnimation(reduceMotion: true))
+        XCTAssertEqual(
+            MotionPolicy.invalidSwapShakeOffset(progress: 1.0 / 12.0, isRejected: true, reduceMotion: true),
+            0
+        )
+        XCTAssertTrue(MotionPolicy.showsInvalidSwapHighlight(isRejected: true, reduceMotion: true))
+        XCTAssertFalse(MotionPolicy.showsInvalidSwapHighlight(isRejected: true, reduceMotion: false))
+        XCTAssertFalse(MotionPolicy.showsInvalidSwapHighlight(isRejected: false, reduceMotion: true))
+    }
+
+    func testDragTokensStayCentralized() {
+        XCTAssertEqual(MotionPolicy.dragAxisLockDistance, 8)
+        XCTAssertEqual(MotionPolicy.dragInvalidMaxCells, 0.18)
+        XCTAssertEqual(MotionPolicy.dragCancelThresholdFactor, 0.5)
+        XCTAssertEqual(MotionPolicy.dragReturnSpringResponse, 0.22)
+        XCTAssertEqual(MotionPolicy.dragReturnSpringDamping, 0.86)
+        XCTAssertEqual(MotionPolicy.swipeThreshold(cell: 40), 18)
+        XCTAssertEqual(MotionPolicy.swipeThreshold(cell: 80), 22.4, accuracy: 0.001)
+    }
+
+    func testDragAxisLocksAfterTravelAndIgnoresLaterDirectionChanges() {
+        XCTAssertNil(
+            MotionPolicy.resolvedDragAxis(
+                translation: CGSize(width: 5, height: 2),
+                lockedAxis: nil
+            )
+        )
+        XCTAssertEqual(
+            MotionPolicy.resolvedDragAxis(
+                translation: CGSize(width: 9, height: 2),
+                lockedAxis: nil
+            ),
+            .horizontal
+        )
+        XCTAssertEqual(
+            MotionPolicy.resolvedDragAxis(
+                translation: CGSize(width: 3, height: 20),
+                lockedAxis: .horizontal
+            ),
+            .horizontal
+        )
+        XCTAssertEqual(
+            MotionPolicy.activeDragAxis(
+                translation: CGSize(width: 2, height: 6),
+                lockedAxis: nil
+            ),
+            .vertical
+        )
+    }
+
+    func testDragFollowAndResistanceOffsets() {
+        XCTAssertEqual(
+            MotionPolicy.dragProgress(axisDistance: 20, step: 40),
+            0.5,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragFollowOffset(axisTranslation: 20, step: 40, reduceMotion: false),
+            20,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragFollowOffset(axisTranslation: 80, step: 40, reduceMotion: false),
+            40,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragFollowOffset(axisTranslation: -12, step: 40, reduceMotion: false),
+            -12,
+            accuracy: 0.001
+        )
+
+        let resisted = MotionPolicy.resistedDragOffset(
+            axisTranslation: 40,
+            cell: 50,
+            reduceMotion: false
+        )
+        XCTAssertGreaterThan(resisted, 0)
+        XCTAssertLessThan(resisted, 50 * MotionPolicy.dragInvalidMaxCells)
+        XCTAssertEqual(
+            MotionPolicy.resistedDragOffset(axisTranslation: 10_000, cell: 50, reduceMotion: false),
+            50 * MotionPolicy.dragInvalidMaxCells,
+            accuracy: 0.05
+        )
+    }
+
+    func testDragReleaseCommitsCancelsOrTapsFromThresholdAndPeak() {
+        let threshold: CGFloat = 18
+
+        XCTAssertEqual(
+            MotionPolicy.dragReleaseDecision(
+                axisDistance: 10,
+                peakDistance: 10,
+                threshold: threshold,
+                directionIsValid: true
+            ),
+            .tap
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragReleaseDecision(
+                axisDistance: 18,
+                peakDistance: 22,
+                threshold: threshold,
+                directionIsValid: true
+            ),
+            .commit
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragReleaseDecision(
+                axisDistance: 8,
+                peakDistance: 22,
+                threshold: threshold,
+                directionIsValid: true
+            ),
+            .cancel
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragReleaseDecision(
+                axisDistance: 12,
+                peakDistance: 22,
+                threshold: threshold,
+                directionIsValid: true
+            ),
+            .tap
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragReleaseDecision(
+                axisDistance: 24,
+                peakDistance: 24,
+                threshold: threshold,
+                directionIsValid: false
+            ),
+            .cancel
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragReleaseDecision(
+                axisDistance: 10,
+                peakDistance: 10,
+                threshold: threshold,
+                directionIsValid: false
+            ),
+            .tap
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragReleaseDecision(
+                axisDistance: 4,
+                peakDistance: 24,
+                threshold: threshold,
+                directionIsValid: false
+            ),
+            .cancel
+        )
+    }
+
+    func testReduceMotionDisablesDragFollowOffsetsAndAnimations() {
+        XCTAssertFalse(MotionPolicy.allowsDragFollow(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.dragReturnAnimation(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.dragCommitAnimation(reduceMotion: true))
+        XCTAssertEqual(
+            MotionPolicy.dragFollowOffset(axisTranslation: 24, step: 40, reduceMotion: true),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.resistedDragOffset(axisTranslation: 24, cell: 50, reduceMotion: true),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragOffset(axis: .horizontal, signedOffset: 16, reduceMotion: true),
+            .zero
+        )
+        XCTAssertTrue(MotionPolicy.allowsDragFollow(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.dragReturnAnimation(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.dragCommitAnimation(reduceMotion: false))
+    }
+
+    func testBoardPositionSpringStaysSharedWithCascadeFalls() {
+        XCTAssertEqual(MotionPolicy.boardPositionSpringResponse, 0.32)
+        XCTAssertEqual(MotionPolicy.boardPositionSpringDamping, 0.78)
+    }
+
+    func testTopSegmentRefillFallsAsACompactStack() {
+        XCTAssertEqual(MotionPolicy.spawnFallCells(segmentStartRow: 0, newGemCount: 1), 1)
+        XCTAssertEqual(MotionPolicy.spawnFallCells(segmentStartRow: 0, newGemCount: 3), 3)
+        XCTAssertEqual(MotionPolicy.spawnFallCells(segmentStartRow: 0, newGemCount: 0), 0)
+        XCTAssertFalse(MotionPolicy.spawnFadesIn(segmentStartRow: 0))
+        XCTAssertEqual(
+            MotionPolicy.spawnFallOffset(cells: 3, step: 40, reduceMotion: false),
+            -120,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            MotionPolicy.spawnInsertion(
+                isCascadeSpawn: true,
+                fallCells: 3,
+                fadesIn: false,
+                reduceMotion: false
+            ),
+            .fall(cells: 3, fadesIn: false)
+        )
+    }
+
+    func testSegmentUnderStoneUsesAShortFadeDrop() {
+        XCTAssertEqual(MotionPolicy.spawnFallUnderStoneCells, 1)
+        XCTAssertEqual(MotionPolicy.spawnFallCells(segmentStartRow: 2, newGemCount: 3), 1)
+        XCTAssertEqual(MotionPolicy.spawnFallCells(segmentStartRow: 4, newGemCount: 1), 1)
+        XCTAssertTrue(MotionPolicy.spawnFadesIn(segmentStartRow: 2))
+        XCTAssertEqual(
+            MotionPolicy.spawnInsertion(
+                isCascadeSpawn: true,
+                fallCells: 1,
+                fadesIn: true,
+                reduceMotion: false
+            ),
+            .fall(cells: 1, fadesIn: true)
+        )
+    }
+
+    func testReduceMotionFadesCascadeRefillWithoutFalling() {
+        XCTAssertFalse(MotionPolicy.allowsSpawnFall(reduceMotion: true))
+        XCTAssertEqual(
+            MotionPolicy.spawnFallOffset(cells: 3, step: 40, reduceMotion: true),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.spawnInsertion(
+                isCascadeSpawn: true,
+                fallCells: 3,
+                fadesIn: false,
+                reduceMotion: true
+            ),
+            .fade
+        )
+        XCTAssertEqual(
+            MotionPolicy.spawnInsertion(
+                isCascadeSpawn: true,
+                fallCells: 1,
+                fadesIn: true,
+                reduceMotion: true
+            ),
+            .fade
+        )
+        XCTAssertEqual(
+            MotionPolicy.spawnInsertion(
+                isCascadeSpawn: false,
+                fallCells: 0,
+                fadesIn: false,
+                reduceMotion: false
+            ),
+            .identity
+        )
+        XCTAssertTrue(MotionPolicy.allowsSpawnFall(reduceMotion: false))
+    }
+
+    func testCascadeFallPauseFollowsDistanceAtComboOne() {
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 1, combo: 1, reduceMotion: false),
+            220
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 3, combo: 1, reduceMotion: false),
+            310
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 6, combo: 1, reduceMotion: false),
+            420
+        )
+    }
+
+    func testCascadeFallPauseClampsDistanceAndComboFloor() {
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 0, combo: 1, reduceMotion: false),
+            220
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 8, combo: 1, reduceMotion: false),
+            420
+        )
+        XCTAssertEqual(MotionPolicy.cascadeComboFactor(combo: 1), 1.0, accuracy: 0.0001)
+        XCTAssertEqual(MotionPolicy.cascadeComboFactor(combo: 2), 0.88, accuracy: 0.0001)
+        XCTAssertEqual(MotionPolicy.cascadeComboFactor(combo: 3), 0.7744, accuracy: 0.0001)
+        XCTAssertEqual(MotionPolicy.cascadeComboFactor(combo: 4), 0.70, accuracy: 0.0001)
+        XCTAssertEqual(MotionPolicy.cascadeComboFactor(combo: 5), 0.70, accuracy: 0.0001)
+    }
+
+    func testCascadePausesShortenWithCombo() {
+        XCTAssertEqual(
+            MotionPolicy.cascadeClearingPauseMilliseconds(combo: 1, reduceMotion: false),
+            280
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeClearingPauseMilliseconds(combo: 2, reduceMotion: false),
+            246
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeClearingPauseMilliseconds(combo: 3, reduceMotion: false),
+            217
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeClearingPauseMilliseconds(combo: 5, reduceMotion: false),
+            196
+        )
+        XCTAssertGreaterThanOrEqual(
+            MotionPolicy.cascadeClearingPauseMilliseconds(combo: 5, reduceMotion: false),
+            MotionPolicy.cascadeClearingMinMilliseconds
+        )
+
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 1, combo: 2, reduceMotion: false),
+            194
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 3, combo: 2, reduceMotion: false),
+            273
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 6, combo: 2, reduceMotion: false),
+            370
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 1, combo: 3, reduceMotion: false),
+            170
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 3, combo: 3, reduceMotion: false),
+            240
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 6, combo: 3, reduceMotion: false),
+            325
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 1, combo: 5, reduceMotion: false),
+            154
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 3, combo: 5, reduceMotion: false),
+            217
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 6, combo: 5, reduceMotion: false),
+            294
+        )
+    }
+
+    func testReduceMotionShortensCascadePausesAndKeepsLowerFloors() {
+        XCTAssertEqual(MotionPolicy.cascadeReduceMotionFactor, 0.6)
+        XCTAssertEqual(
+            MotionPolicy.cascadeClearingPauseMilliseconds(combo: 1, reduceMotion: true),
+            168
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeClearingPauseMilliseconds(combo: 5, reduceMotion: true),
+            120
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 1, combo: 1, reduceMotion: true),
+            140
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 3, combo: 1, reduceMotion: true),
+            186
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 6, combo: 1, reduceMotion: true),
+            252
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadeFallPauseMilliseconds(distance: 1, combo: 3, reduceMotion: true),
+            140
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadePauseMilliseconds(100, reduceMotion: true, reduceMotionMinimum: 140),
+            140
+        )
+        XCTAssertEqual(
+            MotionPolicy.cascadePauseMilliseconds(280, reduceMotion: false, reduceMotionMinimum: 120),
+            280
+        )
+    }
+}

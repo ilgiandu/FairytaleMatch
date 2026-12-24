@@ -102,6 +102,7 @@ struct AdventureMapView: View {
                     .frame(width: 44, height: 44)
                     .background(.black.opacity(0.35), in: Circle())
             }
+            .buttonStyle(PressedButtonStyle())
             .accessibilityLabel(L10n.tr("a11y.back_menu"))
 
             VStack(alignment: .leading, spacing: 4) {
@@ -198,7 +199,7 @@ private struct LibraryEntryCard: View {
             .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
             .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressedButtonStyle())
         .accessibilityHint(L10n.tr("library.a11y.open_shelf"))
     }
 }
@@ -272,7 +273,7 @@ private struct AdventurePathCard: View {
             }
             .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressedButtonStyle())
         // Keeps this card's hit region from competing with neighbors.
         .contentShape(cardShape)
         .opacity(isPlayable ? 1 : 0.88)

@@ -245,7 +245,7 @@ struct HomeMenuView: View {
             }
             .shadow(color: Color.orange.opacity(0.4), radius: 16, y: 8)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressedButtonStyle())
     }
 
     private var dock: some View {
@@ -300,7 +300,7 @@ struct HomeMenuView: View {
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressedButtonStyle())
         .accessibilityLabel(badge.map { "\(title), \($0)" } ?? title)
     }
 
@@ -315,7 +315,7 @@ struct HomeMenuView: View {
                     Circle().stroke(Color.white.opacity(0.12), lineWidth: 1)
                 }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressedButtonStyle())
     }
 
     private var continueTitle: String {
