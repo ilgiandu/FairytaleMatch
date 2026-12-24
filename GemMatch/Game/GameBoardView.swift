@@ -10,6 +10,8 @@ struct GameBoardView: View {
     @State private var suppressBoardPositionAnimation = false
     @State private var birthingSpecialIDs: Set<UUID> = []
     @State private var birthHoldGeneration = 0
+    @State private var activationEffects: [SpecialActivationEvent] = []
+    @State private var activationGeneration = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -64,6 +66,21 @@ struct GameBoardView: View {
                     .gesture(tileGesture(for: tile, cell: layout.cell, step: layout.step))
                 }
 
+                ForEach(activationEffects) { event in
+                    SpecialActivationEffectView(
+                        event: event,
+                        layout: layout,
+                        color: event.kind.swatchColor(theme: boardTheme),
+                        opacity: MotionPolicy.specialActivationOpacity(
+                            eventCount: activationEffects.count,
+                            reduceMotion: reduceMotion
+                        ),
+                        reduceMotion: reduceMotion
+                    )
+                    .zIndex(MotionPolicy.specialActivationZIndex)
+                    .allowsHitTesting(false)
+                }
+
                 ForEach(bursts) { burst in
                     MatchBurstView(event: burst, cell: layout.cell)
                         .frame(width: layout.cell * 2.6, height: layout.cell * 2.6)
@@ -86,6 +103,9 @@ struct GameBoardView: View {
             }
             .onChange(of: game.lastCreatedSpecialToken) { _, token in
                 holdBirthingSpecials(token: token)
+            }
+            .onChange(of: game.lastActivatedSpecialToken) { _, token in
+                presentActivations(token: token)
             }
             .onChange(of: positionsSignature) { _, _ in
                 finishCommittedDragIfModelCaughtUp()
@@ -554,6 +574,22 @@ struct GameBoardView: View {
         }
     }
 
+    /// Play the latest activation batch above the gems, then clear it after the effect window.
+    private func presentActivations(token: Int) {
+        activationGeneration += 1
+        let generation = activationGeneration
+        guard token > 0 else {
+            activationEffects = []
+            return
+        }
+        activationEffects = game.lastActivatedSpecials
+        let duration = MotionPolicy.specialActivationEffectDuration(reduceMotion: reduceMotion)
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+            guard generation == activationGeneration else { return }
+            activationEffects = []
+        }
+    }
+
     private func dragOffset(for tile: GemTile, cell: CGFloat, step: CGFloat) -> CGSize {
         guard MotionPolicy.allowsDragFollow(reduceMotion: reduceMotion) else { return .zero }
         guard let session = dragSession else { return .zero }
@@ -658,6 +694,167 @@ private struct BoardLayoutMetrics {
             x: origin.x + CGFloat(position.col) * (cell + spacing) + cell / 2,
             y: origin.y + CGFloat(position.row) * (cell + spacing) + cell / 2
         )
+    }
+
+    var gridWidth: CGFloat {
+        CGFloat(cols) * cell + CGFloat(max(cols - 1, 0)) * spacing
+    }
+
+    var gridHeight: CGFloat {
+        CGFloat(rows) * cell + CGFloat(max(rows - 1, 0)) * spacing
+    }
+
+    var gridCenter: CGPoint {
+        CGPoint(
+            x: origin.x + gridWidth / 2,
+            y: origin.y + gridHeight / 2
+        )
+    }
+
+    func bombAreaSize() -> CGFloat {
+        cell * 3 + spacing * 2
+    }
+}
+
+/// Stripe beam or bomb ring that shows which cells a special just cleared.
+private struct SpecialActivationEffectView: View {
+    let event: SpecialActivationEvent
+    let layout: BoardLayoutMetrics
+    let color: Color
+    let opacity: Double
+    let reduceMotion: Bool
+
+    @State private var progress: CGFloat = 0
+    @State private var flashOpacity: Double = 0
+
+    var body: some View {
+        ZStack {
+            if MotionPolicy.showsSpecialActivationStaticHighlight(reduceMotion: reduceMotion) {
+                staticHighlight
+            } else {
+                switch event.special {
+                case .stripeRow:
+                    stripeBeam(vertical: false)
+                case .stripeCol:
+                    stripeBeam(vertical: true)
+                case .bomb:
+                    bombEffect
+                case .none:
+                    EmptyView()
+                }
+            }
+        }
+        .frame(width: layout.size.width, height: layout.size.height)
+        .allowsHitTesting(false)
+        .onAppear {
+            startEffect()
+        }
+    }
+
+    @ViewBuilder
+    private var staticHighlight: some View {
+        switch event.special {
+        case .stripeRow:
+            highlightBand(vertical: false)
+        case .stripeCol:
+            highlightBand(vertical: true)
+        case .bomb:
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(color.opacity(opacity))
+                .frame(width: layout.bombAreaSize(), height: layout.bombAreaSize())
+                .position(layout.center(for: event.position))
+        case .none:
+            EmptyView()
+        }
+    }
+
+    private func highlightBand(vertical: Bool) -> some View {
+        let rowCenter = layout.center(for: GridPosition(row: event.position.row, col: 0))
+        let colCenter = layout.center(for: GridPosition(row: 0, col: event.position.col))
+        return RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(color.opacity(opacity))
+            .frame(
+                width: vertical ? layout.cell : layout.gridWidth,
+                height: vertical ? layout.gridHeight : layout.cell
+            )
+            .position(
+                x: vertical ? colCenter.x : layout.gridCenter.x,
+                y: vertical ? layout.gridCenter.y : rowCenter.y
+            )
+    }
+
+    private func stripeBeam(vertical: Bool) -> some View {
+        let thickness = layout.cell * MotionPolicy.specialActivationBeamThickness
+        let thinned = thickness * (
+            1 - progress * (1 - MotionPolicy.specialActivationBeamThinScale)
+        )
+        let rowCenter = layout.center(for: GridPosition(row: event.position.row, col: 0))
+        let colCenter = layout.center(for: GridPosition(row: 0, col: event.position.col))
+        return Capsule()
+            .fill(
+                LinearGradient(
+                    colors: [.white, color],
+                    startPoint: vertical ? .top : .leading,
+                    endPoint: vertical ? .bottom : .trailing
+                )
+            )
+            .frame(
+                width: vertical ? thinned : layout.gridWidth,
+                height: vertical ? layout.gridHeight : thinned
+            )
+            .opacity(opacity * Double(1 - progress))
+            .blendMode(.plusLighter)
+            .position(
+                x: vertical ? colCenter.x : layout.gridCenter.x,
+                y: vertical ? layout.gridCenter.y : rowCenter.y
+            )
+    }
+
+    private var bombEffect: some View {
+        let area = layout.bombAreaSize()
+        let ringScale = MotionPolicy.specialActivationBombRingStartScale
+            + (1 - MotionPolicy.specialActivationBombRingStartScale) * progress
+        return ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white.opacity(flashOpacity * opacity))
+                .frame(width: area, height: area)
+                .blendMode(.plusLighter)
+
+            Circle()
+                .stroke(
+                    LinearGradient(
+                        colors: [.white, color],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 3.2
+                )
+                .frame(width: area, height: area)
+                .scaleEffect(ringScale)
+                .opacity(opacity * Double(1 - progress))
+        }
+        .position(layout.center(for: event.position))
+    }
+
+    private func startEffect() {
+        progress = 0
+        flashOpacity = 0
+        if MotionPolicy.showsSpecialActivationStaticHighlight(reduceMotion: reduceMotion) {
+            return
+        }
+        if event.special == .bomb {
+            flashOpacity = MotionPolicy.specialActivationBombFlashPeakOpacity
+            if let flash = MotionPolicy.specialActivationBombFlashAnimation(reduceMotion: reduceMotion) {
+                withAnimation(flash) {
+                    flashOpacity = 0
+                }
+            }
+        }
+        if let animation = MotionPolicy.specialActivationAnimation(reduceMotion: reduceMotion) {
+            withAnimation(animation) {
+                progress = 1
+            }
+        }
     }
 }
 

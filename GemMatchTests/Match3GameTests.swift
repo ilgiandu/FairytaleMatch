@@ -196,6 +196,136 @@ final class Match3GameTests: XCTestCase {
         XCTAssertEqual(game.lastCreatedSpecialToken, 0)
     }
 
+    func testLevelLoadDoesNotMarkActivatedSpecials() {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        XCTAssertTrue(game.lastActivatedSpecials.isEmpty)
+        XCTAssertEqual(game.lastActivatedSpecialToken, 0)
+
+        game.installBoardForTesting(fillerBoard())
+        XCTAssertTrue(game.lastActivatedSpecials.isEmpty)
+        XCTAssertEqual(game.lastActivatedSpecialToken, 0)
+
+        game.startLevel(LevelCatalog.level(id: 2)!)
+        XCTAssertTrue(game.lastActivatedSpecials.isEmpty)
+        XCTAssertEqual(game.lastActivatedSpecialToken, 0)
+        XCTAssertEqual(game.tiles.count, 64)
+    }
+
+    func testNormalMatchDoesNotRecordSpecialActivations() async {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        game.installBoardForTesting(matchSwapBoard())
+        XCTAssertTrue(game.lastActivatedSpecials.isEmpty)
+        XCTAssertEqual(game.lastActivatedSpecialToken, 0)
+
+        let plainIDs = Set(
+            [
+                GridPosition(row: 0, col: 0),
+                GridPosition(row: 0, col: 1),
+                GridPosition(row: 1, col: 2)
+            ].compactMap { game.tileIDForTesting(at: $0) }
+        )
+        _ = game.expandSpecialClearsForTesting(plainIDs)
+        XCTAssertTrue(game.lastActivatedSpecials.isEmpty)
+        XCTAssertEqual(game.lastActivatedSpecialToken, 0)
+
+        await game.performSwapForTesting(
+            from: GridPosition(row: 0, col: 2),
+            to: GridPosition(row: 1, col: 2)
+        )
+
+        XCTAssertGreaterThan(game.score, 0)
+        XCTAssertTrue(game.lastActivatedSpecials.isEmpty)
+        XCTAssertEqual(game.lastActivatedSpecialToken, 0)
+    }
+
+    func testStripeActivationRecordsTheFiredSpecial() {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        game.installBoardForTesting(fillerBoard())
+        let position = GridPosition(row: 2, col: 3)
+        game.setSpecialForTesting(.stripeRow, at: position)
+        let id = game.tileIDForTesting(at: position)!
+        let kind = game.kindForTesting(at: position)!
+
+        _ = game.expandSpecialClearsForTesting([id])
+
+        XCTAssertEqual(game.lastActivatedSpecialToken, 1)
+        XCTAssertEqual(game.lastActivatedSpecials.count, 1)
+        XCTAssertEqual(game.lastActivatedSpecials[0].position, position)
+        XCTAssertEqual(game.lastActivatedSpecials[0].special, .stripeRow)
+        XCTAssertEqual(game.lastActivatedSpecials[0].kind, kind)
+
+        game.restart()
+        XCTAssertTrue(game.lastActivatedSpecials.isEmpty)
+        XCTAssertEqual(game.lastActivatedSpecialToken, 0)
+    }
+
+    func testStripeBombChainRecordsTwoActivations() {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        game.installBoardForTesting(fillerBoard())
+        let stripePosition = GridPosition(row: 4, col: 1)
+        let bombPosition = GridPosition(row: 4, col: 6)
+        game.setSpecialForTesting(.stripeRow, at: stripePosition)
+        game.setSpecialForTesting(.bomb, at: bombPosition)
+        let stripeID = game.tileIDForTesting(at: stripePosition)!
+
+        _ = game.expandSpecialClearsForTesting([stripeID])
+
+        XCTAssertEqual(game.lastActivatedSpecialToken, 1)
+        XCTAssertEqual(game.lastActivatedSpecials.count, 2)
+        XCTAssertEqual(
+            Set(game.lastActivatedSpecials.map(\.special)),
+            Set([.stripeRow, .bomb])
+        )
+        XCTAssertTrue(game.lastActivatedSpecials.contains { $0.position == stripePosition && $0.special == .stripeRow })
+        XCTAssertTrue(game.lastActivatedSpecials.contains { $0.position == bombPosition && $0.special == .bomb })
+        XCTAssertEqual(
+            game.lastActivatedSpecials.first { $0.special == .stripeRow }?.kind,
+            game.kindForTesting(at: stripePosition)
+        )
+        XCTAssertEqual(
+            game.lastActivatedSpecials.first { $0.special == .bomb }?.kind,
+            game.kindForTesting(at: bombPosition)
+        )
+    }
+
+    func testBombPackRecordsFiveActivations() {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        game.installBoardForTesting(fillerBoard())
+        let positions = [
+            GridPosition(row: 0, col: 0),
+            GridPosition(row: 0, col: 7),
+            GridPosition(row: 3, col: 3),
+            GridPosition(row: 7, col: 0),
+            GridPosition(row: 7, col: 7)
+        ]
+        var ids: Set<UUID> = []
+        for position in positions {
+            game.setSpecialForTesting(.bomb, at: position)
+            ids.insert(game.tileIDForTesting(at: position)!)
+        }
+
+        _ = game.expandSpecialClearsForTesting(ids)
+
+        XCTAssertEqual(game.lastActivatedSpecialToken, 1)
+        XCTAssertEqual(game.lastActivatedSpecials.count, 5)
+        XCTAssertTrue(game.lastActivatedSpecials.allSatisfy { $0.special == .bomb })
+        XCTAssertEqual(Set(game.lastActivatedSpecials.map(\.position)), Set(positions))
+    }
+
+    func testActivatingAStripeBySwapRaisesTheActivationToken() async {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        game.installBoardForTesting(fillerBoard())
+        let from = GridPosition(row: 3, col: 3)
+        let to = GridPosition(row: 3, col: 4)
+        game.setSpecialForTesting(.stripeCol, at: from)
+
+        await game.performSwapForTesting(from: from, to: to)
+
+        XCTAssertGreaterThan(game.lastActivatedSpecialToken, 0)
+        XCTAssertFalse(game.lastActivatedSpecials.isEmpty)
+        XCTAssertEqual(game.tiles.count, 64)
+    }
+
     func testKnownCascadeReportsMeasuredGravityAndSpawnFalls() {
         let bottomGame = Match3Game(level: LevelCatalog.level(id: 1)!)
         bottomGame.installBoardForTesting(fillerBoard())

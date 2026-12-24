@@ -540,4 +540,59 @@ final class MotionPolicyTests: XCTestCase {
         XCTAssertNil(MotionPolicy.specialBirthFlashAnimation(reduceMotion: true))
         XCTAssertEqual(MotionPolicy.specialBirthEffectDuration(reduceMotion: true), 0.30)
     }
+
+    func testSpecialActivationTokensStayCentralized() {
+        XCTAssertEqual(MotionPolicy.specialActivationDuration, 0.38)
+        XCTAssertEqual(MotionPolicy.specialActivationReduceMotionDuration, 0.30)
+        XCTAssertEqual(MotionPolicy.specialActivationBeamThickness, 0.5)
+        XCTAssertEqual(MotionPolicy.specialActivationZIndex, 4.5)
+        XCTAssertEqual(MotionPolicy.specialActivationEffectDuration(reduceMotion: false), 0.38)
+        XCTAssertEqual(MotionPolicy.specialActivationEffectDuration(reduceMotion: true), 0.30)
+        XCTAssertLessThan(MotionPolicy.specialActivationZIndex, MotionPolicy.specialBirthZIndex)
+    }
+
+    func testSpecialActivationBeamsAndRingsPlayWhenMotionIsAllowed() {
+        XCTAssertTrue(MotionPolicy.allowsSpecialActivationBeamMotion(reduceMotion: false))
+        XCTAssertTrue(MotionPolicy.allowsSpecialActivationRingExpansion(reduceMotion: false))
+        XCTAssertFalse(MotionPolicy.showsSpecialActivationStaticHighlight(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.specialActivationAnimation(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.specialActivationBombFlashAnimation(reduceMotion: false))
+        XCTAssertEqual(
+            MotionPolicy.specialActivationOpacity(eventCount: 1, reduceMotion: false),
+            MotionPolicy.specialActivationBaseOpacity,
+            accuracy: 0.0001
+        )
+    }
+
+    func testManySimultaneousActivationsLowerEachEffectOpacity() {
+        let single = MotionPolicy.specialActivationOpacity(eventCount: 1, reduceMotion: false)
+        let pair = MotionPolicy.specialActivationOpacity(eventCount: 2, reduceMotion: false)
+        let pack = MotionPolicy.specialActivationOpacity(eventCount: 5, reduceMotion: false)
+        XCTAssertGreaterThan(single, pair)
+        XCTAssertGreaterThan(pair, pack)
+        XCTAssertGreaterThanOrEqual(pack, MotionPolicy.specialActivationMinOpacity)
+        XCTAssertEqual(
+            MotionPolicy.specialActivationOpacity(eventCount: 0, reduceMotion: false),
+            single,
+            accuracy: 0.0001
+        )
+    }
+
+    func testReduceMotionKeepsAStaticSpecialActivationHighlight() {
+        XCTAssertFalse(MotionPolicy.allowsSpecialActivationBeamMotion(reduceMotion: true))
+        XCTAssertFalse(MotionPolicy.allowsSpecialActivationRingExpansion(reduceMotion: true))
+        XCTAssertTrue(MotionPolicy.showsSpecialActivationStaticHighlight(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.specialActivationAnimation(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.specialActivationBombFlashAnimation(reduceMotion: true))
+        XCTAssertEqual(MotionPolicy.specialActivationEffectDuration(reduceMotion: true), 0.30)
+        XCTAssertEqual(
+            MotionPolicy.specialActivationOpacity(eventCount: 1, reduceMotion: true),
+            MotionPolicy.specialActivationReduceMotionOpacity,
+            accuracy: 0.0001
+        )
+        XCTAssertLessThan(
+            MotionPolicy.specialActivationOpacity(eventCount: 5, reduceMotion: true),
+            MotionPolicy.specialActivationOpacity(eventCount: 1, reduceMotion: true)
+        )
+    }
 }

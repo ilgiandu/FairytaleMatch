@@ -41,6 +41,10 @@ final class Match3Game {
     private(set) var lastCreatedSpecialIDs: Set<UUID> = []
     /// Increments on every special creation so the board can play the birth effect.
     private(set) var lastCreatedSpecialToken = 0
+    /// Specials that fired in the latest `expandSpecialClears` batch, including chain reactions.
+    private(set) var lastActivatedSpecials: [SpecialActivationEvent] = []
+    /// Increments on every activation batch so the board can play the clear-shape effect.
+    private(set) var lastActivatedSpecialToken = 0
 
     private var board: [[UUID?]] = []
     private var idleHintTask: Task<Void, Never>?
@@ -110,6 +114,7 @@ final class Match3Game {
         rejectionToken = 0
         clearCascadeSpawnMotion()
         clearCreatedSpecialMotion()
+        clearActivatedSpecialMotion()
         tiles = []
         board = Array(repeating: Array(repeating: nil, count: cols), count: rows)
         obstacles = Array(repeating: Array(repeating: .none, count: cols), count: rows)
@@ -916,6 +921,8 @@ final class Match3Game {
     private func expandSpecialClears(_ initial: Set<UUID>) -> Set<UUID> {
         var result = initial
         var queue = Array(initial)
+        var activations: [SpecialActivationEvent] = []
+        var activatedIDs: Set<UUID> = []
 
         while let id = queue.popLast() {
             guard let tile = tiles.first(where: { $0.id == id }) else { continue }
@@ -930,12 +937,29 @@ final class Match3Game {
             case .bomb:
                 extras = idsInBomb(around: tile.position)
             }
+            if activatedIDs.insert(id).inserted {
+                activations.append(
+                    SpecialActivationEvent(
+                        position: tile.position,
+                        special: tile.special,
+                        kind: tile.kind
+                    )
+                )
+            }
             for extra in extras where !result.contains(extra) {
                 result.insert(extra)
                 queue.append(extra)
             }
         }
+        publishSpecialActivations(activations)
         return result
+    }
+
+    /// A batch with no activations leaves the previous list and token untouched.
+    private func publishSpecialActivations(_ activations: [SpecialActivationEvent]) {
+        guard !activations.isEmpty else { return }
+        lastActivatedSpecials = activations
+        lastActivatedSpecialToken += 1
     }
 
     private func idsInRow(_ row: Int) -> [UUID] {
@@ -1103,6 +1127,11 @@ final class Match3Game {
         lastCreatedSpecialToken = 0
     }
 
+    private func clearActivatedSpecialMotion() {
+        lastActivatedSpecials = []
+        lastActivatedSpecialToken = 0
+    }
+
     private func findMatchRuns() -> [MatchRun] {
         var runs: [MatchRun] = []
 
@@ -1229,6 +1258,7 @@ final class Match3Game {
         hintPositions = []
         clearCascadeSpawnMotion()
         clearCreatedSpecialMotion()
+        clearActivatedSpecialMotion()
         tiles = []
         board = Array(repeating: Array(repeating: nil, count: cols), count: rows)
         obstacles = Array(repeating: Array(repeating: .none, count: cols), count: rows)
@@ -1279,6 +1309,21 @@ final class Match3Game {
         tile(at: position)?.kind
     }
 
+    func tileIDForTesting(at position: GridPosition) -> UUID? {
+        tile(at: position)?.id
+    }
+
+    func setSpecialForTesting(_ special: GemSpecial, at position: GridPosition) {
+        guard let id = board[position.row][position.col], let idx = index(of: id) else { return }
+        tiles[idx].special = special
+    }
+
+    /// Runs one special-expansion pass so tests can read the activation batch without a full cascade.
+    @discardableResult
+    func expandSpecialClearsForTesting(_ ids: Set<UUID>) -> Set<UUID> {
+        expandSpecialClears(ids)
+    }
+
     /// Clears the given cells, then returns gravity and spawn fall distances for that cascade step.
     func cascadeFallDistancesForTesting(
         removing positions: [GridPosition]
@@ -1286,5 +1331,25 @@ final class Match3Game {
         let ids = Set(positions.compactMap { tile(at: $0)?.id })
         remove(ids: ids)
         return (applyGravity(), spawnNewGems())
+    }
+}
+
+/// One stripe or bomb that fired while expanding a clear. Presentation uses position, shape, and color.
+struct SpecialActivationEvent: Identifiable, Equatable {
+    let id: UUID
+    let position: GridPosition
+    let special: GemSpecial
+    let kind: GemKind
+
+    init(
+        id: UUID = UUID(),
+        position: GridPosition,
+        special: GemSpecial,
+        kind: GemKind
+    ) {
+        self.id = id
+        self.position = position
+        self.special = special
+        self.kind = kind
     }
 }

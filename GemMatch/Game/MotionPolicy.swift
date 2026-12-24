@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, and special-gem birth.
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, and special activation.
 enum MotionPolicy {
     /// Shared board spring for gem position changes, including cascade falls and refill drops.
     static let boardPositionSpringResponse: Double = 0.32
@@ -429,6 +429,56 @@ enum MotionPolicy {
     static func specialBirthPopScale(isRising: Bool, reduceMotion: Bool) -> CGFloat {
         guard isRising, allowsSpecialBirthPop(reduceMotion: reduceMotion) else { return 1 }
         return specialBirthPopScale
+    }
+
+    // MARK: - Special activation
+
+    /// Beam and bomb ring play inside the clearing pause and the start of the fall.
+    static let specialActivationDuration: TimeInterval = 0.38
+    static let specialActivationReduceMotionDuration: TimeInterval = 0.30
+    /// Stripe beam height or width, as a fraction of one cell.
+    static let specialActivationBeamThickness: CGFloat = 0.5
+    static let specialActivationBeamThinScale: CGFloat = 0.14
+    static let specialActivationBombRingStartScale: CGFloat = 0.18
+    static let specialActivationBombFlashPeakOpacity: Double = 0.48
+    static let specialActivationBombFlashDuration: TimeInterval = 0.12
+    static let specialActivationBaseOpacity: Double = 0.78
+    static let specialActivationMinOpacity: Double = 0.32
+    static let specialActivationReduceMotionOpacity: Double = 0.40
+    /// Above resting gems, under a newborn special and match particles.
+    static let specialActivationZIndex: Double = 4.5
+
+    static func specialActivationEffectDuration(reduceMotion: Bool) -> TimeInterval {
+        reduceMotion ? specialActivationReduceMotionDuration : specialActivationDuration
+    }
+
+    static func allowsSpecialActivationBeamMotion(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func allowsSpecialActivationRingExpansion(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func showsSpecialActivationStaticHighlight(reduceMotion: Bool) -> Bool {
+        reduceMotion
+    }
+
+    /// Many simultaneous activations share the board; each effect is dimmer so gems stay readable.
+    static func specialActivationOpacity(eventCount: Int, reduceMotion: Bool) -> Double {
+        let count = Double(max(eventCount, 1))
+        let base = reduceMotion ? specialActivationReduceMotionOpacity : specialActivationBaseOpacity
+        return max(specialActivationMinOpacity, base / sqrt(count))
+    }
+
+    static func specialActivationAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsSpecialActivationBeamMotion(reduceMotion: reduceMotion) else { return nil }
+        return .easeIn(duration: specialActivationDuration)
+    }
+
+    static func specialActivationBombFlashAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsSpecialActivationRingExpansion(reduceMotion: reduceMotion) else { return nil }
+        return .easeOut(duration: specialActivationBombFlashDuration)
     }
 }
 
