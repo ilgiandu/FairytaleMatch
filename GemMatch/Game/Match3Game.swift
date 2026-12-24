@@ -225,13 +225,23 @@ final class Match3Game {
         }
     }
 
-    func swipe(from position: GridPosition, direction: SwipeDirection) {
-        guard !isBusy, !isWon, !isLost, !isReshuffling else { return }
+    @discardableResult
+    func swipe(from position: GridPosition, direction: SwipeDirection) -> Bool {
+        guard !isBusy, !isWon, !isLost, !isReshuffling else { return false }
         let destination = position.neighbor(in: direction)
-        guard isValid(destination), canSwap(position, destination) else { return }
+        guard isValid(destination), canSwap(position, destination) else { return false }
         clearHintAndRescheduleIdle()
         selected = nil
         Task { await performSwap(from: position, to: destination) }
+        return true
+    }
+
+    /// Physical swap allowance for drag preview. Reuses the same adjacency and obstacle rules as swipe.
+    func canSwap(from position: GridPosition, direction: SwipeDirection) -> Bool {
+        guard isValid(position) else { return false }
+        let destination = position.neighbor(in: direction)
+        guard isValid(destination) else { return false }
+        return canSwap(position, destination)
     }
 
     // MARK: - Board helpers

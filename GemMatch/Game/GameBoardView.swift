@@ -6,6 +6,8 @@ struct GameBoardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var bursts: [MatchBurstEvent] = []
     @State private var punch = false
+    @State private var dragSession: BoardDragSession?
+    @State private var suppressBoardPositionAnimation = false
 
     var body: some View {
         GeometryReader { geo in
@@ -38,11 +40,12 @@ struct GameBoardView: View {
                 }
 
                 ForEach(game.tiles) { tile in
+                    let isDragLifted = isLiftedDragTile(tile)
                     GemCellView(
                         kind: tile.kind,
                         special: tile.special,
                         obstacle: game.obstacle(at: tile.position),
-                        isSelected: game.selected == tile.position,
+                        isSelected: game.selected == tile.position || isDragLifted,
                         isHinted: !game.isReshuffling && game.hintPositions.contains(tile.position),
                         isClearing: game.clearingIDs.contains(tile.id),
                         isRejected: game.rejectedPositions.contains(tile.position),
@@ -51,8 +54,9 @@ struct GameBoardView: View {
                     )
                     .frame(width: layout.cell, height: layout.cell)
                     .position(layout.center(for: tile.position))
-                    .zIndex(game.selected == tile.position || game.hintPositions.contains(tile.position) ? 2 : 1)
-                    .gesture(tileGesture(for: tile.position, cell: layout.cell))
+                    .offset(dragOffset(for: tile, cell: layout.cell, step: layout.step))
+                    .zIndex(gemZIndex(for: tile, isDragLifted: isDragLifted))
+                    .gesture(tileGesture(for: tile, cell: layout.cell, step: layout.step))
                 }
 
                 ForEach(bursts) { burst in
@@ -68,13 +72,22 @@ struct GameBoardView: View {
                         .transition(.opacity.combined(with: .scale(scale: 0.94)))
                 }
             }
+            .coordinateSpace(name: "board")
             .clipped()
             .scaleEffect(MotionPolicy.boardScale(punching: punch, reduceMotion: reduceMotion))
             .animation(MotionPolicy.boardPunchAnimation(reduceMotion: reduceMotion), value: punch)
             .onChange(of: game.clearingIDs) { old, new in
                 spawnBursts(added: new.subtracting(old))
             }
-            .animation(.spring(response: 0.32, dampingFraction: 0.78), value: positionsSignature)
+            .onChange(of: positionsSignature) { _, _ in
+                finishCommittedDragIfModelCaughtUp()
+            }
+            .onChange(of: reduceMotion) { _, reduced in
+                if reduced {
+                    clearDragSession()
+                }
+            }
+            .animation(suppressBoardPositionAnimation ? nil : .spring(response: 0.32, dampingFraction: 0.78), value: positionsSignature)
             .animation(MotionPolicy.selectionAnimation(reduceMotion: reduceMotion), value: game.selected)
             .animation(.easeInOut(duration: 0.25), value: game.hintPositions)
             .animation(.easeInOut(duration: 0.3), value: game.isReshuffling)
@@ -272,15 +285,81 @@ struct GameBoardView: View {
         }
     }
 
-    private func tileGesture(for position: GridPosition, cell: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onEnded { value in
-                if let direction = swipeDirection(from: value.translation, threshold: max(18, cell * 0.28)) {
-                    game.swipe(from: position, direction: direction)
-                } else {
-                    game.tap(at: position)
-                }
+    private func tileGesture(for tile: GemTile, cell: CGFloat, step: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .named("board"))
+            .onChanged { value in
+                handleDragChanged(tile: tile, translation: value.translation, cell: cell, step: step)
             }
+            .onEnded { value in
+                handleDragEnded(tile: tile, translation: value.translation, cell: cell, step: step)
+            }
+    }
+
+    private var canBeginDrag: Bool {
+        !game.isBusy && !game.isWon && !game.isLost && !game.isReshuffling
+    }
+
+    private func handleDragChanged(tile: GemTile, translation: CGSize, cell: CGFloat, step: CGFloat) {
+        guard MotionPolicy.allowsDragFollow(reduceMotion: reduceMotion) else { return }
+        guard canBeginDrag else { return }
+        if let session = dragSession {
+            guard session.tileID == tile.id, session.phase == .tracking else { return }
+        } else {
+            dragSession = BoardDragSession(tileID: tile.id, origin: tile.position)
+        }
+        updateDragSession(translation: translation, cell: cell, step: step)
+    }
+
+    private func handleDragEnded(tile: GemTile, translation: CGSize, cell: CGFloat, step: CGFloat) {
+        if !MotionPolicy.allowsDragFollow(reduceMotion: reduceMotion) {
+            finishLegacySwipeOrTap(from: tile.position, translation: translation, cell: cell)
+            return
+        }
+
+        guard let session = dragSession, session.tileID == tile.id, session.phase == .tracking else {
+            if dragSession == nil {
+                finishLegacySwipeOrTap(from: tile.position, translation: translation, cell: cell)
+            }
+            return
+        }
+
+        updateDragSession(translation: translation, cell: cell, step: step)
+        guard let updated = dragSession else { return }
+
+        let threshold = MotionPolicy.swipeThreshold(cell: cell)
+        let axisDistance = abs(updated.axisTranslation)
+        let decision = MotionPolicy.dragReleaseDecision(
+            axisDistance: axisDistance,
+            peakDistance: updated.peakDistance,
+            threshold: threshold,
+            directionIsValid: updated.directionIsValid
+        )
+
+        switch decision {
+        case .commit:
+            guard let direction = updated.direction else {
+                returnDraggedGemsThenTap(at: tile.position)
+                return
+            }
+            commitDraggedSwap(direction: direction, step: step)
+        case .cancel:
+            returnDraggedGems()
+        case .tap:
+            if axisDistance > 0 || updated.lockedAxis != nil {
+                returnDraggedGemsThenTap(at: tile.position)
+            } else {
+                clearDragSession()
+                game.tap(at: tile.position)
+            }
+        }
+    }
+
+    private func finishLegacySwipeOrTap(from position: GridPosition, translation: CGSize, cell: CGFloat) {
+        if let direction = swipeDirection(from: translation, threshold: MotionPolicy.swipeThreshold(cell: cell)) {
+            game.swipe(from: position, direction: direction)
+        } else {
+            game.tap(at: position)
+        }
     }
 
     private func swipeDirection(from translation: CGSize, threshold: CGFloat) -> SwipeDirection? {
@@ -292,6 +371,205 @@ struct GameBoardView: View {
         }
         return dy > 0 ? .down : .up
     }
+
+    private func updateDragSession(translation: CGSize, cell: CGFloat, step: CGFloat) {
+        guard var session = dragSession, session.phase == .tracking else { return }
+
+        if session.lockedAxis == nil,
+           let locked = MotionPolicy.resolvedDragAxis(translation: translation, lockedAxis: nil) {
+            session.lockedAxis = locked
+        }
+
+        let axis = MotionPolicy.activeDragAxis(translation: translation, lockedAxis: session.lockedAxis)
+        let axisTranslation = MotionPolicy.dragAxisTranslation(translation, axis: axis)
+        let direction = MotionPolicy.dragDirection(axis: axis, axisTranslation: axisTranslation)
+
+        if direction != session.direction {
+            session.peakDistance = abs(axisTranslation)
+        } else {
+            session.peakDistance = max(session.peakDistance, abs(axisTranslation))
+        }
+
+        session.axis = axis
+        session.axisTranslation = axisTranslation
+        session.direction = direction
+        session.directionIsValid = direction.map { game.canSwap(from: session.origin, direction: $0) } ?? false
+        session.neighborID = neighborTileID(from: session.origin, direction: direction, isValid: session.directionIsValid)
+        session.step = step
+        session.cell = cell
+        dragSession = session
+    }
+
+    private func neighborTileID(from origin: GridPosition, direction: SwipeDirection?, isValid: Bool) -> UUID? {
+        guard isValid, let direction else { return nil }
+        let neighbor = origin.neighbor(in: direction)
+        return game.tiles.first { $0.position == neighbor }?.id
+    }
+
+    private func commitDraggedSwap(direction: SwipeDirection, step: CGFloat) {
+        guard var session = dragSession else { return }
+        session.phase = .committing
+        session.direction = direction
+        session.directionIsValid = true
+        dragSession = session
+
+        let finish = {
+            self.handoffCommittedDragToModel(direction: direction)
+        }
+
+        if abs(session.axisTranslation) >= step - 0.5 {
+            finish()
+            return
+        }
+
+        if let animation = MotionPolicy.dragCommitAnimation(reduceMotion: reduceMotion) {
+            withAnimation(animation) {
+                dragSession?.axisTranslation = (session.axisTranslation < 0 ? -1 : 1) * step
+            } completion: {
+                finish()
+            }
+        } else {
+            finish()
+        }
+    }
+
+    private func handoffCommittedDragToModel(direction: SwipeDirection) {
+        guard let session = dragSession else { return }
+        suppressBoardPositionAnimation = true
+        dragSession?.phase = .awaitingModelSwap
+        let started = game.swipe(from: session.origin, direction: direction)
+        if !started {
+            suppressBoardPositionAnimation = false
+            returnDraggedGems()
+            return
+        }
+        finishCommittedDragIfModelCaughtUp()
+    }
+
+    private func finishCommittedDragIfModelCaughtUp() {
+        guard let session = dragSession, session.phase == .awaitingModelSwap else { return }
+        guard let tile = game.tiles.first(where: { $0.id == session.tileID }) else {
+            clearDragSession()
+            suppressBoardPositionAnimation = false
+            return
+        }
+        guard tile.position != session.origin else { return }
+
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            dragSession = nil
+            suppressBoardPositionAnimation = false
+        }
+    }
+
+    private func returnDraggedGemsThenTap(at position: GridPosition) {
+        returnDraggedGems {
+            self.game.tap(at: position)
+        }
+    }
+
+    private func returnDraggedGems(completion: (() -> Void)? = nil) {
+        guard dragSession != nil else {
+            completion?()
+            return
+        }
+        dragSession?.phase = .returning
+        if let animation = MotionPolicy.dragReturnAnimation(reduceMotion: reduceMotion) {
+            withAnimation(animation) {
+                dragSession?.axisTranslation = 0
+            } completion: {
+                self.clearDragSession()
+                completion?()
+            }
+        } else {
+            clearDragSession()
+            completion?()
+        }
+    }
+
+    private func clearDragSession() {
+        dragSession = nil
+        suppressBoardPositionAnimation = false
+    }
+
+    private func isLiftedDragTile(_ tile: GemTile) -> Bool {
+        guard MotionPolicy.allowsDragFollow(reduceMotion: reduceMotion) else { return false }
+        return dragSession?.tileID == tile.id
+    }
+
+    private func gemZIndex(for tile: GemTile, isDragLifted: Bool) -> Double {
+        if isDragLifted { return 4 }
+        if dragSession?.neighborID == tile.id { return 3 }
+        if game.selected == tile.position || game.hintPositions.contains(tile.position) { return 2 }
+        return 1
+    }
+
+    private func dragOffset(for tile: GemTile, cell: CGFloat, step: CGFloat) -> CGSize {
+        guard MotionPolicy.allowsDragFollow(reduceMotion: reduceMotion) else { return .zero }
+        guard let session = dragSession else { return .zero }
+
+        if session.phase == .awaitingModelSwap {
+            return committedDragOffset(for: tile, session: session, step: step)
+        }
+
+        let signedOffset: CGFloat
+        if session.directionIsValid {
+            signedOffset = MotionPolicy.dragFollowOffset(
+                axisTranslation: session.axisTranslation,
+                step: step,
+                reduceMotion: reduceMotion
+            )
+        } else {
+            signedOffset = MotionPolicy.resistedDragOffset(
+                axisTranslation: session.axisTranslation,
+                cell: cell,
+                reduceMotion: reduceMotion
+            )
+        }
+
+        if tile.id == session.tileID {
+            return MotionPolicy.dragOffset(axis: session.axis, signedOffset: signedOffset, reduceMotion: reduceMotion)
+        }
+        if session.directionIsValid, tile.id == session.neighborID {
+            return MotionPolicy.dragOffset(axis: session.axis, signedOffset: -signedOffset, reduceMotion: reduceMotion)
+        }
+        return .zero
+    }
+
+    /// After a committed drag, keep the visual swap until the model positions catch up.
+    private func committedDragOffset(for tile: GemTile, session: BoardDragSession, step: CGFloat) -> CGSize {
+        let sign: CGFloat = session.axisTranslation < 0 ? -1 : 1
+        if tile.id == session.tileID, tile.position == session.origin {
+            return MotionPolicy.dragOffset(axis: session.axis, signedOffset: sign * step, reduceMotion: reduceMotion)
+        }
+        if tile.id == session.neighborID, tile.position == session.origin.neighbor(in: session.direction ?? .right) {
+            return MotionPolicy.dragOffset(axis: session.axis, signedOffset: -sign * step, reduceMotion: reduceMotion)
+        }
+        return .zero
+    }
+}
+
+private struct BoardDragSession {
+    var tileID: UUID
+    var origin: GridPosition
+    var lockedAxis: BoardDragAxis?
+    var axis: BoardDragAxis = .horizontal
+    var axisTranslation: CGFloat = 0
+    var peakDistance: CGFloat = 0
+    var direction: SwipeDirection?
+    var directionIsValid = false
+    var neighborID: UUID?
+    var step: CGFloat = 0
+    var cell: CGFloat = 0
+    var phase: Phase = .tracking
+
+    enum Phase: Equatable {
+        case tracking
+        case returning
+        case committing
+        case awaitingModelSwap
+    }
 }
 
 private struct BoardLayoutMetrics {
@@ -301,6 +579,7 @@ private struct BoardLayoutMetrics {
     let theme: BoardTheme
     let cell: CGFloat
     let spacing: CGFloat
+    let step: CGFloat
     let inset: CGFloat
     let origin: CGPoint
 
@@ -318,6 +597,7 @@ private struct BoardLayoutMetrics {
         self.inset = inset
         self.spacing = spacing
         self.cell = cell
+        self.step = cell + spacing
         self.origin = CGPoint(
             x: (size.width - board) / 2 + inset,
             y: (size.height - board) / 2 + inset

@@ -124,4 +124,169 @@ final class MotionPolicyTests: XCTestCase {
         XCTAssertFalse(MotionPolicy.showsInvalidSwapHighlight(isRejected: true, reduceMotion: false))
         XCTAssertFalse(MotionPolicy.showsInvalidSwapHighlight(isRejected: false, reduceMotion: true))
     }
+
+    func testDragTokensStayCentralized() {
+        XCTAssertEqual(MotionPolicy.dragAxisLockDistance, 8)
+        XCTAssertEqual(MotionPolicy.dragInvalidMaxCells, 0.18)
+        XCTAssertEqual(MotionPolicy.dragCancelThresholdFactor, 0.5)
+        XCTAssertEqual(MotionPolicy.dragReturnSpringResponse, 0.22)
+        XCTAssertEqual(MotionPolicy.dragReturnSpringDamping, 0.86)
+        XCTAssertEqual(MotionPolicy.swipeThreshold(cell: 40), 18)
+        XCTAssertEqual(MotionPolicy.swipeThreshold(cell: 80), 22.4, accuracy: 0.001)
+    }
+
+    func testDragAxisLocksAfterTravelAndIgnoresLaterDirectionChanges() {
+        XCTAssertNil(
+            MotionPolicy.resolvedDragAxis(
+                translation: CGSize(width: 5, height: 2),
+                lockedAxis: nil
+            )
+        )
+        XCTAssertEqual(
+            MotionPolicy.resolvedDragAxis(
+                translation: CGSize(width: 9, height: 2),
+                lockedAxis: nil
+            ),
+            .horizontal
+        )
+        XCTAssertEqual(
+            MotionPolicy.resolvedDragAxis(
+                translation: CGSize(width: 3, height: 20),
+                lockedAxis: .horizontal
+            ),
+            .horizontal
+        )
+        XCTAssertEqual(
+            MotionPolicy.activeDragAxis(
+                translation: CGSize(width: 2, height: 6),
+                lockedAxis: nil
+            ),
+            .vertical
+        )
+    }
+
+    func testDragFollowAndResistanceOffsets() {
+        XCTAssertEqual(
+            MotionPolicy.dragProgress(axisDistance: 20, step: 40),
+            0.5,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragFollowOffset(axisTranslation: 20, step: 40, reduceMotion: false),
+            20,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragFollowOffset(axisTranslation: 80, step: 40, reduceMotion: false),
+            40,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragFollowOffset(axisTranslation: -12, step: 40, reduceMotion: false),
+            -12,
+            accuracy: 0.001
+        )
+
+        let resisted = MotionPolicy.resistedDragOffset(
+            axisTranslation: 40,
+            cell: 50,
+            reduceMotion: false
+        )
+        XCTAssertGreaterThan(resisted, 0)
+        XCTAssertLessThan(resisted, 50 * MotionPolicy.dragInvalidMaxCells)
+        XCTAssertEqual(
+            MotionPolicy.resistedDragOffset(axisTranslation: 10_000, cell: 50, reduceMotion: false),
+            50 * MotionPolicy.dragInvalidMaxCells,
+            accuracy: 0.05
+        )
+    }
+
+    func testDragReleaseCommitsCancelsOrTapsFromThresholdAndPeak() {
+        let threshold: CGFloat = 18
+
+        XCTAssertEqual(
+            MotionPolicy.dragReleaseDecision(
+                axisDistance: 10,
+                peakDistance: 10,
+                threshold: threshold,
+                directionIsValid: true
+            ),
+            .tap
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragReleaseDecision(
+                axisDistance: 18,
+                peakDistance: 22,
+                threshold: threshold,
+                directionIsValid: true
+            ),
+            .commit
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragReleaseDecision(
+                axisDistance: 8,
+                peakDistance: 22,
+                threshold: threshold,
+                directionIsValid: true
+            ),
+            .cancel
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragReleaseDecision(
+                axisDistance: 12,
+                peakDistance: 22,
+                threshold: threshold,
+                directionIsValid: true
+            ),
+            .tap
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragReleaseDecision(
+                axisDistance: 24,
+                peakDistance: 24,
+                threshold: threshold,
+                directionIsValid: false
+            ),
+            .cancel
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragReleaseDecision(
+                axisDistance: 10,
+                peakDistance: 10,
+                threshold: threshold,
+                directionIsValid: false
+            ),
+            .tap
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragReleaseDecision(
+                axisDistance: 4,
+                peakDistance: 24,
+                threshold: threshold,
+                directionIsValid: false
+            ),
+            .cancel
+        )
+    }
+
+    func testReduceMotionDisablesDragFollowOffsetsAndAnimations() {
+        XCTAssertFalse(MotionPolicy.allowsDragFollow(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.dragReturnAnimation(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.dragCommitAnimation(reduceMotion: true))
+        XCTAssertEqual(
+            MotionPolicy.dragFollowOffset(axisTranslation: 24, step: 40, reduceMotion: true),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.resistedDragOffset(axisTranslation: 24, cell: 50, reduceMotion: true),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.dragOffset(axis: .horizontal, signedOffset: 16, reduceMotion: true),
+            .zero
+        )
+        XCTAssertTrue(MotionPolicy.allowsDragFollow(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.dragReturnAnimation(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.dragCommitAnimation(reduceMotion: false))
+    }
 }

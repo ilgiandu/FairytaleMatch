@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, and invalid-swap reject.
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, and gem drag.
 enum MotionPolicy {
     static let selectionScale: CGFloat = 1.06
     static let hintScale: CGFloat = 1.02
@@ -132,4 +132,148 @@ enum MotionPolicy {
     static func showsInvalidSwapHighlight(isRejected: Bool, reduceMotion: Bool) -> Bool {
         isRejected && reduceMotion
     }
+
+    // MARK: - Gem drag
+
+    static let dragAxisLockDistance: CGFloat = 8
+    static let dragInvalidMaxCells: CGFloat = 0.18
+    static let dragCancelThresholdFactor: CGFloat = 0.5
+    static let dragReturnSpringResponse: Double = 0.22
+    static let dragReturnSpringDamping: Double = 0.86
+    /// Matches the existing board swap spring so a committed drag finishes as one motion.
+    static let dragCommitSpringResponse: Double = 0.32
+    static let dragCommitSpringDamping: Double = 0.78
+
+    static func swipeThreshold(cell: CGFloat) -> CGFloat {
+        max(18, cell * 0.28)
+    }
+
+    static func allowsDragFollow(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func dragReturnAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsDragFollow(reduceMotion: reduceMotion) else { return nil }
+        return .spring(response: dragReturnSpringResponse, dampingFraction: dragReturnSpringDamping)
+    }
+
+    static func dragCommitAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsDragFollow(reduceMotion: reduceMotion) else { return nil }
+        return .spring(response: dragCommitSpringResponse, dampingFraction: dragCommitSpringDamping)
+    }
+
+    static func dragDistance(_ translation: CGSize) -> CGFloat {
+        hypot(translation.width, translation.height)
+    }
+
+    static func dominantDragAxis(for translation: CGSize) -> BoardDragAxis {
+        abs(translation.width) >= abs(translation.height) ? .horizontal : .vertical
+    }
+
+    /// Locks after `dragAxisLockDistance`. A later direction change cannot switch axis.
+    static func resolvedDragAxis(
+        translation: CGSize,
+        lockedAxis: BoardDragAxis?
+    ) -> BoardDragAxis? {
+        if let lockedAxis { return lockedAxis }
+        guard dragDistance(translation) >= dragAxisLockDistance else { return nil }
+        return dominantDragAxis(for: translation)
+    }
+
+    /// Axis used for live follow: locked axis if present, otherwise the current dominant axis.
+    static func activeDragAxis(
+        translation: CGSize,
+        lockedAxis: BoardDragAxis?
+    ) -> BoardDragAxis {
+        lockedAxis ?? dominantDragAxis(for: translation)
+    }
+
+    static func dragAxisTranslation(_ translation: CGSize, axis: BoardDragAxis) -> CGFloat {
+        axis == .horizontal ? translation.width : translation.height
+    }
+
+    static func dragDirection(axis: BoardDragAxis, axisTranslation: CGFloat) -> SwipeDirection? {
+        guard axisTranslation != 0 else { return nil }
+        switch axis {
+        case .horizontal:
+            return axisTranslation > 0 ? .right : .left
+        case .vertical:
+            return axisTranslation > 0 ? .down : .up
+        }
+    }
+
+    /// Finger travel as a 0...1 swap preview. Clamped so a full visual swap is one cell step.
+    static func dragProgress(axisDistance: CGFloat, step: CGFloat) -> CGFloat {
+        guard step > 0 else { return 0 }
+        return min(max(axisDistance / step, 0), 1)
+    }
+
+    static func dragFollowOffset(
+        axisTranslation: CGFloat,
+        step: CGFloat,
+        reduceMotion: Bool
+    ) -> CGFloat {
+        guard allowsDragFollow(reduceMotion: reduceMotion) else { return 0 }
+        let sign: CGFloat = axisTranslation < 0 ? -1 : 1
+        return sign * dragProgress(axisDistance: abs(axisTranslation), step: step) * step
+    }
+
+    /// Rubber-band travel toward a blocked edge or obstacle. Neighbor gems stay put.
+    static func resistedDragOffset(
+        axisTranslation: CGFloat,
+        cell: CGFloat,
+        reduceMotion: Bool
+    ) -> CGFloat {
+        guard allowsDragFollow(reduceMotion: reduceMotion) else { return 0 }
+        let limit = dragInvalidMaxCells * cell
+        guard limit > 0 else { return 0 }
+        let distance = abs(axisTranslation)
+        let resisted = limit * distance / (distance + limit)
+        return axisTranslation < 0 ? -resisted : resisted
+    }
+
+    static func dragOffset(
+        axis: BoardDragAxis,
+        signedOffset: CGFloat,
+        reduceMotion: Bool
+    ) -> CGSize {
+        guard allowsDragFollow(reduceMotion: reduceMotion) else { return .zero }
+        switch axis {
+        case .horizontal:
+            return CGSize(width: signedOffset, height: 0)
+        case .vertical:
+            return CGSize(width: 0, height: signedOffset)
+        }
+    }
+
+    /// Commit only past the current swipe threshold. Cancel if the finger already crossed
+    /// the threshold and then came back under half of it. Otherwise a short drag is a tap.
+    static func dragReleaseDecision(
+        axisDistance: CGFloat,
+        peakDistance: CGFloat,
+        threshold: CGFloat,
+        directionIsValid: Bool
+    ) -> BoardDragRelease {
+        if !directionIsValid {
+            return peakDistance >= threshold ? .cancel : .tap
+        }
+        if axisDistance >= threshold {
+            return .commit
+        }
+        if peakDistance >= threshold, axisDistance < threshold * dragCancelThresholdFactor {
+            return .cancel
+        }
+        return .tap
+    }
+}
+
+enum BoardDragAxis: Equatable {
+    case horizontal
+    case vertical
+}
+
+enum BoardDragRelease: Equatable {
+    case tap
+    case cancel
+    case commit
 }

@@ -60,6 +60,28 @@ final class Match3GameTests: XCTestCase {
         XCTAssertFalse(game.isBusy)
     }
 
+    func testCanSwapFromDirectionRejectsEdgesChainsAndStones() {
+        let openGame = Match3Game(level: LevelCatalog.level(id: 1)!)
+        openGame.installBoardForTesting(fillerBoard())
+        XCTAssertFalse(openGame.canSwap(from: GridPosition(row: 0, col: 0), direction: .up))
+        XCTAssertFalse(openGame.canSwap(from: GridPosition(row: 0, col: 0), direction: .left))
+        XCTAssertTrue(openGame.canSwap(from: GridPosition(row: 0, col: 0), direction: .right))
+        XCTAssertTrue(openGame.canSwap(from: GridPosition(row: 0, col: 0), direction: .down))
+
+        let iceGame = Match3Game(level: LevelCatalog.level(id: 11)!)
+        XCTAssertTrue(iceGame.canSwap(from: GridPosition(row: 0, col: 0), direction: .right))
+
+        let chainGame = Match3Game(level: LevelCatalog.level(id: 31)!)
+        XCTAssertFalse(chainGame.canSwap(from: GridPosition(row: 3, col: 3), direction: .right))
+        XCTAssertFalse(chainGame.canSwap(from: GridPosition(row: 3, col: 2), direction: .right))
+        XCTAssertTrue(chainGame.canSwap(from: GridPosition(row: 3, col: 1), direction: .right))
+
+        let stoneGame = Match3Game(level: LevelCatalog.level(id: 22)!)
+        XCTAssertFalse(stoneGame.canSwap(from: GridPosition(row: 3, col: 1), direction: .right))
+        XCTAssertFalse(stoneGame.canSwap(from: GridPosition(row: 3, col: 2), direction: .left))
+        XCTAssertTrue(stoneGame.canSwap(from: GridPosition(row: 3, col: 0), direction: .right))
+    }
+
     func testDeadlockBoardIsReshuffledIntoPlayableState() {
         let game = Match3Game(level: LevelCatalog.level(id: 1)!)
         game.installBoardForTesting(fillerBoard())
