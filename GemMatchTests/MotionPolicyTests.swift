@@ -595,4 +595,101 @@ final class MotionPolicyTests: XCTestCase {
             MotionPolicy.specialActivationOpacity(eventCount: 1, reduceMotion: true)
         )
     }
+
+    func testObstacleHitTokensStayCentralized() {
+        XCTAssertEqual(MotionPolicy.obstacleHitDuration, 0.38)
+        XCTAssertEqual(MotionPolicy.obstacleHitReduceMotionDuration, 0.30)
+        XCTAssertEqual(MotionPolicy.obstacleHitZIndex, 4.2)
+        XCTAssertEqual(MotionPolicy.obstacleHitEffectDuration(reduceMotion: false), 0.38)
+        XCTAssertEqual(MotionPolicy.obstacleHitEffectDuration(reduceMotion: true), 0.30)
+        XCTAssertLessThan(MotionPolicy.obstacleHitZIndex, MotionPolicy.specialActivationZIndex)
+        XCTAssertLessThan(MotionPolicy.specialActivationZIndex, MotionPolicy.specialBirthZIndex)
+        XCTAssertGreaterThan(
+            MotionPolicy.obstacleHitStoneDestroyShakeAmplitude,
+            MotionPolicy.obstacleHitStoneShakeAmplitude
+        )
+    }
+
+    func testObstacleHitsShakeTrembleAndThrowFragmentsWhenMotionIsAllowed() {
+        XCTAssertTrue(MotionPolicy.allowsObstacleHitShake(reduceMotion: false))
+        XCTAssertTrue(MotionPolicy.allowsObstacleHitFragments(reduceMotion: false))
+        XCTAssertTrue(MotionPolicy.allowsObstacleHitTremble(reduceMotion: false))
+        XCTAssertFalse(MotionPolicy.showsObstacleHitStaticHighlight(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.obstacleHitAnimation(reduceMotion: false))
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitShakeAmplitude(kind: .ice, outcome: .damaged, reduceMotion: false),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitShakeAmplitude(kind: .chain, outcome: .broken, reduceMotion: false),
+            MotionPolicy.obstacleHitChainTrembleAmplitude
+        )
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitShakeAmplitude(kind: .stone, outcome: .damaged, reduceMotion: false),
+            MotionPolicy.obstacleHitStoneShakeAmplitude
+        )
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitShakeAmplitude(kind: .stone, outcome: .destroyed, reduceMotion: false),
+            MotionPolicy.obstacleHitStoneDestroyShakeAmplitude
+        )
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitShakeOffset(
+                progress: 0,
+                kind: .stone,
+                outcome: .damaged,
+                reduceMotion: false
+            ),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitOpacity(eventCount: 1, reduceMotion: false),
+            MotionPolicy.obstacleHitBaseOpacity,
+            accuracy: 0.0001
+        )
+    }
+
+    func testManySimultaneousObstacleHitsLowerEachEffectOpacity() {
+        let single = MotionPolicy.obstacleHitOpacity(eventCount: 1, reduceMotion: false)
+        let pair = MotionPolicy.obstacleHitOpacity(eventCount: 2, reduceMotion: false)
+        let pack = MotionPolicy.obstacleHitOpacity(eventCount: 6, reduceMotion: false)
+        XCTAssertGreaterThan(single, pair)
+        XCTAssertGreaterThan(pair, pack)
+        XCTAssertGreaterThanOrEqual(pack, MotionPolicy.obstacleHitMinOpacity)
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitOpacity(eventCount: 0, reduceMotion: false),
+            single,
+            accuracy: 0.0001
+        )
+    }
+
+    func testReduceMotionKeepsAStaticObstacleHitHighlight() {
+        XCTAssertFalse(MotionPolicy.allowsObstacleHitShake(reduceMotion: true))
+        XCTAssertFalse(MotionPolicy.allowsObstacleHitFragments(reduceMotion: true))
+        XCTAssertFalse(MotionPolicy.allowsObstacleHitTremble(reduceMotion: true))
+        XCTAssertTrue(MotionPolicy.showsObstacleHitStaticHighlight(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.obstacleHitAnimation(reduceMotion: true))
+        XCTAssertEqual(MotionPolicy.obstacleHitEffectDuration(reduceMotion: true), 0.30)
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitShakeAmplitude(kind: .stone, outcome: .destroyed, reduceMotion: true),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitShakeOffset(
+                progress: 0.2,
+                kind: .chain,
+                outcome: .resisted,
+                reduceMotion: true
+            ),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitOpacity(eventCount: 1, reduceMotion: true),
+            MotionPolicy.obstacleHitReduceMotionOpacity,
+            accuracy: 0.0001
+        )
+        XCTAssertLessThan(
+            MotionPolicy.obstacleHitOpacity(eventCount: 6, reduceMotion: true),
+            MotionPolicy.obstacleHitOpacity(eventCount: 1, reduceMotion: true)
+        )
+    }
 }

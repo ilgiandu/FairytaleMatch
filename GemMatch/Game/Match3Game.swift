@@ -45,6 +45,10 @@ final class Match3Game {
     private(set) var lastActivatedSpecials: [SpecialActivationEvent] = []
     /// Increments on every activation batch so the board can play the clear-shape effect.
     private(set) var lastActivatedSpecialToken = 0
+    /// Obstacle hits from the latest `applyObstacleHits` batch.
+    private(set) var lastObstacleHits: [ObstacleHitEvent] = []
+    /// Increments on every obstacle-hit batch so the board can play the cell effect.
+    private(set) var lastObstacleHitToken = 0
 
     private var board: [[UUID?]] = []
     private var idleHintTask: Task<Void, Never>?
@@ -115,6 +119,7 @@ final class Match3Game {
         clearCascadeSpawnMotion()
         clearCreatedSpecialMotion()
         clearActivatedSpecialMotion()
+        clearObstacleHitMotion()
         tiles = []
         board = Array(repeating: Array(repeating: nil, count: cols), count: rows)
         obstacles = Array(repeating: Array(repeating: .none, count: cols), count: rows)
@@ -810,6 +815,7 @@ final class Match3Game {
         colorMatchedIDs: Set<UUID>
     ) {
         var protected: Set<UUID> = []
+        var hits: [ObstacleHitEvent] = []
 
         // Break chains only for gems that belong to an actual color match run.
         for id in colorMatchedIDs {
@@ -819,6 +825,9 @@ final class Match3Game {
             if case .chain = obstacles[r][c] {
                 obstacles[r][c] = .none
                 protected.insert(id)
+                hits.append(
+                    ObstacleHitEvent(position: tile.position, kind: .chain, outcome: .broken)
+                )
             }
         }
 
@@ -831,9 +840,19 @@ final class Match3Game {
                 let next = remaining - 1
                 obstacles[r][c] = next <= 0 ? .none : .ice(remaining: next)
                 protected.insert(id)
+                hits.append(
+                    ObstacleHitEvent(
+                        position: tile.position,
+                        kind: .ice,
+                        outcome: next <= 0 ? .broken : .damaged
+                    )
+                )
             case .chain:
                 // Still chained (not color-matched): survive special clears.
                 protected.insert(id)
+                hits.append(
+                    ObstacleHitEvent(position: tile.position, kind: .chain, outcome: .resisted)
+                )
             case .none, .stone:
                 break
             }
@@ -860,8 +879,24 @@ final class Match3Game {
                 } else {
                     obstacles[pos.row][pos.col] = .stone(remaining: next)
                 }
+                hits.append(
+                    ObstacleHitEvent(
+                        position: pos,
+                        kind: .stone,
+                        outcome: next <= 0 ? .destroyed : .damaged
+                    )
+                )
             }
         }
+
+        publishObstacleHits(hits)
+    }
+
+    /// A batch with no obstacle hits leaves the previous list and token untouched.
+    private func publishObstacleHits(_ hits: [ObstacleHitEvent]) {
+        guard !hits.isEmpty else { return }
+        lastObstacleHits = hits
+        lastObstacleHitToken += 1
     }
 
     private func registerCollections(for ids: Set<UUID>) {
@@ -1132,6 +1167,11 @@ final class Match3Game {
         lastActivatedSpecialToken = 0
     }
 
+    private func clearObstacleHitMotion() {
+        lastObstacleHits = []
+        lastObstacleHitToken = 0
+    }
+
     private func findMatchRuns() -> [MatchRun] {
         var runs: [MatchRun] = []
 
@@ -1259,6 +1299,7 @@ final class Match3Game {
         clearCascadeSpawnMotion()
         clearCreatedSpecialMotion()
         clearActivatedSpecialMotion()
+        clearObstacleHitMotion()
         tiles = []
         board = Array(repeating: Array(repeating: nil, count: cols), count: rows)
         obstacles = Array(repeating: Array(repeating: .none, count: cols), count: rows)
@@ -1318,6 +1359,32 @@ final class Match3Game {
         tiles[idx].special = special
     }
 
+    /// Places an obstacle for tests. Stones also remove the gem that occupied the cell.
+    func setObstacleForTesting(_ obstacle: CellObstacle, at position: GridPosition) {
+        guard isValid(position) else { return }
+        if obstacle.isStone, let id = board[position.row][position.col] {
+            tiles.removeAll { $0.id == id }
+            board[position.row][position.col] = nil
+        }
+        obstacles[position.row][position.col] = obstacle
+    }
+
+    /// Runs one obstacle-hit pass so tests can read the hit batch without a full cascade.
+    @discardableResult
+    func applyObstacleHitsForTesting(
+        clearIDs: Set<UUID>,
+        hitPositions: Set<GridPosition>,
+        colorMatchedIDs: Set<UUID>
+    ) -> Set<UUID> {
+        var remaining = clearIDs
+        applyObstacleHits(
+            clearIDs: &remaining,
+            hitPositions: hitPositions,
+            colorMatchedIDs: colorMatchedIDs
+        )
+        return remaining
+    }
+
     /// Runs one special-expansion pass so tests can read the activation batch without a full cascade.
     @discardableResult
     func expandSpecialClearsForTesting(_ ids: Set<UUID>) -> Set<UUID> {
@@ -1352,4 +1419,37 @@ struct SpecialActivationEvent: Identifiable, Equatable {
         self.special = special
         self.kind = kind
     }
+}
+
+/// One ice, chain, or stone cell that reacted to a clear. Presentation uses position, kind, and outcome.
+struct ObstacleHitEvent: Identifiable, Equatable {
+    let id: UUID
+    let position: GridPosition
+    let kind: ObstacleHitKind
+    let outcome: ObstacleHitOutcome
+
+    init(
+        id: UUID = UUID(),
+        position: GridPosition,
+        kind: ObstacleHitKind,
+        outcome: ObstacleHitOutcome
+    ) {
+        self.id = id
+        self.position = position
+        self.kind = kind
+        self.outcome = outcome
+    }
+}
+
+enum ObstacleHitKind: Equatable {
+    case ice
+    case chain
+    case stone
+}
+
+enum ObstacleHitOutcome: Equatable {
+    case damaged
+    case broken
+    case resisted
+    case destroyed
 }

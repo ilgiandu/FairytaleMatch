@@ -12,6 +12,8 @@ struct GameBoardView: View {
     @State private var birthHoldGeneration = 0
     @State private var activationEffects: [SpecialActivationEvent] = []
     @State private var activationGeneration = 0
+    @State private var obstacleHitEffects: [ObstacleHitEvent] = []
+    @State private var obstacleHitGeneration = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -39,6 +41,13 @@ struct GameBoardView: View {
                     if case .stone(let remaining) = game.obstacle(at: position) {
                         StoneCellView(remaining: remaining, theme: boardTheme)
                             .frame(width: layout.cell, height: layout.cell)
+                            .modifier(
+                                ObstacleHitShakeModifier(
+                                    event: obstacleHitEffects.first { $0.position == position && $0.kind == .stone },
+                                    token: game.lastObstacleHitToken,
+                                    reduceMotion: reduceMotion
+                                )
+                            )
                             .position(layout.center(for: position))
                     }
                 }
@@ -64,6 +73,22 @@ struct GameBoardView: View {
                     .zIndex(gemZIndex(for: tile, isDragLifted: isDragLifted))
                     .transition(gemInsertionTransition(for: tile, step: layout.step))
                     .gesture(tileGesture(for: tile, cell: layout.cell, step: layout.step))
+                }
+
+                ForEach(obstacleHitEffects) { event in
+                    ObstacleHitEffectView(
+                        event: event,
+                        cell: layout.cell,
+                        opacity: MotionPolicy.obstacleHitOpacity(
+                            eventCount: obstacleHitEffects.count,
+                            reduceMotion: reduceMotion
+                        ),
+                        reduceMotion: reduceMotion
+                    )
+                    .frame(width: layout.cell, height: layout.cell)
+                    .position(layout.center(for: event.position))
+                    .zIndex(MotionPolicy.obstacleHitZIndex)
+                    .allowsHitTesting(false)
                 }
 
                 ForEach(activationEffects) { event in
@@ -106,6 +131,9 @@ struct GameBoardView: View {
             }
             .onChange(of: game.lastActivatedSpecialToken) { _, token in
                 presentActivations(token: token)
+            }
+            .onChange(of: game.lastObstacleHitToken) { _, token in
+                presentObstacleHits(token: token)
             }
             .onChange(of: positionsSignature) { _, _ in
                 finishCommittedDragIfModelCaughtUp()
@@ -278,7 +306,7 @@ struct GameBoardView: View {
             }
             return "s:\(pos.row),\(pos.col),\(rem)"
         }.joined(separator: "|")
-        return gems + "#" + stones + "#spawn:\(game.lastSpawnToken)#birth:\(game.lastCreatedSpecialToken)"
+        return gems + "#" + stones + "#spawn:\(game.lastSpawnToken)#birth:\(game.lastCreatedSpecialToken)#hit:\(game.lastObstacleHitToken)"
     }
 
     /// Cascade refills insert above their final cell and ride the same board spring as falling gems.
@@ -590,6 +618,22 @@ struct GameBoardView: View {
         }
     }
 
+    /// Play the latest obstacle-hit batch on the struck cells, then clear it after the effect window.
+    private func presentObstacleHits(token: Int) {
+        obstacleHitGeneration += 1
+        let generation = obstacleHitGeneration
+        guard token > 0 else {
+            obstacleHitEffects = []
+            return
+        }
+        obstacleHitEffects = game.lastObstacleHits
+        let duration = MotionPolicy.obstacleHitEffectDuration(reduceMotion: reduceMotion)
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+            guard generation == obstacleHitGeneration else { return }
+            obstacleHitEffects = []
+        }
+    }
+
     private func dragOffset(for tile: GemTile, cell: CGFloat, step: CGFloat) -> CGSize {
         guard MotionPolicy.allowsDragFollow(reduceMotion: reduceMotion) else { return .zero }
         guard let session = dragSession else { return .zero }
@@ -854,6 +898,277 @@ private struct SpecialActivationEffectView: View {
             withAnimation(animation) {
                 progress = 1
             }
+        }
+    }
+}
+
+/// Overlay on the struck cell so the hit stays readable after ice, chain, or stone art changes.
+private struct ObstacleHitEffectView: View {
+    let event: ObstacleHitEvent
+    let cell: CGFloat
+    let opacity: Double
+    let reduceMotion: Bool
+
+    @State private var progress: CGFloat = 0
+    @State private var flashOpacity: Double = 0
+
+    var body: some View {
+        ZStack {
+            if MotionPolicy.showsObstacleHitStaticHighlight(reduceMotion: reduceMotion) {
+                staticHighlight
+            } else {
+                animatedEffect
+            }
+        }
+        .allowsHitTesting(false)
+        .onAppear {
+            startEffect()
+        }
+    }
+
+    private var staticHighlight: some View {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(highlightColor.opacity(opacity * 0.42))
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(highlightColor.opacity(opacity), lineWidth: 2.4)
+            }
+            .padding(1.5)
+    }
+
+    @ViewBuilder
+    private var animatedEffect: some View {
+        switch (event.kind, event.outcome) {
+        case (.ice, .damaged):
+            iceEffect(broken: false)
+        case (.ice, .broken):
+            iceEffect(broken: true)
+        case (.chain, .broken):
+            chainEffect(broken: true)
+        case (.chain, .resisted):
+            chainEffect(broken: false)
+        case (.stone, .destroyed):
+            stoneEffect(destroyed: true)
+        case (.stone, _):
+            stoneEffect(destroyed: false)
+        default:
+            EmptyView()
+        }
+    }
+
+    private func iceEffect(broken: Bool) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(red: 0.62, green: 0.88, blue: 1.0).opacity(flashOpacity * opacity))
+                .blendMode(.plusLighter)
+                .padding(2)
+
+            IceCrackShape(broken: broken)
+                .stroke(
+                    Color.white.opacity(opacity * (broken ? 0.95 : 0.78)),
+                    style: StrokeStyle(lineWidth: broken ? 1.7 : 1.15, lineCap: .round, lineJoin: .round)
+                )
+                .padding(cell * 0.16)
+                .opacity(Double(min(1, progress * 3)))
+
+            if broken, MotionPolicy.allowsObstacleHitFragments(reduceMotion: reduceMotion) {
+                fragments(
+                    count: 5,
+                    color: Color(red: 0.78, green: 0.94, blue: 1.0),
+                    travel: cell * MotionPolicy.obstacleHitFragmentTravel
+                )
+            }
+        }
+        .opacity(broken ? Double(1 - progress * 0.35) : 1)
+    }
+
+    private func chainEffect(broken: Bool) -> some View {
+        let tremble = MotionPolicy.obstacleHitShakeOffset(
+            progress: progress,
+            kind: .chain,
+            outcome: event.outcome,
+            reduceMotion: reduceMotion
+        )
+        return ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white.opacity(flashOpacity * opacity * 0.7))
+                .blendMode(.plusLighter)
+                .padding(2)
+
+            ChainHitGlyph()
+                .stroke(
+                    Color(red: 0.86, green: 0.88, blue: 0.92).opacity(opacity),
+                    style: StrokeStyle(lineWidth: 2.1, lineCap: .round)
+                )
+                .padding(cell * 0.18)
+                .offset(x: tremble)
+                .opacity(broken ? Double(1 - progress) : Double(1 - progress * 0.15))
+        }
+    }
+
+    private func stoneEffect(destroyed: Bool) -> some View {
+        let shake = MotionPolicy.obstacleHitShakeOffset(
+            progress: progress,
+            kind: .stone,
+            outcome: event.outcome,
+            reduceMotion: reduceMotion
+        )
+        return ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(red: 0.72, green: 0.64, blue: 0.52).opacity(flashOpacity * opacity))
+                .padding(2)
+
+            dustPuffs(destroyed: destroyed)
+                .offset(x: shake)
+
+            if destroyed, MotionPolicy.allowsObstacleHitFragments(reduceMotion: reduceMotion) {
+                fragments(
+                    count: 6,
+                    color: Color(red: 0.62, green: 0.56, blue: 0.48),
+                    travel: cell * (MotionPolicy.obstacleHitFragmentTravel + 0.08)
+                )
+            }
+        }
+        .offset(x: shake)
+    }
+
+    private func fragments(count: Int, color: Color, travel: CGFloat) -> some View {
+        ForEach(0..<count, id: \.self) { index in
+            let angle = (Double(index) / Double(count)) * .pi * 2 + 0.4
+            RoundedRectangle(cornerRadius: 0.8, style: .continuous)
+                .fill(color.opacity(opacity))
+                .frame(width: cell * 0.09, height: cell * 0.13)
+                .rotationEffect(.radians(angle))
+                .offset(
+                    x: progress * travel * CGFloat(cos(angle)),
+                    y: progress * travel * CGFloat(sin(angle))
+                )
+                .opacity(Double(1 - progress))
+        }
+    }
+
+    private func dustPuffs(destroyed: Bool) -> some View {
+        let count = destroyed ? 5 : 3
+        return ForEach(0..<count, id: \.self) { index in
+            let angle = (Double(index) / Double(count)) * .pi * 2
+            Circle()
+                .fill(Color(red: 0.78, green: 0.72, blue: 0.62).opacity(opacity * 0.7))
+                .frame(width: cell * (destroyed ? 0.22 : 0.16), height: cell * (destroyed ? 0.22 : 0.16))
+                .offset(
+                    x: progress * cell * 0.18 * CGFloat(cos(angle)),
+                    y: progress * cell * 0.18 * CGFloat(sin(angle))
+                )
+                .opacity(Double(max(0, 0.85 - progress)))
+        }
+    }
+
+    private var highlightColor: Color {
+        switch event.kind {
+        case .ice:
+            return Color(red: 0.55, green: 0.86, blue: 1.0)
+        case .chain:
+            return Color(red: 0.82, green: 0.84, blue: 0.90)
+        case .stone:
+            return Color(red: 0.78, green: 0.62, blue: 0.42)
+        }
+    }
+
+    private func startEffect() {
+        progress = 0
+        flashOpacity = 0
+        if MotionPolicy.showsObstacleHitStaticHighlight(reduceMotion: reduceMotion) {
+            return
+        }
+        flashOpacity = event.kind == .stone ? 0.55 : 0.62
+        if let animation = MotionPolicy.obstacleHitAnimation(reduceMotion: reduceMotion) {
+            withAnimation(animation) {
+                progress = 1
+                flashOpacity = 0
+            }
+        }
+    }
+}
+
+private struct IceCrackShape: Shape {
+    let broken: Bool
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let w = rect.width
+        let h = rect.height
+        path.move(to: CGPoint(x: w * 0.18, y: h * 0.22))
+        path.addLine(to: CGPoint(x: w * 0.46, y: h * 0.48))
+        path.addLine(to: CGPoint(x: w * 0.38, y: h * 0.78))
+        path.move(to: CGPoint(x: w * 0.46, y: h * 0.48))
+        path.addLine(to: CGPoint(x: w * 0.78, y: h * 0.34))
+        if broken {
+            path.move(to: CGPoint(x: w * 0.22, y: h * 0.62))
+            path.addLine(to: CGPoint(x: w * 0.52, y: h * 0.56))
+            path.addLine(to: CGPoint(x: w * 0.74, y: h * 0.80))
+            path.move(to: CGPoint(x: w * 0.58, y: h * 0.18))
+            path.addLine(to: CGPoint(x: w * 0.50, y: h * 0.44))
+        }
+        return path
+    }
+}
+
+private struct ChainHitGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let link = min(rect.width, rect.height) * 0.28
+        let centers = [
+            CGPoint(x: rect.midX - link * 0.7, y: rect.midY - link * 0.15),
+            CGPoint(x: rect.midX + link * 0.15, y: rect.midY + link * 0.2),
+            CGPoint(x: rect.midX + link * 0.85, y: rect.midY - link * 0.05)
+        ]
+        for center in centers {
+            path.addRoundedRect(
+                in: CGRect(x: center.x - link * 0.42, y: center.y - link * 0.28, width: link * 0.84, height: link * 0.56),
+                cornerSize: CGSize(width: link * 0.28, height: link * 0.28)
+            )
+        }
+        return path
+    }
+}
+
+/// Horizontal shake for a surviving stone cell. Reduce Motion keeps the cell still.
+private struct ObstacleHitShakeModifier: ViewModifier {
+    let event: ObstacleHitEvent?
+    let token: Int
+    let reduceMotion: Bool
+    @State private var progress: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .offset(
+                x: event.map {
+                    MotionPolicy.obstacleHitShakeOffset(
+                        progress: progress,
+                        kind: $0.kind,
+                        outcome: $0.outcome,
+                        reduceMotion: reduceMotion
+                    )
+                } ?? 0
+            )
+            .onChange(of: token) { _, _ in
+                playShakeIfNeeded()
+            }
+            .onAppear {
+                playShakeIfNeeded()
+            }
+    }
+
+    private func playShakeIfNeeded() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            progress = 0
+        }
+        guard event != nil, let animation = MotionPolicy.obstacleHitAnimation(reduceMotion: reduceMotion) else {
+            return
+        }
+        withAnimation(animation) {
+            progress = 1
         }
     }
 }

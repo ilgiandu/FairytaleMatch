@@ -363,6 +363,177 @@ final class Match3GameTests: XCTestCase {
         XCTAssertEqual(max(singleClear.gravity, singleClear.spawn), 1)
     }
 
+    func testLevelLoadDoesNotMarkObstacleHits() {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        XCTAssertTrue(game.lastObstacleHits.isEmpty)
+        XCTAssertEqual(game.lastObstacleHitToken, 0)
+
+        game.installBoardForTesting(fillerBoard())
+        XCTAssertTrue(game.lastObstacleHits.isEmpty)
+        XCTAssertEqual(game.lastObstacleHitToken, 0)
+
+        game.startLevel(LevelCatalog.level(id: 2)!)
+        XCTAssertTrue(game.lastObstacleHits.isEmpty)
+        XCTAssertEqual(game.lastObstacleHitToken, 0)
+        XCTAssertEqual(game.tiles.count, 64)
+    }
+
+    func testIceHitRecordsDamageThenBreakAndKeepsTheGem() {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        game.installBoardForTesting(fillerBoard())
+        let position = GridPosition(row: 2, col: 3)
+        game.setObstacleForTesting(.ice(remaining: 2), at: position)
+        let id = game.tileIDForTesting(at: position)!
+
+        let firstClear = game.applyObstacleHitsForTesting(
+            clearIDs: [id],
+            hitPositions: [position],
+            colorMatchedIDs: [id]
+        )
+
+        XCTAssertTrue(firstClear.isEmpty)
+        XCTAssertEqual(game.obstacle(at: position), .ice(remaining: 1))
+        XCTAssertEqual(game.tileIDForTesting(at: position), id)
+        XCTAssertEqual(game.lastObstacleHitToken, 1)
+        XCTAssertEqual(game.lastObstacleHits.count, 1)
+        XCTAssertEqual(game.lastObstacleHits[0].position, position)
+        XCTAssertEqual(game.lastObstacleHits[0].kind, .ice)
+        XCTAssertEqual(game.lastObstacleHits[0].outcome, .damaged)
+
+        let secondClear = game.applyObstacleHitsForTesting(
+            clearIDs: [id],
+            hitPositions: [position],
+            colorMatchedIDs: [id]
+        )
+
+        XCTAssertTrue(secondClear.isEmpty)
+        XCTAssertEqual(game.obstacle(at: position), .none)
+        XCTAssertEqual(game.tileIDForTesting(at: position), id)
+        XCTAssertEqual(game.lastObstacleHitToken, 2)
+        XCTAssertEqual(game.lastObstacleHits[0].kind, .ice)
+        XCTAssertEqual(game.lastObstacleHits[0].outcome, .broken)
+
+        game.restart()
+        XCTAssertTrue(game.lastObstacleHits.isEmpty)
+        XCTAssertEqual(game.lastObstacleHitToken, 0)
+    }
+
+    func testColorMatchBreaksAChainAndKeepsTheGem() {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        game.installBoardForTesting(fillerBoard())
+        let position = GridPosition(row: 4, col: 1)
+        game.setObstacleForTesting(.chain, at: position)
+        let id = game.tileIDForTesting(at: position)!
+
+        let remaining = game.applyObstacleHitsForTesting(
+            clearIDs: [id],
+            hitPositions: [position],
+            colorMatchedIDs: [id]
+        )
+
+        XCTAssertTrue(remaining.isEmpty)
+        XCTAssertEqual(game.obstacle(at: position), .none)
+        XCTAssertEqual(game.tileIDForTesting(at: position), id)
+        XCTAssertEqual(game.lastObstacleHitToken, 1)
+        XCTAssertEqual(game.lastObstacleHits.count, 1)
+        XCTAssertEqual(game.lastObstacleHits[0].position, position)
+        XCTAssertEqual(game.lastObstacleHits[0].kind, .chain)
+        XCTAssertEqual(game.lastObstacleHits[0].outcome, .broken)
+    }
+
+    func testSpecialClearLeavesAChainStandingAndKeepsTheGem() {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        game.installBoardForTesting(fillerBoard())
+        let position = GridPosition(row: 5, col: 5)
+        game.setObstacleForTesting(.chain, at: position)
+        let id = game.tileIDForTesting(at: position)!
+
+        let remaining = game.applyObstacleHitsForTesting(
+            clearIDs: [id],
+            hitPositions: [position],
+            colorMatchedIDs: []
+        )
+
+        XCTAssertTrue(remaining.isEmpty)
+        XCTAssertEqual(game.obstacle(at: position), .chain)
+        XCTAssertEqual(game.tileIDForTesting(at: position), id)
+        XCTAssertEqual(game.lastObstacleHitToken, 1)
+        XCTAssertEqual(game.lastObstacleHits.count, 1)
+        XCTAssertEqual(game.lastObstacleHits[0].position, position)
+        XCTAssertEqual(game.lastObstacleHits[0].kind, .chain)
+        XCTAssertEqual(game.lastObstacleHits[0].outcome, .resisted)
+    }
+
+    func testAdjacentMatchDamagesThenDestroysAStone() {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        game.installBoardForTesting(fillerBoard())
+        let stone = GridPosition(row: 3, col: 3)
+        let neighbor = GridPosition(row: 3, col: 2)
+        game.setObstacleForTesting(.stone(remaining: 2), at: stone)
+        XCTAssertNil(game.tileIDForTesting(at: stone))
+
+        _ = game.applyObstacleHitsForTesting(
+            clearIDs: [],
+            hitPositions: [neighbor],
+            colorMatchedIDs: []
+        )
+
+        XCTAssertEqual(game.obstacle(at: stone), .stone(remaining: 1))
+        XCTAssertEqual(game.lastObstacleHitToken, 1)
+        XCTAssertEqual(game.lastObstacleHits.count, 1)
+        XCTAssertEqual(game.lastObstacleHits[0].position, stone)
+        XCTAssertEqual(game.lastObstacleHits[0].kind, .stone)
+        XCTAssertEqual(game.lastObstacleHits[0].outcome, .damaged)
+
+        _ = game.applyObstacleHitsForTesting(
+            clearIDs: [],
+            hitPositions: [neighbor],
+            colorMatchedIDs: []
+        )
+
+        XCTAssertEqual(game.obstacle(at: stone), .none)
+        XCTAssertEqual(game.lastObstacleHitToken, 2)
+        XCTAssertEqual(game.lastObstacleHits[0].kind, .stone)
+        XCTAssertEqual(game.lastObstacleHits[0].outcome, .destroyed)
+    }
+
+    func testCascadeWithoutObstaclesRecordsNoHitEvents() async {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        game.installBoardForTesting(matchSwapBoard())
+        XCTAssertTrue(game.lastObstacleHits.isEmpty)
+        XCTAssertEqual(game.lastObstacleHitToken, 0)
+
+        await game.performSwapForTesting(
+            from: GridPosition(row: 0, col: 2),
+            to: GridPosition(row: 1, col: 2)
+        )
+
+        XCTAssertGreaterThan(game.score, 0)
+        XCTAssertTrue(game.lastObstacleHits.isEmpty)
+        XCTAssertEqual(game.lastObstacleHitToken, 0)
+    }
+
+    func testMatchAgainstIceRaisesTheObstacleHitToken() async {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        game.installBoardForTesting(matchSwapBoard())
+        let iced = GridPosition(row: 0, col: 0)
+        game.setObstacleForTesting(.ice(remaining: 2), at: iced)
+        let icedID = game.tileIDForTesting(at: iced)!
+
+        await game.performSwapForTesting(
+            from: GridPosition(row: 0, col: 2),
+            to: GridPosition(row: 1, col: 2)
+        )
+
+        let surviving = game.tiles.first { $0.id == icedID }
+        XCTAssertNotNil(surviving)
+        if let surviving {
+            XCTAssertEqual(game.obstacle(at: surviving.position), .ice(remaining: 1))
+        }
+        XCTAssertGreaterThan(game.lastObstacleHitToken, 0)
+        XCTAssertTrue(game.lastObstacleHits.contains { $0.position == iced && $0.kind == .ice && $0.outcome == .damaged })
+    }
+
     private func matchFourSwapBoard() -> [[GemKind]] {
         var kinds = fillerBoard()
         kinds[0][0] = .ruby

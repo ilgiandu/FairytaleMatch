@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, and special activation.
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, and obstacle hits.
 enum MotionPolicy {
     /// Shared board spring for gem position changes, including cascade falls and refill drops.
     static let boardPositionSpringResponse: Double = 0.32
@@ -479,6 +479,85 @@ enum MotionPolicy {
     static func specialActivationBombFlashAnimation(reduceMotion: Bool) -> Animation? {
         guard allowsSpecialActivationRingExpansion(reduceMotion: reduceMotion) else { return nil }
         return .easeOut(duration: specialActivationBombFlashDuration)
+    }
+
+    // MARK: - Obstacle hits
+
+    /// Cell overlays play inside the clearing pause and the start of the fall.
+    static let obstacleHitDuration: TimeInterval = 0.38
+    static let obstacleHitReduceMotionDuration: TimeInterval = 0.30
+    static let obstacleHitBaseOpacity: Double = 0.72
+    static let obstacleHitMinOpacity: Double = 0.30
+    static let obstacleHitReduceMotionOpacity: Double = 0.42
+    static let obstacleHitChainTrembleAmplitude: CGFloat = 2.2
+    static let obstacleHitStoneShakeAmplitude: CGFloat = 2.4
+    static let obstacleHitStoneDestroyShakeAmplitude: CGFloat = 4.0
+    static let obstacleHitShakeOscillations: Double = 3
+    static let obstacleHitFragmentTravel: CGFloat = 0.42
+    /// Above resting gems, under special beams, newborn specials, and match particles.
+    static let obstacleHitZIndex: Double = 4.2
+
+    static func obstacleHitEffectDuration(reduceMotion: Bool) -> TimeInterval {
+        reduceMotion ? obstacleHitReduceMotionDuration : obstacleHitDuration
+    }
+
+    static func allowsObstacleHitShake(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func allowsObstacleHitFragments(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func allowsObstacleHitTremble(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func showsObstacleHitStaticHighlight(reduceMotion: Bool) -> Bool {
+        reduceMotion
+    }
+
+    /// Many simultaneous hits share the board; each effect is dimmer so gems stay readable.
+    static func obstacleHitOpacity(eventCount: Int, reduceMotion: Bool) -> Double {
+        let count = Double(max(eventCount, 1))
+        let base = reduceMotion ? obstacleHitReduceMotionOpacity : obstacleHitBaseOpacity
+        return max(obstacleHitMinOpacity, base / sqrt(count))
+    }
+
+    static func obstacleHitShakeAmplitude(
+        kind: ObstacleHitKind,
+        outcome: ObstacleHitOutcome,
+        reduceMotion: Bool
+    ) -> CGFloat {
+        guard allowsObstacleHitShake(reduceMotion: reduceMotion) else { return 0 }
+        switch (kind, outcome) {
+        case (.stone, .destroyed):
+            return obstacleHitStoneDestroyShakeAmplitude
+        case (.stone, _):
+            return obstacleHitStoneShakeAmplitude
+        case (.chain, _):
+            return obstacleHitChainTrembleAmplitude
+        case (.ice, _):
+            return 0
+        }
+    }
+
+    static func obstacleHitShakeOffset(
+        progress: CGFloat,
+        kind: ObstacleHitKind,
+        outcome: ObstacleHitOutcome,
+        reduceMotion: Bool
+    ) -> CGFloat {
+        let amplitude = obstacleHitShakeAmplitude(kind: kind, outcome: outcome, reduceMotion: reduceMotion)
+        guard amplitude > 0 else { return 0 }
+        let clamped = min(max(progress, 0), 1)
+        let angle = Double(clamped) * obstacleHitShakeOscillations * 2 * Double.pi
+        return CGFloat(sin(angle)) * amplitude * (1 - clamped)
+    }
+
+    static func obstacleHitAnimation(reduceMotion: Bool) -> Animation? {
+        guard !showsObstacleHitStaticHighlight(reduceMotion: reduceMotion) else { return nil }
+        return .easeOut(duration: obstacleHitDuration)
     }
 }
 
