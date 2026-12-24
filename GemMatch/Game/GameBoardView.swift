@@ -8,6 +8,8 @@ struct GameBoardView: View {
     @State private var punch = false
     @State private var dragSession: BoardDragSession?
     @State private var suppressBoardPositionAnimation = false
+    @State private var birthingSpecialIDs: Set<UUID> = []
+    @State private var birthHoldGeneration = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -47,9 +49,11 @@ struct GameBoardView: View {
                         obstacle: game.obstacle(at: tile.position),
                         isSelected: game.selected == tile.position || isDragLifted,
                         isHinted: !game.isReshuffling && game.hintPositions.contains(tile.position),
-                        isClearing: game.clearingIDs.contains(tile.id),
+                        isClearing: game.clearingIDs.contains(tile.id) && !birthingSpecialIDs.contains(tile.id),
                         isRejected: game.rejectedPositions.contains(tile.position),
                         rejectionToken: game.rejectionToken,
+                        isNewlyCreatedSpecial: game.lastCreatedSpecialIDs.contains(tile.id),
+                        createdSpecialToken: game.lastCreatedSpecialToken,
                         reduceMotion: reduceMotion
                     )
                     .frame(width: layout.cell, height: layout.cell)
@@ -79,6 +83,9 @@ struct GameBoardView: View {
             .animation(MotionPolicy.boardPunchAnimation(reduceMotion: reduceMotion), value: punch)
             .onChange(of: game.clearingIDs) { old, new in
                 spawnBursts(added: new.subtracting(old))
+            }
+            .onChange(of: game.lastCreatedSpecialToken) { _, token in
+                holdBirthingSpecials(token: token)
             }
             .onChange(of: positionsSignature) { _, _ in
                 finishCommittedDragIfModelCaughtUp()
@@ -251,7 +258,7 @@ struct GameBoardView: View {
             }
             return "s:\(pos.row),\(pos.col),\(rem)"
         }.joined(separator: "|")
-        return gems + "#" + stones + "#spawn:\(game.lastSpawnToken)"
+        return gems + "#" + stones + "#spawn:\(game.lastSpawnToken)#birth:\(game.lastCreatedSpecialToken)"
     }
 
     /// Cascade refills insert above their final cell and ride the same board spring as falling gems.
@@ -295,6 +302,7 @@ struct GameBoardView: View {
 
         var spawned: [MatchBurstEvent] = []
         for tile in game.tiles where added.contains(tile.id) {
+            guard !birthingSpecialIDs.contains(tile.id) else { continue }
             let event = MatchBurstEvent(
                 grid: tile.position,
                 color: tile.kind.swatchColor(theme: boardTheme),
@@ -524,9 +532,26 @@ struct GameBoardView: View {
 
     private func gemZIndex(for tile: GemTile, isDragLifted: Bool) -> Double {
         if isDragLifted { return 4 }
+        if birthingSpecialIDs.contains(tile.id) { return MotionPolicy.specialBirthZIndex }
         if dragSession?.neighborID == tile.id { return 3 }
         if game.selected == tile.position || game.hintPositions.contains(tile.position) { return 2 }
         return 1
+    }
+
+    /// Keep the newborn special above its neighbors for the birth window, then release the lift.
+    private func holdBirthingSpecials(token: Int) {
+        birthHoldGeneration += 1
+        let generation = birthHoldGeneration
+        guard token > 0 else {
+            birthingSpecialIDs = []
+            return
+        }
+        birthingSpecialIDs = game.lastCreatedSpecialIDs
+        let hold = MotionPolicy.specialBirthEffectDuration(reduceMotion: reduceMotion)
+        DispatchQueue.main.asyncAfter(deadline: .now() + hold) {
+            guard generation == birthHoldGeneration else { return }
+            birthingSpecialIDs = []
+        }
     }
 
     private func dragOffset(for tile: GemTile, cell: CGFloat, step: CGFloat) -> CGSize {

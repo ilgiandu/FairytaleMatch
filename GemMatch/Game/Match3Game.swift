@@ -37,6 +37,10 @@ final class Match3Game {
     private(set) var lastSpawnFadeIDs: Set<UUID> = []
     /// Increments on every cascade refill so the board can start the insertion transition.
     private(set) var lastSpawnToken = 0
+    /// Gems that became stripe or bomb in the latest special-creating cascade step.
+    private(set) var lastCreatedSpecialIDs: Set<UUID> = []
+    /// Increments on every special creation so the board can play the birth effect.
+    private(set) var lastCreatedSpecialToken = 0
 
     private var board: [[UUID?]] = []
     private var idleHintTask: Task<Void, Never>?
@@ -105,6 +109,7 @@ final class Match3Game {
         clearInvalidSwapRejection()
         rejectionToken = 0
         clearCascadeSpawnMotion()
+        clearCreatedSpecialMotion()
         tiles = []
         board = Array(repeating: Array(repeating: nil, count: cols), count: rows)
         obstacles = Array(repeating: Array(repeating: .none, count: cols), count: rows)
@@ -711,12 +716,18 @@ final class Match3Game {
 
             if allowSpecialCreation {
                 let plans = specialPlans(from: runsForSpecials, preferred: spawnHint, excluding: [])
+                var createdSpecialIDs: Set<UUID> = []
                 for plan in plans {
                     toRemove.remove(plan.keepID)
                     if let idx = index(of: plan.keepID) {
                         tiles[idx].special = plan.special
                         createdSpecialMessage = plan.special.label
+                        createdSpecialIDs.insert(plan.keepID)
                     }
+                }
+                if !createdSpecialIDs.isEmpty {
+                    lastCreatedSpecialIDs = createdSpecialIDs
+                    lastCreatedSpecialToken += 1
                 }
             }
 
@@ -1087,6 +1098,11 @@ final class Match3Game {
         lastSpawnToken = 0
     }
 
+    private func clearCreatedSpecialMotion() {
+        lastCreatedSpecialIDs = []
+        lastCreatedSpecialToken = 0
+    }
+
     private func findMatchRuns() -> [MatchRun] {
         var runs: [MatchRun] = []
 
@@ -1212,6 +1228,7 @@ final class Match3Game {
         cancelIdleHintTimer()
         hintPositions = []
         clearCascadeSpawnMotion()
+        clearCreatedSpecialMotion()
         tiles = []
         board = Array(repeating: Array(repeating: nil, count: cols), count: rows)
         obstacles = Array(repeating: Array(repeating: .none, count: cols), count: rows)

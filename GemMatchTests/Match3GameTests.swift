@@ -153,6 +153,49 @@ final class Match3GameTests: XCTestCase {
         XCTAssertEqual(game.lastSpawnToken, 0)
     }
 
+    func testLevelLoadDoesNotMarkCreatedSpecials() {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        XCTAssertTrue(game.lastCreatedSpecialIDs.isEmpty)
+        XCTAssertEqual(game.lastCreatedSpecialToken, 0)
+
+        game.installBoardForTesting(fillerBoard())
+        XCTAssertTrue(game.lastCreatedSpecialIDs.isEmpty)
+        XCTAssertEqual(game.lastCreatedSpecialToken, 0)
+
+        game.startLevel(LevelCatalog.level(id: 2)!)
+        XCTAssertTrue(game.lastCreatedSpecialIDs.isEmpty)
+        XCTAssertEqual(game.lastCreatedSpecialToken, 0)
+        XCTAssertEqual(game.tiles.count, 64)
+    }
+
+    func testMatchOfFourMarksTheCreatedSpecial() async {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        game.installBoardForTesting(matchFourSwapBoard())
+        XCTAssertEqual(game.matchRunCountForTesting(), 0)
+        XCTAssertTrue(game.lastCreatedSpecialIDs.isEmpty)
+        XCTAssertEqual(game.lastCreatedSpecialToken, 0)
+
+        await game.performSwapForTesting(
+            from: GridPosition(row: 0, col: 2),
+            to: GridPosition(row: 1, col: 2)
+        )
+
+        XCTAssertFalse(game.lastCreatedSpecialIDs.isEmpty)
+        XCTAssertGreaterThan(game.lastCreatedSpecialToken, 0)
+        XCTAssertTrue(game.clearingIDs.isEmpty)
+
+        for id in game.lastCreatedSpecialIDs {
+            let tile = game.tiles.first { $0.id == id }
+            XCTAssertNotNil(tile)
+            XCTAssertNotEqual(tile?.special, GemSpecial.none)
+            XCTAssertFalse(game.clearingIDs.contains(id))
+        }
+
+        game.restart()
+        XCTAssertTrue(game.lastCreatedSpecialIDs.isEmpty)
+        XCTAssertEqual(game.lastCreatedSpecialToken, 0)
+    }
+
     func testKnownCascadeReportsMeasuredGravityAndSpawnFalls() {
         let bottomGame = Match3Game(level: LevelCatalog.level(id: 1)!)
         bottomGame.installBoardForTesting(fillerBoard())
@@ -188,6 +231,21 @@ final class Match3GameTests: XCTestCase {
         XCTAssertEqual(singleClear.gravity, 1)
         XCTAssertEqual(singleClear.spawn, 1)
         XCTAssertEqual(max(singleClear.gravity, singleClear.spawn), 1)
+    }
+
+    private func matchFourSwapBoard() -> [[GemKind]] {
+        var kinds = fillerBoard()
+        kinds[0][0] = .ruby
+        kinds[0][1] = .ruby
+        kinds[0][2] = .sapphire
+        kinds[0][3] = .ruby
+        kinds[0][4] = .emerald
+        kinds[1][0] = .topaz
+        kinds[1][1] = .amethyst
+        kinds[1][2] = .ruby
+        kinds[1][3] = .topaz
+        kinds[2][2] = .emerald
+        return kinds
     }
 
     private func matchSwapBoard() -> [[GemKind]] {

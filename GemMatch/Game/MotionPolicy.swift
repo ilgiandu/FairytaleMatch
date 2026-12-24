@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, and cascade pauses.
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, and special-gem birth.
 enum MotionPolicy {
     /// Shared board spring for gem position changes, including cascade falls and refill drops.
     static let boardPositionSpringResponse: Double = 0.32
@@ -365,6 +365,70 @@ enum MotionPolicy {
         guard reduceMotion else { return milliseconds }
         let reduced = Int((Double(milliseconds) * cascadeReduceMotionFactor).rounded())
         return max(reduceMotionMinimum, reduced)
+    }
+
+    // MARK: - Special birth
+
+    static let specialBirthPopScale: CGFloat = 1.25
+    static let specialBirthPopRiseDuration: TimeInterval = 0.10
+    static let specialBirthPopSpringResponse: Double = 0.28
+    static let specialBirthPopSpringDamping: Double = 0.58
+    static let specialBirthRingDuration: TimeInterval = 0.38
+    static let specialBirthRingStartScale: CGFloat = 0.62
+    static let specialBirthRingEndScale: CGFloat = 1.92
+    static let specialBirthFlashPeakOpacity: Double = 0.72
+    static let specialBirthFlashDuration: TimeInterval = 0.14
+    /// Full birth window stays under 450 ms so it can play inside the clearing pause.
+    static let specialBirthDuration: TimeInterval = 0.42
+    static let specialBirthReduceMotionDuration: TimeInterval = 0.30
+    static let specialBirthZIndex: Double = 5
+
+    static func allowsSpecialBirthPop(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func allowsSpecialBirthRingExpansion(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func allowsSpecialBirthFlash(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func showsSpecialBirthStaticHighlight(reduceMotion: Bool) -> Bool {
+        reduceMotion
+    }
+
+    static func specialBirthEffectDuration(reduceMotion: Bool) -> TimeInterval {
+        reduceMotion ? specialBirthReduceMotionDuration : specialBirthDuration
+    }
+
+    static func specialBirthPopRiseAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsSpecialBirthPop(reduceMotion: reduceMotion) else { return nil }
+        return .easeOut(duration: specialBirthPopRiseDuration)
+    }
+
+    static func specialBirthPopSettleAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsSpecialBirthPop(reduceMotion: reduceMotion) else { return nil }
+        return .spring(
+            response: specialBirthPopSpringResponse,
+            dampingFraction: specialBirthPopSpringDamping
+        )
+    }
+
+    static func specialBirthRingAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsSpecialBirthRingExpansion(reduceMotion: reduceMotion) else { return nil }
+        return .easeOut(duration: specialBirthRingDuration)
+    }
+
+    static func specialBirthFlashAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsSpecialBirthFlash(reduceMotion: reduceMotion) else { return nil }
+        return .easeOut(duration: specialBirthFlashDuration)
+    }
+
+    static func specialBirthPopScale(isRising: Bool, reduceMotion: Bool) -> CGFloat {
+        guard isRising, allowsSpecialBirthPop(reduceMotion: reduceMotion) else { return 1 }
+        return specialBirthPopScale
     }
 }
 

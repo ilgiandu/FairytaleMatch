@@ -494,4 +494,50 @@ final class MotionPolicyTests: XCTestCase {
             280
         )
     }
+
+    func testSpecialBirthTokensStayCentralized() {
+        XCTAssertEqual(MotionPolicy.specialBirthPopScale, 1.25)
+        XCTAssertEqual(MotionPolicy.specialBirthRingDuration, 0.38)
+        XCTAssertEqual(MotionPolicy.specialBirthDuration, 0.42)
+        XCTAssertLessThan(MotionPolicy.specialBirthDuration, 0.45)
+        XCTAssertEqual(MotionPolicy.specialBirthReduceMotionDuration, 0.30)
+        XCTAssertEqual(MotionPolicy.specialBirthZIndex, 5)
+        XCTAssertEqual(MotionPolicy.specialBirthEffectDuration(reduceMotion: false), 0.42)
+        XCTAssertEqual(MotionPolicy.specialBirthEffectDuration(reduceMotion: true), 0.30)
+    }
+
+    func testSpecialBirthPopsFlashesAndExpandsRingWhenMotionIsAllowed() {
+        XCTAssertTrue(MotionPolicy.allowsSpecialBirthPop(reduceMotion: false))
+        XCTAssertTrue(MotionPolicy.allowsSpecialBirthRingExpansion(reduceMotion: false))
+        XCTAssertTrue(MotionPolicy.allowsSpecialBirthFlash(reduceMotion: false))
+        XCTAssertFalse(MotionPolicy.showsSpecialBirthStaticHighlight(reduceMotion: false))
+        XCTAssertEqual(
+            MotionPolicy.specialBirthPopScale(isRising: true, reduceMotion: false),
+            1.25
+        )
+        XCTAssertEqual(
+            MotionPolicy.specialBirthPopScale(isRising: false, reduceMotion: false),
+            1
+        )
+        XCTAssertNotNil(MotionPolicy.specialBirthPopRiseAnimation(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.specialBirthPopSettleAnimation(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.specialBirthRingAnimation(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.specialBirthFlashAnimation(reduceMotion: false))
+    }
+
+    func testReduceMotionKeepsAStaticSpecialBirthHighlight() {
+        XCTAssertFalse(MotionPolicy.allowsSpecialBirthPop(reduceMotion: true))
+        XCTAssertFalse(MotionPolicy.allowsSpecialBirthRingExpansion(reduceMotion: true))
+        XCTAssertFalse(MotionPolicy.allowsSpecialBirthFlash(reduceMotion: true))
+        XCTAssertTrue(MotionPolicy.showsSpecialBirthStaticHighlight(reduceMotion: true))
+        XCTAssertEqual(
+            MotionPolicy.specialBirthPopScale(isRising: true, reduceMotion: true),
+            1
+        )
+        XCTAssertNil(MotionPolicy.specialBirthPopRiseAnimation(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.specialBirthPopSettleAnimation(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.specialBirthRingAnimation(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.specialBirthFlashAnimation(reduceMotion: true))
+        XCTAssertEqual(MotionPolicy.specialBirthEffectDuration(reduceMotion: true), 0.30)
+    }
 }
