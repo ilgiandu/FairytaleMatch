@@ -7,6 +7,7 @@ struct GemCellView: View {
     let isSelected: Bool
     let isHinted: Bool
     let isClearing: Bool
+    var reduceMotion: Bool = false
     @Environment(\.boardTheme) private var boardTheme
 
     var body: some View {
@@ -43,18 +44,11 @@ struct GemCellView: View {
         .scaleEffect(restScale)
         .modifier(ClearPopModifier(isClearing: isClearing, flash: glow))
         .rotationEffect(.degrees(isClearing ? 12 : 0))
-        .modifier(HintPulseModifier(isActive: isHinted && !isClearing))
+        .modifier(HintPulseModifier(isActive: isHinted && !isClearing, reduceMotion: reduceMotion))
     }
 
     private var restScale: CGFloat {
-        if boardTheme == .gems || boardTheme == .marineRelics {
-            if isSelected { return 1.06 }
-            if isHinted { return 1.02 }
-            return 1.0
-        }
-        if isSelected { return 1.08 }
-        if isHinted { return 1.05 }
-        return 1
+        MotionPolicy.gemRestScale(theme: boardTheme, isSelected: isSelected, isHinted: isHinted)
     }
 
     @ViewBuilder
@@ -209,24 +203,39 @@ private struct StripeDirectionArrows: View {
 /// Soft pulse while idle-hint tiles are highlighted.
 private struct HintPulseModifier: ViewModifier {
     let isActive: Bool
+    let reduceMotion: Bool
     @State private var pulsed = false
 
     func body(content: Content) -> some View {
         content
-            .opacity(isActive ? (pulsed ? 1 : 0.82) : 1)
-            .onChange(of: isActive) { _, active in
-                pulsed = false
-                guard active else { return }
-                withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
-                    pulsed = true
-                }
+            .opacity(MotionPolicy.hintOpacity(isActive: isActive, pulsed: pulsed, reduceMotion: reduceMotion))
+            .onChange(of: isActive) { _, _ in
+                syncPulse()
+            }
+            .onChange(of: reduceMotion) { _, _ in
+                syncPulse()
             }
             .onAppear {
-                guard isActive else { return }
-                withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
-                    pulsed = true
-                }
+                syncPulse()
             }
+    }
+
+    private func syncPulse() {
+        stopPulse()
+        guard isActive, let animation = MotionPolicy.hintPulseAnimation(reduceMotion: reduceMotion) else {
+            return
+        }
+        withAnimation(animation) {
+            pulsed = true
+        }
+    }
+
+    private func stopPulse() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            pulsed = false
+        }
     }
 }
 

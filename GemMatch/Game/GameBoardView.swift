@@ -3,6 +3,7 @@ import SwiftUI
 struct GameBoardView: View {
     @Bindable var game: Match3Game
     @Environment(\.boardTheme) private var boardTheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var bursts: [MatchBurstEvent] = []
     @State private var punch = false
 
@@ -43,7 +44,8 @@ struct GameBoardView: View {
                         obstacle: game.obstacle(at: tile.position),
                         isSelected: game.selected == tile.position,
                         isHinted: !game.isReshuffling && game.hintPositions.contains(tile.position),
-                        isClearing: game.clearingIDs.contains(tile.id)
+                        isClearing: game.clearingIDs.contains(tile.id),
+                        reduceMotion: reduceMotion
                     )
                     .frame(width: layout.cell, height: layout.cell)
                     .position(layout.center(for: tile.position))
@@ -65,13 +67,13 @@ struct GameBoardView: View {
                 }
             }
             .clipped()
-            .scaleEffect(punch ? 0.978 : 1)
-            .animation(.spring(response: 0.16, dampingFraction: 0.52), value: punch)
+            .scaleEffect(MotionPolicy.boardScale(punching: punch, reduceMotion: reduceMotion))
+            .animation(MotionPolicy.boardPunchAnimation(reduceMotion: reduceMotion), value: punch)
             .onChange(of: game.clearingIDs) { old, new in
                 spawnBursts(added: new.subtracting(old))
             }
             .animation(.spring(response: 0.32, dampingFraction: 0.78), value: positionsSignature)
-            .animation(.spring(response: 0.28, dampingFraction: 0.7), value: game.selected)
+            .animation(MotionPolicy.selectionAnimation(reduceMotion: reduceMotion), value: game.selected)
             .animation(.easeInOut(duration: 0.25), value: game.hintPositions)
             .animation(.easeInOut(duration: 0.3), value: game.isReshuffling)
             .animation(.easeInOut(duration: 0.25), value: kindsSignature)
@@ -245,9 +247,11 @@ struct GameBoardView: View {
 
     private func spawnBursts(added: Set<UUID>) {
         guard !added.isEmpty else { return }
-        punch = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
-            punch = false
+        if MotionPolicy.allowsBoardPunch(reduceMotion: reduceMotion) {
+            punch = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + MotionPolicy.boardPunchHold) {
+                punch = false
+            }
         }
 
         var spawned: [MatchBurstEvent] = []
