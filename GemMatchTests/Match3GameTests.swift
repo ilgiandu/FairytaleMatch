@@ -534,6 +534,51 @@ final class Match3GameTests: XCTestCase {
         XCTAssertTrue(game.lastObstacleHits.contains { $0.position == iced && $0.kind == .ice && $0.outcome == .damaged })
     }
 
+    func testLevelLoadDoesNotMarkCascadeCombo() {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        XCTAssertEqual(game.lastCascadeCombo, 0)
+        XCTAssertEqual(game.lastCascadePoints, 0)
+        XCTAssertEqual(game.lastCascadeToken, 0)
+
+        game.installBoardForTesting(fillerBoard())
+        XCTAssertEqual(game.lastCascadeCombo, 0)
+        XCTAssertEqual(game.lastCascadePoints, 0)
+        XCTAssertEqual(game.lastCascadeToken, 0)
+
+        game.startLevel(LevelCatalog.level(id: 2)!)
+        XCTAssertEqual(game.lastCascadeCombo, 0)
+        XCTAssertEqual(game.lastCascadePoints, 0)
+        XCTAssertEqual(game.lastCascadeToken, 0)
+        XCTAssertEqual(game.tiles.count, 64)
+    }
+
+    func testResolvedMatchExposesCascadeComboAndPoints() async {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        game.installBoardForTesting(matchSwapBoard())
+        XCTAssertEqual(game.lastCascadeToken, 0)
+        let startScore = game.score
+
+        await game.performSwapForTesting(
+            from: GridPosition(row: 0, col: 2),
+            to: GridPosition(row: 1, col: 2)
+        )
+
+        XCTAssertGreaterThan(game.lastCascadeToken, 0)
+        XCTAssertGreaterThanOrEqual(game.lastCascadeCombo, 1)
+        XCTAssertGreaterThan(game.lastCascadePoints, 0)
+        XCTAssertEqual(game.lastCascadePoints % (50 * game.lastCascadeCombo), 0)
+        XCTAssertGreaterThanOrEqual(game.score - startScore, game.lastCascadePoints)
+        if game.lastCascadeToken == 1 {
+            XCTAssertEqual(game.lastCascadeCombo, 1)
+            XCTAssertEqual(game.score - startScore, game.lastCascadePoints)
+        }
+
+        game.restart()
+        XCTAssertEqual(game.lastCascadeCombo, 0)
+        XCTAssertEqual(game.lastCascadePoints, 0)
+        XCTAssertEqual(game.lastCascadeToken, 0)
+    }
+
     private func matchFourSwapBoard() -> [[GemKind]] {
         var kinds = fillerBoard()
         kinds[0][0] = .ruby

@@ -40,6 +40,7 @@ final class MotionPolicyTests: XCTestCase {
         )
         XCTAssertTrue(MotionPolicy.allowsBoardPunch(reduceMotion: false))
         XCTAssertEqual(MotionPolicy.boardScale(punching: true, reduceMotion: false), 0.978)
+        XCTAssertEqual(MotionPolicy.boardScale(punching: true, combo: 1, reduceMotion: false), 0.978)
         XCTAssertNotNil(MotionPolicy.boardPunchAnimation(reduceMotion: false))
     }
 
@@ -690,6 +691,85 @@ final class MotionPolicyTests: XCTestCase {
         XCTAssertLessThan(
             MotionPolicy.obstacleHitOpacity(eventCount: 6, reduceMotion: true),
             MotionPolicy.obstacleHitOpacity(eventCount: 1, reduceMotion: true)
+        )
+    }
+
+    func testComboBadgeScaleAndColorGrowUntilComboFive() {
+        XCTAssertFalse(MotionPolicy.showsComboBadge(combo: 1))
+        XCTAssertTrue(MotionPolicy.showsComboBadge(combo: 2))
+        XCTAssertEqual(MotionPolicy.comboBadgeScale(combo: 2, reduceMotion: false), 1.00)
+        XCTAssertEqual(MotionPolicy.comboBadgeScale(combo: 3, reduceMotion: false), 1.12)
+        XCTAssertEqual(MotionPolicy.comboBadgeScale(combo: 4, reduceMotion: false), 1.24)
+        XCTAssertEqual(MotionPolicy.comboBadgeScale(combo: 5, reduceMotion: false), 1.36)
+        XCTAssertEqual(MotionPolicy.comboBadgeScale(combo: 8, reduceMotion: false), 1.36)
+        XCTAssertEqual(MotionPolicy.comboBadgeTint(combo: 2), MotionPolicy.comboBadgeTintCombo2)
+        XCTAssertEqual(MotionPolicy.comboBadgeTint(combo: 3), MotionPolicy.comboBadgeTintCombo3)
+        XCTAssertEqual(MotionPolicy.comboBadgeTint(combo: 4), MotionPolicy.comboBadgeTintCombo4)
+        XCTAssertEqual(MotionPolicy.comboBadgeTint(combo: 5), MotionPolicy.comboBadgeTintCombo5)
+        XCTAssertEqual(MotionPolicy.comboBadgeTint(combo: 9), MotionPolicy.comboBadgeTintCombo5)
+        XCTAssertGreaterThan(MotionPolicy.comboBadgeTintCombo2.green, MotionPolicy.comboBadgeTintCombo3.green)
+        XCTAssertGreaterThan(MotionPolicy.comboBadgeTintCombo3.green, MotionPolicy.comboBadgeTintCombo4.green)
+        XCTAssertGreaterThan(MotionPolicy.comboBadgeTintCombo4.green, MotionPolicy.comboBadgeTintCombo5.green)
+        XCTAssertEqual(MotionPolicy.comboBadgeDuration, 0.65)
+        XCTAssertGreaterThan(MotionPolicy.comboBadgeZIndex, 6)
+    }
+
+    func testBoardPunchDeepensFromComboTwoToTheFloor() {
+        XCTAssertEqual(MotionPolicy.boardPunchScale(combo: 1), 0.978)
+        XCTAssertEqual(MotionPolicy.boardPunchScale(combo: 2), 0.97225, accuracy: 0.0001)
+        XCTAssertEqual(MotionPolicy.boardPunchScale(combo: 3), 0.9665, accuracy: 0.0001)
+        XCTAssertEqual(MotionPolicy.boardPunchScale(combo: 4), 0.96075, accuracy: 0.0001)
+        XCTAssertEqual(MotionPolicy.boardPunchScale(combo: 5), 0.955)
+        XCTAssertEqual(MotionPolicy.boardPunchScale(combo: 8), 0.955)
+        XCTAssertEqual(
+            MotionPolicy.boardScale(punching: true, combo: 5, reduceMotion: false),
+            0.955
+        )
+        XCTAssertLessThan(
+            MotionPolicy.boardPunchScale(combo: 2),
+            MotionPolicy.boardPunchScale(combo: 1)
+        )
+    }
+
+    func testComboPointsStaySmallerAtComboOne() {
+        XCTAssertEqual(MotionPolicy.comboPointsScale(combo: 1, reduceMotion: false), 0.86)
+        XCTAssertEqual(MotionPolicy.comboPointsScale(combo: 3, reduceMotion: false), 1)
+        XCTAssertEqual(MotionPolicy.comboPointsOpacity(combo: 1), 0.72)
+        XCTAssertEqual(MotionPolicy.comboPointsOpacity(combo: 2), 1)
+        XCTAssertEqual(MotionPolicy.comboPointsFontSize(combo: 1, reduceMotion: false), 13)
+        XCTAssertEqual(MotionPolicy.comboPointsFontSize(combo: 4, reduceMotion: false), 16)
+    }
+
+    func testReduceMotionKeepsComboFeedbackOnAFadeWithoutPopRiseOrPunch() {
+        XCTAssertFalse(MotionPolicy.allowsComboBadgePop(reduceMotion: true))
+        XCTAssertFalse(MotionPolicy.allowsComboBadgeRise(reduceMotion: true))
+        XCTAssertFalse(MotionPolicy.allowsComboPointsRise(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.comboBadgePopAnimation(reduceMotion: true))
+        XCTAssertEqual(MotionPolicy.comboBadgeScale(combo: 2, reduceMotion: true), 1)
+        XCTAssertEqual(MotionPolicy.comboBadgeScale(combo: 5, reduceMotion: true), 1)
+        XCTAssertEqual(MotionPolicy.comboPointsScale(combo: 1, reduceMotion: true), 1)
+        XCTAssertEqual(MotionPolicy.comboPointsScale(combo: 5, reduceMotion: true), 1)
+        XCTAssertEqual(MotionPolicy.comboPointsFontSize(combo: 1, reduceMotion: true), 16)
+        XCTAssertEqual(MotionPolicy.comboBadgeExitOffset(reduceMotion: true), 0)
+        XCTAssertEqual(MotionPolicy.comboPointsExitOffset(reduceMotion: true), 0)
+        XCTAssertEqual(MotionPolicy.boardScale(punching: true, combo: 5, reduceMotion: true), 1)
+        XCTAssertEqual(MotionPolicy.comboBadgeTint(combo: 5), MotionPolicy.comboBadgeTintCombo5)
+        XCTAssertEqual(
+            MotionPolicy.comboBadgeHoldDuration(reduceMotion: true),
+            MotionPolicy.comboBadgeDuration - MotionPolicy.comboBadgeFadeDuration
+        )
+    }
+
+    func testNormalMotionPopsAndLiftsTheComboBadge() {
+        XCTAssertTrue(MotionPolicy.allowsComboBadgePop(reduceMotion: false))
+        XCTAssertTrue(MotionPolicy.allowsComboBadgeRise(reduceMotion: false))
+        XCTAssertTrue(MotionPolicy.allowsComboPointsRise(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.comboBadgePopAnimation(reduceMotion: false))
+        XCTAssertEqual(MotionPolicy.comboBadgeExitOffset(reduceMotion: false), -8)
+        XCTAssertEqual(MotionPolicy.comboPointsExitOffset(reduceMotion: false), -14)
+        XCTAssertEqual(
+            MotionPolicy.comboBadgeHoldDuration(reduceMotion: false),
+            MotionPolicy.comboBadgeDuration - MotionPolicy.comboBadgeExitDuration
         )
     }
 }

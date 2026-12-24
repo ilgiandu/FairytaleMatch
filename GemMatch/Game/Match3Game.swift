@@ -49,6 +49,12 @@ final class Match3Game {
     private(set) var lastObstacleHits: [ObstacleHitEvent] = []
     /// Increments on every obstacle-hit batch so the board can play the cell effect.
     private(set) var lastObstacleHitToken = 0
+    /// Combo multiplier of the latest resolved cascade step. Zero before the first cascade.
+    private(set) var lastCascadeCombo = 0
+    /// Points awarded by the latest resolved cascade step.
+    private(set) var lastCascadePoints = 0
+    /// Increments on every resolved cascade step so the board can show combo and points.
+    private(set) var lastCascadeToken = 0
 
     private var board: [[UUID?]] = []
     private var idleHintTask: Task<Void, Never>?
@@ -120,6 +126,7 @@ final class Match3Game {
         clearCreatedSpecialMotion()
         clearActivatedSpecialMotion()
         clearObstacleHitMotion()
+        clearCascadeComboMotion()
         tiles = []
         board = Array(repeating: Array(repeating: nil, count: cols), count: rows)
         obstacles = Array(repeating: Array(repeating: .none, count: cols), count: rows)
@@ -754,6 +761,9 @@ final class Match3Game {
             clearingIDs = toRemove
             let points = max(toRemove.count, hitPositions.count) * 50 * combo
             score += points
+            lastCascadeCombo = combo
+            lastCascadePoints = points
+            lastCascadeToken += 1
 
             if let createdSpecialMessage {
                 lastMessage = L10n.trf("game.msg.special_points", createdSpecialMessage, points)
@@ -1172,6 +1182,12 @@ final class Match3Game {
         lastObstacleHitToken = 0
     }
 
+    private func clearCascadeComboMotion() {
+        lastCascadeCombo = 0
+        lastCascadePoints = 0
+        lastCascadeToken = 0
+    }
+
     private func findMatchRuns() -> [MatchRun] {
         var runs: [MatchRun] = []
 
@@ -1300,6 +1316,7 @@ final class Match3Game {
         clearCreatedSpecialMotion()
         clearActivatedSpecialMotion()
         clearObstacleHitMotion()
+        clearCascadeComboMotion()
         tiles = []
         board = Array(repeating: Array(repeating: nil, count: cols), count: rows)
         obstacles = Array(repeating: Array(repeating: .none, count: cols), count: rows)

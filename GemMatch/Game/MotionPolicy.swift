@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, and obstacle hits.
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, obstacle hits, and cascade combo feedback.
 enum MotionPolicy {
     /// Shared board spring for gem position changes, including cascade falls and refill drops.
     static let boardPositionSpringResponse: Double = 0.32
@@ -68,9 +68,9 @@ enum MotionPolicy {
         !reduceMotion
     }
 
-    static func boardScale(punching: Bool, reduceMotion: Bool) -> CGFloat {
+    static func boardScale(punching: Bool, combo: Int = 1, reduceMotion: Bool) -> CGFloat {
         guard punching, allowsBoardPunch(reduceMotion: reduceMotion) else { return 1 }
-        return boardPunchScale
+        return boardPunchScale(combo: combo)
     }
 
     static func boardPunchAnimation(reduceMotion: Bool) -> Animation? {
@@ -558,6 +558,144 @@ enum MotionPolicy {
     static func obstacleHitAnimation(reduceMotion: Bool) -> Animation? {
         guard !showsObstacleHitStaticHighlight(reduceMotion: reduceMotion) else { return nil }
         return .easeOut(duration: obstacleHitDuration)
+    }
+
+    // MARK: - Cascade combo feedback
+
+    /// Combo 1 keeps the existing punch. Later combos deepen toward the floor at combo 5.
+    static let boardPunchComboFloor: CGFloat = 0.955
+    static let boardPunchComboCap = 5
+
+    static let comboBadgeMinCombo = 2
+    static let comboBadgeScaleCapCombo = 5
+    static let comboBadgeScaleStep: CGFloat = 0.12
+    static let comboBadgeReduceMotionScale: CGFloat = 1
+    static let comboBadgeDuration: TimeInterval = 0.65
+    static let comboBadgePopStartScale: CGFloat = 0.62
+    static let comboBadgePopSpringResponse: Double = 0.28
+    static let comboBadgePopSpringDamping: Double = 0.52
+    static let comboBadgeRise: CGFloat = 8
+    static let comboBadgeExitDuration: TimeInterval = 0.18
+    static let comboBadgeFadeDuration: TimeInterval = 0.16
+    /// Above match particles so the top-of-board badge stays readable.
+    static let comboBadgeZIndex: Double = 7
+
+    static let comboPointsComboOneScale: CGFloat = 0.86
+    static let comboPointsComboOneOpacity: Double = 0.72
+    static let comboPointsRise: CGFloat = 14
+    static let comboPointsComboOneFontSize: CGFloat = 13
+    static let comboPointsFontSize: CGFloat = 16
+    static let comboBadgeFontSize: CGFloat = 15
+
+    /// Yellow at combo 2, warming through orange to red at combo 5 and above.
+    static let comboBadgeTintCombo2 = ComboBadgeTint(red: 1.00, green: 0.84, blue: 0.22)
+    static let comboBadgeTintCombo3 = ComboBadgeTint(red: 1.00, green: 0.66, blue: 0.16)
+    static let comboBadgeTintCombo4 = ComboBadgeTint(red: 1.00, green: 0.46, blue: 0.12)
+    static let comboBadgeTintCombo5 = ComboBadgeTint(red: 0.94, green: 0.24, blue: 0.16)
+
+    static func showsComboBadge(combo: Int) -> Bool {
+        combo >= comboBadgeMinCombo
+    }
+
+    static func boardPunchScale(combo: Int) -> CGFloat {
+        let capped = min(max(combo, 1), boardPunchComboCap)
+        guard capped > 1 else { return boardPunchScale }
+        let progress = CGFloat(capped - 1) / CGFloat(boardPunchComboCap - 1)
+        return boardPunchScale + (boardPunchComboFloor - boardPunchScale) * progress
+    }
+
+    static func comboBadgeScale(combo: Int, reduceMotion: Bool) -> CGFloat {
+        guard !reduceMotion else { return comboBadgeReduceMotionScale }
+        switch min(max(combo, comboBadgeMinCombo), comboBadgeScaleCapCombo) {
+        case 3:
+            return 1.12
+        case 4:
+            return 1.24
+        case 5:
+            return 1.36
+        default:
+            return 1.00
+        }
+    }
+
+    static func comboBadgeTint(combo: Int) -> ComboBadgeTint {
+        switch min(max(combo, comboBadgeMinCombo), comboBadgeScaleCapCombo) {
+        case 3:
+            return comboBadgeTintCombo3
+        case 4:
+            return comboBadgeTintCombo4
+        case 5:
+            return comboBadgeTintCombo5
+        default:
+            return comboBadgeTintCombo2
+        }
+    }
+
+    static func comboBadgeColor(combo: Int) -> Color {
+        comboBadgeTint(combo: combo).color
+    }
+
+    static func comboPointsScale(combo: Int, reduceMotion: Bool) -> CGFloat {
+        guard !reduceMotion else { return 1 }
+        return combo <= 1 ? comboPointsComboOneScale : 1
+    }
+
+    static func comboPointsOpacity(combo: Int) -> Double {
+        combo <= 1 ? comboPointsComboOneOpacity : 1
+    }
+
+    static func comboPointsFontSize(combo: Int, reduceMotion: Bool) -> CGFloat {
+        if reduceMotion || combo > 1 {
+            return comboPointsFontSize
+        }
+        return comboPointsComboOneFontSize
+    }
+
+    static func allowsComboBadgePop(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func allowsComboBadgeRise(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func allowsComboPointsRise(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func comboBadgeHoldDuration(reduceMotion: Bool) -> TimeInterval {
+        let exit = reduceMotion ? comboBadgeFadeDuration : comboBadgeExitDuration
+        return max(0, comboBadgeDuration - exit)
+    }
+
+    static func comboBadgePopAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsComboBadgePop(reduceMotion: reduceMotion) else { return nil }
+        return .spring(
+            response: comboBadgePopSpringResponse,
+            dampingFraction: comboBadgePopSpringDamping
+        )
+    }
+
+    static func comboBadgeFadeAnimation(reduceMotion: Bool) -> Animation {
+        .easeInOut(duration: reduceMotion ? comboBadgeFadeDuration : comboBadgeExitDuration)
+    }
+
+    static func comboBadgeExitOffset(reduceMotion: Bool) -> CGFloat {
+        allowsComboBadgeRise(reduceMotion: reduceMotion) ? -comboBadgeRise : 0
+    }
+
+    static func comboPointsExitOffset(reduceMotion: Bool) -> CGFloat {
+        allowsComboPointsRise(reduceMotion: reduceMotion) ? -comboPointsRise : 0
+    }
+}
+
+struct ComboBadgeTint: Equatable {
+    let red: Double
+    let green: Double
+    let blue: Double
+
+    var color: Color {
+        Color(red: red, green: green, blue: blue)
     }
 }
 

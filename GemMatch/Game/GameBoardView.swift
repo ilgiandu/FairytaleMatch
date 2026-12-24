@@ -6,6 +6,8 @@ struct GameBoardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var bursts: [MatchBurstEvent] = []
     @State private var punch = false
+    @State private var punchCombo = 1
+    @State private var punchGeneration = 0
     @State private var dragSession: BoardDragSession?
     @State private var suppressBoardPositionAnimation = false
     @State private var birthingSpecialIDs: Set<UUID> = []
@@ -14,6 +16,11 @@ struct GameBoardView: View {
     @State private var activationGeneration = 0
     @State private var obstacleHitEffects: [ObstacleHitEvent] = []
     @State private var obstacleHitGeneration = 0
+    @State private var comboBadgeCombo: Int?
+    @State private var cascadePointsValue: Int?
+    @State private var cascadePointsCombo = 1
+    @State private var cascadeFeedbackToken = 0
+    @State private var cascadeFeedbackGeneration = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -113,6 +120,10 @@ struct GameBoardView: View {
                         .zIndex(6)
                 }
 
+                cascadeComboOverlay(layout: layout)
+                    .zIndex(MotionPolicy.comboBadgeZIndex)
+                    .allowsHitTesting(false)
+
                 if game.isReshuffling {
                     reshuffleOverlay
                         .padding(layout.inset)
@@ -121,10 +132,20 @@ struct GameBoardView: View {
             }
             .coordinateSpace(name: "board")
             .clipped()
-            .scaleEffect(MotionPolicy.boardScale(punching: punch, reduceMotion: reduceMotion))
+            .scaleEffect(
+                MotionPolicy.boardScale(
+                    punching: punch,
+                    combo: punchCombo,
+                    reduceMotion: reduceMotion
+                )
+            )
             .animation(MotionPolicy.boardPunchAnimation(reduceMotion: reduceMotion), value: punch)
+            .animation(MotionPolicy.boardPunchAnimation(reduceMotion: reduceMotion), value: punchCombo)
             .onChange(of: game.clearingIDs) { old, new in
                 spawnBursts(added: new.subtracting(old))
+            }
+            .onChange(of: game.lastCascadeToken) { _, token in
+                presentCascadeFeedback(token: token)
             }
             .onChange(of: game.lastCreatedSpecialToken) { _, token in
                 holdBirthingSpecials(token: token)
@@ -341,12 +362,6 @@ struct GameBoardView: View {
 
     private func spawnBursts(added: Set<UUID>) {
         guard !added.isEmpty else { return }
-        if MotionPolicy.allowsBoardPunch(reduceMotion: reduceMotion) {
-            punch = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + MotionPolicy.boardPunchHold) {
-                punch = false
-            }
-        }
 
         var spawned: [MatchBurstEvent] = []
         for tile in game.tiles where added.contains(tile.id) {
@@ -616,6 +631,66 @@ struct GameBoardView: View {
             guard generation == activationGeneration else { return }
             activationEffects = []
         }
+    }
+
+    /// Show the latest cascade combo and points at the top of the board, and punch with that combo.
+    private func presentCascadeFeedback(token: Int) {
+        cascadeFeedbackGeneration += 1
+        let generation = cascadeFeedbackGeneration
+        punchGeneration += 1
+        let currentPunch = punchGeneration
+
+        guard token > 0 else {
+            comboBadgeCombo = nil
+            cascadePointsValue = nil
+            cascadeFeedbackToken = 0
+            punch = false
+            punchCombo = 1
+            return
+        }
+
+        let combo = max(game.lastCascadeCombo, 1)
+        let points = game.lastCascadePoints
+        cascadeFeedbackToken = token
+        cascadePointsCombo = combo
+        cascadePointsValue = points > 0 ? points : nil
+        comboBadgeCombo = MotionPolicy.showsComboBadge(combo: combo) ? combo : nil
+
+        if MotionPolicy.allowsBoardPunch(reduceMotion: reduceMotion) {
+            punchCombo = combo
+            punch = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + MotionPolicy.boardPunchHold) {
+                guard currentPunch == punchGeneration else { return }
+                punch = false
+            }
+        }
+
+        let duration = MotionPolicy.comboBadgeDuration
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+            guard generation == cascadeFeedbackGeneration else { return }
+            comboBadgeCombo = nil
+            cascadePointsValue = nil
+        }
+    }
+
+    @ViewBuilder
+    private func cascadeComboOverlay(layout: BoardLayoutMetrics) -> some View {
+        VStack(spacing: 4) {
+            if let combo = comboBadgeCombo {
+                ComboBadgeView(combo: combo, reduceMotion: reduceMotion)
+                    .id("combo-badge-\(cascadeFeedbackToken)")
+            }
+            if let points = cascadePointsValue {
+                CascadePointsView(
+                    points: points,
+                    combo: cascadePointsCombo,
+                    reduceMotion: reduceMotion
+                )
+                .id("cascade-points-\(cascadeFeedbackToken)")
+            }
+        }
+        .padding(.top, max(10, layout.inset * 0.45))
+        .frame(width: layout.size.width, height: layout.size.height, alignment: .top)
     }
 
     /// Play the latest obstacle-hit batch on the struck cells, then clear it after the effect window.
@@ -1169,6 +1244,119 @@ private struct ObstacleHitShakeModifier: ViewModifier {
         }
         withAnimation(animation) {
             progress = 1
+        }
+    }
+}
+
+/// Combo badge at the top of the board. A new token remounts the view so the pop retriggers.
+private struct ComboBadgeView: View {
+    let combo: Int
+    let reduceMotion: Bool
+
+    @State private var appeared = false
+    @State private var exiting = false
+
+    var body: some View {
+        Text(L10n.trf("game.combo.badge", combo))
+            .font(.system(size: MotionPolicy.comboBadgeFontSize, weight: .black, design: .rounded))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(
+                Capsule()
+                    .fill(MotionPolicy.comboBadgeColor(combo: combo).opacity(0.92))
+            )
+            .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
+            .scaleEffect(badgeScale)
+            .offset(y: exiting ? MotionPolicy.comboBadgeExitOffset(reduceMotion: reduceMotion) : 0)
+            .opacity(badgeOpacity)
+            .accessibilityLabel(L10n.trf("game.combo.badge", combo))
+            .onAppear {
+                play()
+            }
+    }
+
+    private var badgeScale: CGFloat {
+        let rest = MotionPolicy.comboBadgeScale(combo: combo, reduceMotion: reduceMotion)
+        guard MotionPolicy.allowsComboBadgePop(reduceMotion: reduceMotion) else { return rest }
+        return appeared ? rest : rest * MotionPolicy.comboBadgePopStartScale
+    }
+
+    private var badgeOpacity: Double {
+        if exiting { return 0 }
+        if MotionPolicy.allowsComboBadgePop(reduceMotion: reduceMotion) {
+            return appeared ? 1 : 0.2
+        }
+        return appeared ? 1 : 0
+    }
+
+    private func play() {
+        appeared = false
+        exiting = false
+        if let pop = MotionPolicy.comboBadgePopAnimation(reduceMotion: reduceMotion) {
+            withAnimation(pop) {
+                appeared = true
+            }
+        } else {
+            withAnimation(MotionPolicy.comboBadgeFadeAnimation(reduceMotion: true)) {
+                appeared = true
+            }
+        }
+
+        let hold = MotionPolicy.comboBadgeHoldDuration(reduceMotion: reduceMotion)
+        DispatchQueue.main.asyncAfter(deadline: .now() + hold) {
+            withAnimation(MotionPolicy.comboBadgeFadeAnimation(reduceMotion: reduceMotion)) {
+                exiting = true
+            }
+        }
+    }
+}
+
+/// Floating cascade points. Combo 1 stays smaller and quieter than later combos.
+private struct CascadePointsView: View {
+    let points: Int
+    let combo: Int
+    let reduceMotion: Bool
+
+    @State private var appeared = false
+    @State private var exiting = false
+
+    var body: some View {
+        Text("+\(points)")
+            .font(
+                .system(
+                    size: MotionPolicy.comboPointsFontSize(combo: combo, reduceMotion: reduceMotion),
+                    weight: combo <= 1 ? .bold : .black,
+                    design: .rounded
+                )
+            )
+            .foregroundStyle(.white.opacity(MotionPolicy.comboPointsOpacity(combo: combo)))
+            .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
+            .scaleEffect(MotionPolicy.comboPointsScale(combo: combo, reduceMotion: reduceMotion))
+            .offset(y: exiting ? MotionPolicy.comboPointsExitOffset(reduceMotion: reduceMotion) : 0)
+            .opacity(pointsOpacity)
+            .onAppear {
+                play()
+            }
+    }
+
+    private var pointsOpacity: Double {
+        if exiting { return 0 }
+        return appeared ? 1 : 0
+    }
+
+    private func play() {
+        appeared = false
+        exiting = false
+        withAnimation(MotionPolicy.comboBadgeFadeAnimation(reduceMotion: reduceMotion)) {
+            appeared = true
+        }
+
+        let hold = MotionPolicy.comboBadgeHoldDuration(reduceMotion: reduceMotion)
+        DispatchQueue.main.asyncAfter(deadline: .now() + hold) {
+            withAnimation(MotionPolicy.comboBadgeFadeAnimation(reduceMotion: reduceMotion)) {
+                exiting = true
+            }
         }
     }
 }
