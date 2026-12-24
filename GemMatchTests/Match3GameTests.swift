@@ -105,6 +105,54 @@ final class Match3GameTests: XCTestCase {
         XCTAssertEqual(game.matchRunCountForTesting(), 0)
     }
 
+    func testLevelLoadDoesNotMarkGemsAsFalling() {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        XCTAssertTrue(game.lastSpawnFallCells.isEmpty)
+        XCTAssertTrue(game.lastSpawnFadeIDs.isEmpty)
+        XCTAssertEqual(game.lastSpawnToken, 0)
+
+        game.installBoardForTesting(fillerBoard())
+        XCTAssertTrue(game.lastSpawnFallCells.isEmpty)
+        XCTAssertEqual(game.lastSpawnToken, 0)
+
+        game.startLevel(LevelCatalog.level(id: 2)!)
+        XCTAssertTrue(game.lastSpawnFallCells.isEmpty)
+        XCTAssertTrue(game.lastSpawnFadeIDs.isEmpty)
+        XCTAssertEqual(game.lastSpawnToken, 0)
+        XCTAssertEqual(game.tiles.count, 64)
+    }
+
+    func testCascadeRefillRecordsCompactFallDistances() async {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        game.installBoardForTesting(matchSwapBoard())
+
+        await game.performSwapForTesting(
+            from: GridPosition(row: 0, col: 2),
+            to: GridPosition(row: 1, col: 2)
+        )
+
+        XCTAssertFalse(game.lastSpawnFallCells.isEmpty)
+        XCTAssertTrue(game.lastSpawnFadeIDs.isEmpty)
+        XCTAssertGreaterThan(game.lastSpawnToken, 0)
+
+        for col in 0..<game.cols {
+            let spawned = game.tiles
+                .filter { $0.position.col == col && game.lastSpawnFallCells[$0.id] != nil }
+                .sorted { $0.position.row < $1.position.row }
+            guard !spawned.isEmpty else { continue }
+
+            XCTAssertEqual(spawned.map(\.position.row), Array(0..<spawned.count))
+            for tile in spawned {
+                XCTAssertEqual(game.lastSpawnFallCells[tile.id], spawned.count)
+            }
+        }
+
+        game.restart()
+        XCTAssertTrue(game.lastSpawnFallCells.isEmpty)
+        XCTAssertTrue(game.lastSpawnFadeIDs.isEmpty)
+        XCTAssertEqual(game.lastSpawnToken, 0)
+    }
+
     private func matchSwapBoard() -> [[GemKind]] {
         var kinds = fillerBoard()
         kinds[0][0] = .ruby

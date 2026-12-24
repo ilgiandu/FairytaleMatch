@@ -30,6 +30,12 @@ final class Match3Game {
     private(set) var rejectedPositions: Set<GridPosition> = []
     /// Increments on every invalid swap so repeating the same cells still retriggers the shake.
     private(set) var rejectionToken = 0
+    /// Fall distance in cells for gems created by the latest cascade refill. Empty outside cascades.
+    private(set) var lastSpawnFallCells: [UUID: Int] = [:]
+    /// Cascade refill gems that should fade in because their segment sits under a stone.
+    private(set) var lastSpawnFadeIDs: Set<UUID> = []
+    /// Increments on every cascade refill so the board can start the insertion transition.
+    private(set) var lastSpawnToken = 0
 
     private var board: [[UUID?]] = []
     private var idleHintTask: Task<Void, Never>?
@@ -97,6 +103,7 @@ final class Match3Game {
         hintPositions = []
         clearInvalidSwapRejection()
         rejectionToken = 0
+        clearCascadeSpawnMotion()
         tiles = []
         board = Array(repeating: Array(repeating: nil, count: cols), count: rows)
         obstacles = Array(repeating: Array(repeating: .none, count: cols), count: rows)
@@ -746,9 +753,8 @@ final class Match3Game {
             }
 
             applyGravity()
-            await pause(milliseconds: 200)
             spawnNewGems()
-            await pause(milliseconds: 200)
+            await pause(milliseconds: 400)
 
             runsForSpecials = findMatchRuns()
             if runsForSpecials.isEmpty {
@@ -994,6 +1000,42 @@ final class Match3Game {
     }
 
     private func spawnNewGems() {
+        var fallCellsAt = Array(repeating: Array(repeating: 0, count: cols), count: rows)
+        var fadeAt = Array(repeating: Array(repeating: false, count: cols), count: rows)
+
+        for col in 0..<cols {
+            var row = 0
+            while row < rows {
+                if obstacles[row][col].isStone {
+                    row += 1
+                    continue
+                }
+
+                let segmentStart = row
+                var emptyRows: [Int] = []
+                while row < rows && !obstacles[row][col].isStone {
+                    if board[row][col] == nil {
+                        emptyRows.append(row)
+                    }
+                    row += 1
+                }
+
+                let fallCells = MotionPolicy.spawnFallCells(
+                    segmentStartRow: segmentStart,
+                    newGemCount: emptyRows.count
+                )
+                let fadesIn = MotionPolicy.spawnFadesIn(segmentStartRow: segmentStart)
+                for emptyRow in emptyRows {
+                    fallCellsAt[emptyRow][col] = fallCells
+                    fadeAt[emptyRow][col] = fadesIn
+                }
+            }
+        }
+
+        var fallCellsByID: [UUID: Int] = [:]
+        var fadeIDs: Set<UUID> = []
+
+        // Keep the previous column/row spawn order so generated kinds stay the same.
         for col in 0..<cols {
             for row in 0..<rows {
                 if obstacles[row][col].isStone { continue }
@@ -1003,9 +1045,26 @@ final class Match3Game {
                     tiles.append(gem)
                     board[row][col] = gem.id
                     obstacles[row][col] = .none
+                    let fallCells = fallCellsAt[row][col]
+                    if fallCells > 0 {
+                        fallCellsByID[gem.id] = fallCells
+                        if fadeAt[row][col] {
+                            fadeIDs.insert(gem.id)
+                        }
+                    }
                 }
             }
         }
+
+        lastSpawnFallCells = fallCellsByID
+        lastSpawnFadeIDs = fadeIDs
+        lastSpawnToken += 1
+    }
+
+    private func clearCascadeSpawnMotion() {
+        lastSpawnFallCells = [:]
+        lastSpawnFadeIDs = []
+        lastSpawnToken = 0
     }
 
     private func findMatchRuns() -> [MatchRun] {
@@ -1128,6 +1187,7 @@ final class Match3Game {
     func installBoardForTesting(_ kinds: [[GemKind]]) {
         cancelIdleHintTimer()
         hintPositions = []
+        clearCascadeSpawnMotion()
         tiles = []
         board = Array(repeating: Array(repeating: nil, count: cols), count: rows)
         obstacles = Array(repeating: Array(repeating: .none, count: cols), count: rows)

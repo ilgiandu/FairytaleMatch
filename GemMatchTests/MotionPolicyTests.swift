@@ -289,4 +289,82 @@ final class MotionPolicyTests: XCTestCase {
         XCTAssertNotNil(MotionPolicy.dragReturnAnimation(reduceMotion: false))
         XCTAssertNotNil(MotionPolicy.dragCommitAnimation(reduceMotion: false))
     }
+
+    func testBoardPositionSpringStaysSharedWithCascadeFalls() {
+        XCTAssertEqual(MotionPolicy.boardPositionSpringResponse, 0.32)
+        XCTAssertEqual(MotionPolicy.boardPositionSpringDamping, 0.78)
+    }
+
+    func testTopSegmentRefillFallsAsACompactStack() {
+        XCTAssertEqual(MotionPolicy.spawnFallCells(segmentStartRow: 0, newGemCount: 1), 1)
+        XCTAssertEqual(MotionPolicy.spawnFallCells(segmentStartRow: 0, newGemCount: 3), 3)
+        XCTAssertEqual(MotionPolicy.spawnFallCells(segmentStartRow: 0, newGemCount: 0), 0)
+        XCTAssertFalse(MotionPolicy.spawnFadesIn(segmentStartRow: 0))
+        XCTAssertEqual(
+            MotionPolicy.spawnFallOffset(cells: 3, step: 40, reduceMotion: false),
+            -120,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            MotionPolicy.spawnInsertion(
+                isCascadeSpawn: true,
+                fallCells: 3,
+                fadesIn: false,
+                reduceMotion: false
+            ),
+            .fall(cells: 3, fadesIn: false)
+        )
+    }
+
+    func testSegmentUnderStoneUsesAShortFadeDrop() {
+        XCTAssertEqual(MotionPolicy.spawnFallUnderStoneCells, 1)
+        XCTAssertEqual(MotionPolicy.spawnFallCells(segmentStartRow: 2, newGemCount: 3), 1)
+        XCTAssertEqual(MotionPolicy.spawnFallCells(segmentStartRow: 4, newGemCount: 1), 1)
+        XCTAssertTrue(MotionPolicy.spawnFadesIn(segmentStartRow: 2))
+        XCTAssertEqual(
+            MotionPolicy.spawnInsertion(
+                isCascadeSpawn: true,
+                fallCells: 1,
+                fadesIn: true,
+                reduceMotion: false
+            ),
+            .fall(cells: 1, fadesIn: true)
+        )
+    }
+
+    func testReduceMotionFadesCascadeRefillWithoutFalling() {
+        XCTAssertFalse(MotionPolicy.allowsSpawnFall(reduceMotion: true))
+        XCTAssertEqual(
+            MotionPolicy.spawnFallOffset(cells: 3, step: 40, reduceMotion: true),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.spawnInsertion(
+                isCascadeSpawn: true,
+                fallCells: 3,
+                fadesIn: false,
+                reduceMotion: true
+            ),
+            .fade
+        )
+        XCTAssertEqual(
+            MotionPolicy.spawnInsertion(
+                isCascadeSpawn: true,
+                fallCells: 1,
+                fadesIn: true,
+                reduceMotion: true
+            ),
+            .fade
+        )
+        XCTAssertEqual(
+            MotionPolicy.spawnInsertion(
+                isCascadeSpawn: false,
+                fallCells: 0,
+                fadesIn: false,
+                reduceMotion: false
+            ),
+            .identity
+        )
+        XCTAssertTrue(MotionPolicy.allowsSpawnFall(reduceMotion: false))
+    }
 }

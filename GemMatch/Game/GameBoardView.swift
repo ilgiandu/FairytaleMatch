@@ -56,6 +56,7 @@ struct GameBoardView: View {
                     .position(layout.center(for: tile.position))
                     .offset(dragOffset(for: tile, cell: layout.cell, step: layout.step))
                     .zIndex(gemZIndex(for: tile, isDragLifted: isDragLifted))
+                    .transition(gemInsertionTransition(for: tile, step: layout.step))
                     .gesture(tileGesture(for: tile, cell: layout.cell, step: layout.step))
                 }
 
@@ -87,7 +88,7 @@ struct GameBoardView: View {
                     clearDragSession()
                 }
             }
-            .animation(suppressBoardPositionAnimation ? nil : .spring(response: 0.32, dampingFraction: 0.78), value: positionsSignature)
+            .animation(suppressBoardPositionAnimation ? nil : MotionPolicy.boardPositionAnimation, value: positionsSignature)
             .animation(MotionPolicy.selectionAnimation(reduceMotion: reduceMotion), value: game.selected)
             .animation(.easeInOut(duration: 0.25), value: game.hintPositions)
             .animation(.easeInOut(duration: 0.3), value: game.isReshuffling)
@@ -250,7 +251,30 @@ struct GameBoardView: View {
             }
             return "s:\(pos.row),\(pos.col),\(rem)"
         }.joined(separator: "|")
-        return gems + "#" + stones
+        return gems + "#" + stones + "#spawn:\(game.lastSpawnToken)"
+    }
+
+    /// Cascade refills insert above their final cell and ride the same board spring as falling gems.
+    /// Other insertions keep the default opacity transition used on load and level change.
+    private func gemInsertionTransition(for tile: GemTile, step: CGFloat) -> AnyTransition {
+        let fallCells = game.lastSpawnFallCells[tile.id] ?? 0
+        switch MotionPolicy.spawnInsertion(
+            isCascadeSpawn: fallCells > 0,
+            fallCells: fallCells,
+            fadesIn: game.lastSpawnFadeIDs.contains(tile.id),
+            reduceMotion: reduceMotion
+        ) {
+        case .identity:
+            return .opacity
+        case .fade:
+            return .asymmetric(insertion: .opacity, removal: .opacity)
+        case .fall(let cells, let fadesIn):
+            let fall = AnyTransition.offset(
+                y: MotionPolicy.spawnFallOffset(cells: cells, step: step, reduceMotion: reduceMotion)
+            )
+            let insertion = fadesIn ? fall.combined(with: .opacity) : fall
+            return .asymmetric(insertion: insertion, removal: .opacity)
+        }
     }
 
     private var kindsSignature: String {

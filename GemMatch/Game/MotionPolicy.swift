@@ -1,7 +1,15 @@
 import SwiftUI
 
-/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, and gem drag.
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, and cascade refill.
 enum MotionPolicy {
+    /// Shared board spring for gem position changes, including cascade falls and refill drops.
+    static let boardPositionSpringResponse: Double = 0.32
+    static let boardPositionSpringDamping: Double = 0.78
+
+    static var boardPositionAnimation: Animation {
+        .spring(response: boardPositionSpringResponse, dampingFraction: boardPositionSpringDamping)
+    }
+
     static let selectionScale: CGFloat = 1.06
     static let hintScale: CGFloat = 1.02
     /// Unused by current board themes; kept so the previous fallback scales stay identical.
@@ -265,6 +273,46 @@ enum MotionPolicy {
         }
         return .tap
     }
+
+    // MARK: - Cascade refill
+
+    /// Short drop used when a refill segment sits under a stone and cannot enter from the top edge.
+    static let spawnFallUnderStoneCells = 1
+
+    /// Top segments drop as a compact stack of `newGemCount` cells. Segments under a stone drop one cell.
+    static func spawnFallCells(segmentStartRow: Int, newGemCount: Int) -> Int {
+        guard newGemCount > 0 else { return 0 }
+        if segmentStartRow == 0 {
+            return newGemCount
+        }
+        return spawnFallUnderStoneCells
+    }
+
+    static func spawnFadesIn(segmentStartRow: Int) -> Bool {
+        segmentStartRow != 0
+    }
+
+    static func allowsSpawnFall(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func spawnFallOffset(cells: Int, step: CGFloat, reduceMotion: Bool) -> CGFloat {
+        guard allowsSpawnFall(reduceMotion: reduceMotion) else { return 0 }
+        return -CGFloat(max(cells, 0)) * step
+    }
+
+    /// Cascade insertions fall, unless Reduce Motion keeps a fade. Other insertions stay at identity here
+    /// so the board can keep today's default appearance for loads and reshuffles.
+    static func spawnInsertion(
+        isCascadeSpawn: Bool,
+        fallCells: Int,
+        fadesIn: Bool,
+        reduceMotion: Bool
+    ) -> SpawnInsertion {
+        guard isCascadeSpawn else { return .identity }
+        guard allowsSpawnFall(reduceMotion: reduceMotion), fallCells > 0 else { return .fade }
+        return .fall(cells: fallCells, fadesIn: fadesIn)
+    }
 }
 
 enum BoardDragAxis: Equatable {
@@ -276,4 +324,10 @@ enum BoardDragRelease: Equatable {
     case tap
     case cancel
     case commit
+}
+
+enum SpawnInsertion: Equatable {
+    case identity
+    case fade
+    case fall(cells: Int, fadesIn: Bool)
 }
