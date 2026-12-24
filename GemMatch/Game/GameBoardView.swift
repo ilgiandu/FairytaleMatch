@@ -45,6 +45,8 @@ struct GameBoardView: View {
                         isSelected: game.selected == tile.position,
                         isHinted: !game.isReshuffling && game.hintPositions.contains(tile.position),
                         isClearing: game.clearingIDs.contains(tile.id),
+                        isRejected: game.rejectedPositions.contains(tile.position),
+                        rejectionToken: game.rejectionToken,
                         reduceMotion: reduceMotion
                     )
                     .frame(width: layout.cell, height: layout.cell)

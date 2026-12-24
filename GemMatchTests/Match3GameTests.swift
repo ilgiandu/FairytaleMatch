@@ -32,6 +32,34 @@ final class Match3GameTests: XCTestCase {
         XCTAssertFalse(game.isBusy)
     }
 
+    func testInvalidSwapDoesNotSpendMoveAndClearsRejection() async {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        game.installBoardForTesting(fillerBoard())
+        let from = GridPosition(row: 0, col: 0)
+        let to = GridPosition(row: 0, col: 1)
+        let startMoves = game.movesLeft
+        let fromKind = game.kindForTesting(at: from)
+        let toKind = game.kindForTesting(at: to)
+
+        await game.performSwapForTesting(from: from, to: to)
+
+        XCTAssertEqual(game.movesLeft, startMoves)
+        XCTAssertEqual(game.kindForTesting(at: from), fromKind)
+        XCTAssertEqual(game.kindForTesting(at: to), toKind)
+        XCTAssertEqual(game.rejectionToken, 1)
+        XCTAssertTrue(game.rejectedPositions.isEmpty)
+        XCTAssertNil(game.lastMessage)
+        XCTAssertNil(game.selected)
+        XCTAssertFalse(game.isBusy)
+
+        await game.performSwapForTesting(from: from, to: to)
+
+        XCTAssertEqual(game.movesLeft, startMoves)
+        XCTAssertEqual(game.rejectionToken, 2)
+        XCTAssertTrue(game.rejectedPositions.isEmpty)
+        XCTAssertFalse(game.isBusy)
+    }
+
     func testDeadlockBoardIsReshuffledIntoPlayableState() {
         let game = Match3Game(level: LevelCatalog.level(id: 1)!)
         game.installBoardForTesting(fillerBoard())

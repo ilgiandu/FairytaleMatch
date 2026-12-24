@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, and button press.
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, and invalid-swap reject.
 enum MotionPolicy {
     static let selectionScale: CGFloat = 1.06
     static let hintScale: CGFloat = 1.02
@@ -97,5 +97,39 @@ enum MotionPolicy {
         }
         guard !isPressed else { return nil }
         return .spring(response: buttonPressSpringResponse, dampingFraction: buttonPressSpringDamping)
+    }
+
+    static let invalidSwapShakeAmplitude: CGFloat = 3
+    static let invalidSwapShakeOscillations: Double = 3
+    static let invalidSwapShakeDuration: TimeInterval = 0.30
+    /// Covers the 0.32 s return spring plus a short read after shake and return finish.
+    static let invalidSwapRejectDuration: TimeInterval = 0.62
+    static var invalidSwapRejectMilliseconds: Int {
+        Int((invalidSwapRejectDuration * 1_000).rounded())
+    }
+
+    static func allowsInvalidSwapShake(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func invalidSwapShakeAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsInvalidSwapShake(reduceMotion: reduceMotion) else { return nil }
+        return .linear(duration: invalidSwapShakeDuration)
+    }
+
+    static func invalidSwapShakeOffset(
+        progress: CGFloat,
+        isRejected: Bool,
+        reduceMotion: Bool
+    ) -> CGFloat {
+        guard isRejected, allowsInvalidSwapShake(reduceMotion: reduceMotion) else { return 0 }
+        let clamped = min(max(progress, 0), 1)
+        let angle = Double(clamped) * invalidSwapShakeOscillations * 2 * Double.pi
+        return CGFloat(sin(angle)) * invalidSwapShakeAmplitude
+    }
+
+    /// Reduce Motion keeps a static rim on the two gems for the reject window.
+    static func showsInvalidSwapHighlight(isRejected: Bool, reduceMotion: Bool) -> Bool {
+        isRejected && reduceMotion
     }
 }

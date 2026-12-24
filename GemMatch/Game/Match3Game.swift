@@ -26,6 +26,10 @@ final class Match3Game {
     private(set) var isReshuffling = false
     /// Positions highlighted as an idle move hint (the pair to swap).
     private(set) var hintPositions: Set<GridPosition> = []
+    /// Cells involved in the latest invalid swap. Presentation only; cleared when the reject window ends.
+    private(set) var rejectedPositions: Set<GridPosition> = []
+    /// Increments on every invalid swap so repeating the same cells still retriggers the shake.
+    private(set) var rejectionToken = 0
 
     private var board: [[UUID?]] = []
     private var idleHintTask: Task<Void, Never>?
@@ -91,6 +95,8 @@ final class Match3Game {
         hasStartedAttempt = false
         isReshuffling = false
         hintPositions = []
+        clearInvalidSwapRejection()
+        rejectionToken = 0
         tiles = []
         board = Array(repeating: Array(repeating: nil, count: cols), count: rows)
         obstacles = Array(repeating: Array(repeating: .none, count: cols), count: rows)
@@ -573,6 +579,7 @@ final class Match3Game {
         cancelIdleHintTimer()
         defer {
             isBusy = false
+            clearInvalidSwapRejection()
             if !isWon && !isLost {
                 scheduleIdleHint()
             }
@@ -628,10 +635,16 @@ final class Match3Game {
             }
 
             swapTiles(from, to)
-            lastMessage = L10n.tr("game.msg.no_match")
+            let rejectMessage = L10n.tr("game.msg.no_match")
+            rejectedPositions = [from, to]
+            rejectionToken += 1
+            lastMessage = rejectMessage
             GameFeedback.invalidMove()
-            await pause(milliseconds: 220)
-            lastMessage = nil
+            await pause(milliseconds: MotionPolicy.invalidSwapRejectMilliseconds)
+            if lastMessage == rejectMessage {
+                lastMessage = nil
+            }
+            clearInvalidSwapRejection()
             return
         }
 
@@ -1047,7 +1060,12 @@ final class Match3Game {
         return runs
     }
 
+    private func clearInvalidSwapRejection() {
+        rejectedPositions = []
+    }
+
     private func evaluateEndState() {
+        clearInvalidSwapRejection()
         if goalSatisfied {
             cancelIdleHintTimer()
             hintPositions = []

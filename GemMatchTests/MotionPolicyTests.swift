@@ -81,4 +81,47 @@ final class MotionPolicyTests: XCTestCase {
         XCTAssertNotNil(MotionPolicy.buttonPressAnimation(isPressed: true, reduceMotion: true))
         XCTAssertNotNil(MotionPolicy.buttonPressAnimation(isPressed: false, reduceMotion: true))
     }
+
+    func testInvalidSwapRejectTokensStayCentralized() {
+        XCTAssertEqual(MotionPolicy.invalidSwapShakeAmplitude, 3)
+        XCTAssertEqual(MotionPolicy.invalidSwapShakeOscillations, 3)
+        XCTAssertEqual(MotionPolicy.invalidSwapShakeDuration, 0.30)
+        XCTAssertEqual(MotionPolicy.invalidSwapRejectDuration, 0.62)
+        XCTAssertEqual(MotionPolicy.invalidSwapRejectMilliseconds, 620)
+    }
+
+    func testInvalidSwapShakeMovesOnlyWhenMotionIsAllowed() {
+        XCTAssertTrue(MotionPolicy.allowsInvalidSwapShake(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.invalidSwapShakeAnimation(reduceMotion: false))
+        XCTAssertEqual(
+            MotionPolicy.invalidSwapShakeOffset(progress: 0, isRejected: true, reduceMotion: false),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.invalidSwapShakeOffset(progress: 1.0 / 12.0, isRejected: true, reduceMotion: false),
+            3,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            MotionPolicy.invalidSwapShakeOffset(progress: 1, isRejected: true, reduceMotion: false),
+            0,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            MotionPolicy.invalidSwapShakeOffset(progress: 1.0 / 12.0, isRejected: false, reduceMotion: false),
+            0
+        )
+    }
+
+    func testReduceMotionKeepsInvalidSwapHighlightWithoutShake() {
+        XCTAssertFalse(MotionPolicy.allowsInvalidSwapShake(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.invalidSwapShakeAnimation(reduceMotion: true))
+        XCTAssertEqual(
+            MotionPolicy.invalidSwapShakeOffset(progress: 1.0 / 12.0, isRejected: true, reduceMotion: true),
+            0
+        )
+        XCTAssertTrue(MotionPolicy.showsInvalidSwapHighlight(isRejected: true, reduceMotion: true))
+        XCTAssertFalse(MotionPolicy.showsInvalidSwapHighlight(isRejected: true, reduceMotion: false))
+        XCTAssertFalse(MotionPolicy.showsInvalidSwapHighlight(isRejected: false, reduceMotion: true))
+    }
 }
