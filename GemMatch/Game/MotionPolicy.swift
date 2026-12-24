@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Central motion values and Reduce Motion decisions for board selection, idle hint, and match punch.
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, and button press.
 enum MotionPolicy {
     static let selectionScale: CGFloat = 1.06
     static let hintScale: CGFloat = 1.02
@@ -68,5 +68,34 @@ enum MotionPolicy {
     static func boardPunchAnimation(reduceMotion: Bool) -> Animation? {
         guard allowsBoardPunch(reduceMotion: reduceMotion) else { return nil }
         return .spring(response: boardPunchSpringResponse, dampingFraction: boardPunchSpringDamping)
+    }
+
+    static let buttonPressedScale: CGFloat = 0.96
+    /// Darkens pressed fills without letting the dark backdrop bleed through the gradient.
+    static let buttonPressedBrightness: Double = -0.04
+    static let buttonPressSpringResponse: Double = 0.22
+    static let buttonPressSpringDamping: Double = 0.7
+    static let buttonPressReducedDuration: Double = 0.12
+
+    static func allowsButtonPressScale(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func buttonPressScale(isPressed: Bool, reduceMotion: Bool) -> CGFloat {
+        guard isPressed, allowsButtonPressScale(reduceMotion: reduceMotion) else { return 1 }
+        return buttonPressedScale
+    }
+
+    static func buttonPressBrightness(isPressed: Bool) -> Double {
+        isPressed ? buttonPressedBrightness : 0
+    }
+
+    /// Press is immediate. Release uses the shared spring, unless Reduce Motion keeps a short fade.
+    static func buttonPressAnimation(isPressed: Bool, reduceMotion: Bool) -> Animation? {
+        if reduceMotion {
+            return .easeInOut(duration: buttonPressReducedDuration)
+        }
+        guard !isPressed else { return nil }
+        return .spring(response: buttonPressSpringResponse, dampingFraction: buttonPressSpringDamping)
     }
 }

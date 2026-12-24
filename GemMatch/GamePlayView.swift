@@ -294,6 +294,7 @@ struct GamePlayView: View {
                         .frame(width: 44, height: 44)
                         .background(.white.opacity(0.12), in: Circle())
                 }
+                .buttonStyle(PressedButtonStyle())
                 .accessibilityLabel(L10n.tr("a11y.back_map"))
 
                 if !stackedTitle {
@@ -313,6 +314,7 @@ struct GamePlayView: View {
                         .frame(width: 44, height: 44)
                         .background(.white.opacity(0.12), in: Circle())
                 }
+                .buttonStyle(PressedButtonStyle())
                 .accessibilityLabel(L10n.tr("a11y.restart_life"))
                 .disabled(game.isBusy || game.isWon || game.isLost)
                 .opacity(game.isBusy || game.isWon || game.isLost ? 0.35 : 1)
@@ -681,6 +683,7 @@ struct GamePlayView: View {
                             in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                         )
                     }
+                    .buttonStyle(PressedButtonStyle())
                     .disabled(isShowingRewardedAd || usedRewardedContinue)
                     .opacity(usedRewardedContinue ? 0.45 : 1)
 
@@ -724,6 +727,7 @@ struct GamePlayView: View {
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                     )
             }
+            .buttonStyle(PressedButtonStyle())
         }
 
         Button {
@@ -736,6 +740,7 @@ struct GamePlayView: View {
                 .padding(.vertical, 13)
                 .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
+        .buttonStyle(PressedButtonStyle())
 
         Button {
             continueAfterVictory {
@@ -747,6 +752,7 @@ struct GamePlayView: View {
                 .font(.system(size: 15, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white.opacity(0.7))
         }
+        .buttonStyle(PressedButtonStyle())
         .padding(.top, 2)
     }
 
@@ -766,6 +772,7 @@ struct GamePlayView: View {
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                     )
             }
+            .buttonStyle(PressedButtonStyle())
         }
 
         if !progress.canPlay {
@@ -784,6 +791,7 @@ struct GamePlayView: View {
                     .padding(.vertical, 13)
                     .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
+            .buttonStyle(PressedButtonStyle())
         }
 
         Button(action: requestQuit) {
@@ -791,6 +799,7 @@ struct GamePlayView: View {
                 .font(.system(size: 15, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white.opacity(0.7))
         }
+        .buttonStyle(PressedButtonStyle())
         .padding(.top, 2)
     }
 
@@ -1090,6 +1099,7 @@ struct ATTPrePromptOverlay: View {
                                 in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                             )
                     }
+                    .buttonStyle(PressedButtonStyle())
 
                     Button(action: onLater) {
                         Text(L10n.tr("att.preprompt.later"))
@@ -1099,6 +1109,7 @@ struct ATTPrePromptOverlay: View {
                             .padding(.vertical, 13)
                             .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
+                    .buttonStyle(PressedButtonStyle())
                 }
                 .padding(24)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -1157,6 +1168,7 @@ struct AppReviewPromptOverlay: View {
                             in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                         )
                 }
+                .buttonStyle(PressedButtonStyle())
 
                 Button(action: onLater) {
                     Text(L10n.tr("review.later"))
@@ -1166,12 +1178,14 @@ struct AppReviewPromptOverlay: View {
                         .padding(.vertical, 13)
                         .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
+                .buttonStyle(PressedButtonStyle())
 
                 Button(action: onDecline) {
                     Text(L10n.tr("review.decline"))
                         .font(.system(size: 14, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.55))
                 }
+                .buttonStyle(PressedButtonStyle())
                 .padding(.top, 2)
             }
             .padding(24)
@@ -1242,6 +1256,7 @@ struct ObstacleTipOverlay: View {
                             in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                         )
                 }
+                .buttonStyle(PressedButtonStyle())
             }
             .padding(24)
             .background {

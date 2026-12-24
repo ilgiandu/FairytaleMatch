@@ -129,6 +129,7 @@ struct DailyStampCardView: View {
                         .frame(width: 44, height: 44)
                         .background(.black.opacity(0.35), in: Circle())
                 }
+                .buttonStyle(PressedButtonStyle())
                 .accessibilityLabel(L10n.tr("a11y.back_menu"))
             } else {
                 Color.clear.frame(width: 44, height: 44)

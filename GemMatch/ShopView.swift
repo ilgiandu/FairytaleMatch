@@ -107,6 +107,7 @@ struct ShopView: View {
                     .frame(width: 44, height: 44)
                     .background(.white.opacity(0.12), in: Circle())
             }
+            .buttonStyle(PressedButtonStyle())
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.tr("shop.title"))

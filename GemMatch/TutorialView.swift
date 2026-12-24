@@ -70,6 +70,7 @@ struct TutorialView: View {
             }
             .font(.system(size: 15, weight: .semibold, design: .rounded))
             .foregroundStyle(.white.opacity(0.55))
+            .buttonStyle(PressedButtonStyle())
         }
         .padding(.horizontal, canvas.isRegularWidth ? 32 : 20)
         .padding(.top, 8)
@@ -115,6 +116,7 @@ struct TutorialView: View {
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                     )
             }
+            .buttonStyle(PressedButtonStyle())
         }
         .padding(.horizontal, canvas.isRegularWidth ? 32 : 24)
         .padding(.bottom, canvas.isShort ? 16 : 28)

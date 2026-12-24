@@ -177,7 +177,7 @@ struct MapGlassHeaderButton: View {
                 }
                 .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressedButtonStyle())
     }
 }
 

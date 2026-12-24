@@ -131,6 +131,7 @@ struct DailyChallengeView: View {
                     .frame(width: 44, height: 44)
                     .background(.black.opacity(0.35), in: Circle())
             }
+            .buttonStyle(PressedButtonStyle())
             .accessibilityLabel(L10n.tr("a11y.back_menu"))
 
             VStack(alignment: .leading, spacing: 4) {
@@ -371,7 +372,7 @@ struct DailyChallengeView: View {
             .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
             .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressedButtonStyle())
     }
 
     private func detailsCard(compact: Bool, fillsHeight: Bool = false) -> some View {
@@ -473,7 +474,7 @@ struct DailyChallengeView: View {
             }
             .shadow(color: Color.orange.opacity(0.4), radius: 16, y: 8)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressedButtonStyle())
         .padding(.top, 2)
     }
 

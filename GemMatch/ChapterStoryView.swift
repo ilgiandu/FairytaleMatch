@@ -425,6 +425,7 @@ struct ChapterStoryView: View {
                     )
                     .shadow(color: Color.orange.opacity(0.35), radius: 10, y: 4)
             }
+            .buttonStyle(PressedButtonStyle())
 
             if let onSkipToMap {
                 Button(action: onSkipToMap) {
@@ -432,6 +433,7 @@ struct ChapterStoryView: View {
                         .font(.system(size: 14, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.7))
                 }
+                .buttonStyle(PressedButtonStyle())
             }
         }
     }

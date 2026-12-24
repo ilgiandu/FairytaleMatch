@@ -88,6 +88,7 @@ struct SettingsView: View {
             Button(L10n.tr("settings.done"), action: onClose)
                 .font(.system(size: 16, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white.opacity(0.7))
+                .buttonStyle(PressedButtonStyle())
         }
         .padding(.leading, canvas.isRegularWidth ? 28 : 20)
         .padding(.trailing, canvas.isRegularWidth ? 36 : 20)
@@ -107,6 +108,7 @@ struct SettingsView: View {
                         Button(L10n.tr("settings.done"), action: onClose)
                             .font(.system(size: 16, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white.opacity(0.7))
+                            .buttonStyle(PressedButtonStyle())
                     }
                 }
                 .padding(.horizontal, 16)
@@ -130,6 +132,7 @@ struct SettingsView: View {
                         Button(L10n.tr("settings.done"), action: onClose)
                             .font(.system(size: 16, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white.opacity(0.7))
+                            .buttonStyle(PressedButtonStyle())
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 16)

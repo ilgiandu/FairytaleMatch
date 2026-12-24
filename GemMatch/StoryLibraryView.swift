@@ -301,7 +301,7 @@ private struct FantasyShelfRow: View {
             }
             .offset(y: -6)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressedButtonStyle())
         .disabled(!isOpen)
         .accessibilityLabel(volume.title)
         .accessibilityHint(
@@ -542,6 +542,7 @@ struct StoryBookReaderView: View {
                     .frame(width: 46, height: 46)
                     .background(.black.opacity(0.35), in: Circle())
             }
+            .buttonStyle(PressedButtonStyle())
             .disabled(pageIndex <= 0)
             .accessibilityLabel(L10n.tr("library.a11y.prev_page"))
 
@@ -569,6 +570,7 @@ struct StoryBookReaderView: View {
                     .frame(width: 46, height: 46)
                     .background(.black.opacity(0.35), in: Circle())
             }
+            .buttonStyle(PressedButtonStyle())
             .disabled(pageIndex >= pages.count - 1)
             .accessibilityLabel(L10n.tr("library.a11y.next_page"))
         }

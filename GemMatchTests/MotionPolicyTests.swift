@@ -42,4 +42,43 @@ final class MotionPolicyTests: XCTestCase {
         XCTAssertEqual(MotionPolicy.boardScale(punching: true, reduceMotion: false), 0.978)
         XCTAssertNotNil(MotionPolicy.boardPunchAnimation(reduceMotion: false))
     }
+
+    func testButtonPressTokensStayCentralized() {
+        XCTAssertEqual(MotionPolicy.buttonPressedScale, 0.96)
+        XCTAssertEqual(MotionPolicy.buttonPressedBrightness, -0.04)
+        XCTAssertEqual(MotionPolicy.buttonPressSpringResponse, 0.22)
+        XCTAssertEqual(MotionPolicy.buttonPressSpringDamping, 0.7)
+        XCTAssertEqual(MotionPolicy.buttonPressReducedDuration, 0.12)
+    }
+
+    func testButtonPressScalesAndDimsWhenMotionIsAllowed() {
+        XCTAssertTrue(MotionPolicy.allowsButtonPressScale(reduceMotion: false))
+        XCTAssertEqual(
+            MotionPolicy.buttonPressScale(isPressed: true, reduceMotion: false),
+            0.96
+        )
+        XCTAssertEqual(MotionPolicy.buttonPressBrightness(isPressed: true), -0.04)
+        XCTAssertEqual(
+            MotionPolicy.buttonPressScale(isPressed: false, reduceMotion: false),
+            1
+        )
+        XCTAssertEqual(MotionPolicy.buttonPressBrightness(isPressed: false), 0)
+        XCTAssertNil(MotionPolicy.buttonPressAnimation(isPressed: true, reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.buttonPressAnimation(isPressed: false, reduceMotion: false))
+    }
+
+    func testReduceMotionKeepsButtonPressDimWithoutScaleOrBounce() {
+        XCTAssertFalse(MotionPolicy.allowsButtonPressScale(reduceMotion: true))
+        XCTAssertEqual(
+            MotionPolicy.buttonPressScale(isPressed: true, reduceMotion: true),
+            1
+        )
+        XCTAssertEqual(
+            MotionPolicy.buttonPressScale(isPressed: false, reduceMotion: true),
+            1
+        )
+        XCTAssertEqual(MotionPolicy.buttonPressBrightness(isPressed: true), -0.04)
+        XCTAssertNotNil(MotionPolicy.buttonPressAnimation(isPressed: true, reduceMotion: true))
+        XCTAssertNotNil(MotionPolicy.buttonPressAnimation(isPressed: false, reduceMotion: true))
+    }
 }
