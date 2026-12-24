@@ -40,6 +40,7 @@ final class MotionPolicyTests: XCTestCase {
         )
         XCTAssertTrue(MotionPolicy.allowsBoardPunch(reduceMotion: false))
         XCTAssertEqual(MotionPolicy.boardScale(punching: true, reduceMotion: false), 0.978)
+        XCTAssertEqual(MotionPolicy.boardScale(punching: true, combo: 1, reduceMotion: false), 0.978)
         XCTAssertNotNil(MotionPolicy.boardPunchAnimation(reduceMotion: false))
     }
 
@@ -492,6 +493,283 @@ final class MotionPolicyTests: XCTestCase {
         XCTAssertEqual(
             MotionPolicy.cascadePauseMilliseconds(280, reduceMotion: false, reduceMotionMinimum: 120),
             280
+        )
+    }
+
+    func testSpecialBirthTokensStayCentralized() {
+        XCTAssertEqual(MotionPolicy.specialBirthPopScale, 1.25)
+        XCTAssertEqual(MotionPolicy.specialBirthRingDuration, 0.38)
+        XCTAssertEqual(MotionPolicy.specialBirthDuration, 0.42)
+        XCTAssertLessThan(MotionPolicy.specialBirthDuration, 0.45)
+        XCTAssertEqual(MotionPolicy.specialBirthReduceMotionDuration, 0.30)
+        XCTAssertEqual(MotionPolicy.specialBirthZIndex, 5)
+        XCTAssertEqual(MotionPolicy.specialBirthEffectDuration(reduceMotion: false), 0.42)
+        XCTAssertEqual(MotionPolicy.specialBirthEffectDuration(reduceMotion: true), 0.30)
+    }
+
+    func testSpecialBirthPopsFlashesAndExpandsRingWhenMotionIsAllowed() {
+        XCTAssertTrue(MotionPolicy.allowsSpecialBirthPop(reduceMotion: false))
+        XCTAssertTrue(MotionPolicy.allowsSpecialBirthRingExpansion(reduceMotion: false))
+        XCTAssertTrue(MotionPolicy.allowsSpecialBirthFlash(reduceMotion: false))
+        XCTAssertFalse(MotionPolicy.showsSpecialBirthStaticHighlight(reduceMotion: false))
+        XCTAssertEqual(
+            MotionPolicy.specialBirthPopScale(isRising: true, reduceMotion: false),
+            1.25
+        )
+        XCTAssertEqual(
+            MotionPolicy.specialBirthPopScale(isRising: false, reduceMotion: false),
+            1
+        )
+        XCTAssertNotNil(MotionPolicy.specialBirthPopRiseAnimation(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.specialBirthPopSettleAnimation(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.specialBirthRingAnimation(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.specialBirthFlashAnimation(reduceMotion: false))
+    }
+
+    func testReduceMotionKeepsAStaticSpecialBirthHighlight() {
+        XCTAssertFalse(MotionPolicy.allowsSpecialBirthPop(reduceMotion: true))
+        XCTAssertFalse(MotionPolicy.allowsSpecialBirthRingExpansion(reduceMotion: true))
+        XCTAssertFalse(MotionPolicy.allowsSpecialBirthFlash(reduceMotion: true))
+        XCTAssertTrue(MotionPolicy.showsSpecialBirthStaticHighlight(reduceMotion: true))
+        XCTAssertEqual(
+            MotionPolicy.specialBirthPopScale(isRising: true, reduceMotion: true),
+            1
+        )
+        XCTAssertNil(MotionPolicy.specialBirthPopRiseAnimation(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.specialBirthPopSettleAnimation(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.specialBirthRingAnimation(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.specialBirthFlashAnimation(reduceMotion: true))
+        XCTAssertEqual(MotionPolicy.specialBirthEffectDuration(reduceMotion: true), 0.30)
+    }
+
+    func testSpecialActivationTokensStayCentralized() {
+        XCTAssertEqual(MotionPolicy.specialActivationDuration, 0.38)
+        XCTAssertEqual(MotionPolicy.specialActivationReduceMotionDuration, 0.30)
+        XCTAssertEqual(MotionPolicy.specialActivationBeamThickness, 0.5)
+        XCTAssertEqual(MotionPolicy.specialActivationZIndex, 4.5)
+        XCTAssertEqual(MotionPolicy.specialActivationEffectDuration(reduceMotion: false), 0.38)
+        XCTAssertEqual(MotionPolicy.specialActivationEffectDuration(reduceMotion: true), 0.30)
+        XCTAssertLessThan(MotionPolicy.specialActivationZIndex, MotionPolicy.specialBirthZIndex)
+    }
+
+    func testSpecialActivationBeamsAndRingsPlayWhenMotionIsAllowed() {
+        XCTAssertTrue(MotionPolicy.allowsSpecialActivationBeamMotion(reduceMotion: false))
+        XCTAssertTrue(MotionPolicy.allowsSpecialActivationRingExpansion(reduceMotion: false))
+        XCTAssertFalse(MotionPolicy.showsSpecialActivationStaticHighlight(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.specialActivationAnimation(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.specialActivationBombFlashAnimation(reduceMotion: false))
+        XCTAssertEqual(
+            MotionPolicy.specialActivationOpacity(eventCount: 1, reduceMotion: false),
+            MotionPolicy.specialActivationBaseOpacity,
+            accuracy: 0.0001
+        )
+    }
+
+    func testManySimultaneousActivationsLowerEachEffectOpacity() {
+        let single = MotionPolicy.specialActivationOpacity(eventCount: 1, reduceMotion: false)
+        let pair = MotionPolicy.specialActivationOpacity(eventCount: 2, reduceMotion: false)
+        let pack = MotionPolicy.specialActivationOpacity(eventCount: 5, reduceMotion: false)
+        XCTAssertGreaterThan(single, pair)
+        XCTAssertGreaterThan(pair, pack)
+        XCTAssertGreaterThanOrEqual(pack, MotionPolicy.specialActivationMinOpacity)
+        XCTAssertEqual(
+            MotionPolicy.specialActivationOpacity(eventCount: 0, reduceMotion: false),
+            single,
+            accuracy: 0.0001
+        )
+    }
+
+    func testReduceMotionKeepsAStaticSpecialActivationHighlight() {
+        XCTAssertFalse(MotionPolicy.allowsSpecialActivationBeamMotion(reduceMotion: true))
+        XCTAssertFalse(MotionPolicy.allowsSpecialActivationRingExpansion(reduceMotion: true))
+        XCTAssertTrue(MotionPolicy.showsSpecialActivationStaticHighlight(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.specialActivationAnimation(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.specialActivationBombFlashAnimation(reduceMotion: true))
+        XCTAssertEqual(MotionPolicy.specialActivationEffectDuration(reduceMotion: true), 0.30)
+        XCTAssertEqual(
+            MotionPolicy.specialActivationOpacity(eventCount: 1, reduceMotion: true),
+            MotionPolicy.specialActivationReduceMotionOpacity,
+            accuracy: 0.0001
+        )
+        XCTAssertLessThan(
+            MotionPolicy.specialActivationOpacity(eventCount: 5, reduceMotion: true),
+            MotionPolicy.specialActivationOpacity(eventCount: 1, reduceMotion: true)
+        )
+    }
+
+    func testObstacleHitTokensStayCentralized() {
+        XCTAssertEqual(MotionPolicy.obstacleHitDuration, 0.38)
+        XCTAssertEqual(MotionPolicy.obstacleHitReduceMotionDuration, 0.30)
+        XCTAssertEqual(MotionPolicy.obstacleHitZIndex, 4.2)
+        XCTAssertEqual(MotionPolicy.obstacleHitEffectDuration(reduceMotion: false), 0.38)
+        XCTAssertEqual(MotionPolicy.obstacleHitEffectDuration(reduceMotion: true), 0.30)
+        XCTAssertLessThan(MotionPolicy.obstacleHitZIndex, MotionPolicy.specialActivationZIndex)
+        XCTAssertLessThan(MotionPolicy.specialActivationZIndex, MotionPolicy.specialBirthZIndex)
+        XCTAssertGreaterThan(
+            MotionPolicy.obstacleHitStoneDestroyShakeAmplitude,
+            MotionPolicy.obstacleHitStoneShakeAmplitude
+        )
+    }
+
+    func testObstacleHitsShakeTrembleAndThrowFragmentsWhenMotionIsAllowed() {
+        XCTAssertTrue(MotionPolicy.allowsObstacleHitShake(reduceMotion: false))
+        XCTAssertTrue(MotionPolicy.allowsObstacleHitFragments(reduceMotion: false))
+        XCTAssertTrue(MotionPolicy.allowsObstacleHitTremble(reduceMotion: false))
+        XCTAssertFalse(MotionPolicy.showsObstacleHitStaticHighlight(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.obstacleHitAnimation(reduceMotion: false))
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitShakeAmplitude(kind: .ice, outcome: .damaged, reduceMotion: false),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitShakeAmplitude(kind: .chain, outcome: .broken, reduceMotion: false),
+            MotionPolicy.obstacleHitChainTrembleAmplitude
+        )
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitShakeAmplitude(kind: .stone, outcome: .damaged, reduceMotion: false),
+            MotionPolicy.obstacleHitStoneShakeAmplitude
+        )
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitShakeAmplitude(kind: .stone, outcome: .destroyed, reduceMotion: false),
+            MotionPolicy.obstacleHitStoneDestroyShakeAmplitude
+        )
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitShakeOffset(
+                progress: 0,
+                kind: .stone,
+                outcome: .damaged,
+                reduceMotion: false
+            ),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitOpacity(eventCount: 1, reduceMotion: false),
+            MotionPolicy.obstacleHitBaseOpacity,
+            accuracy: 0.0001
+        )
+    }
+
+    func testManySimultaneousObstacleHitsLowerEachEffectOpacity() {
+        let single = MotionPolicy.obstacleHitOpacity(eventCount: 1, reduceMotion: false)
+        let pair = MotionPolicy.obstacleHitOpacity(eventCount: 2, reduceMotion: false)
+        let pack = MotionPolicy.obstacleHitOpacity(eventCount: 6, reduceMotion: false)
+        XCTAssertGreaterThan(single, pair)
+        XCTAssertGreaterThan(pair, pack)
+        XCTAssertGreaterThanOrEqual(pack, MotionPolicy.obstacleHitMinOpacity)
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitOpacity(eventCount: 0, reduceMotion: false),
+            single,
+            accuracy: 0.0001
+        )
+    }
+
+    func testReduceMotionKeepsAStaticObstacleHitHighlight() {
+        XCTAssertFalse(MotionPolicy.allowsObstacleHitShake(reduceMotion: true))
+        XCTAssertFalse(MotionPolicy.allowsObstacleHitFragments(reduceMotion: true))
+        XCTAssertFalse(MotionPolicy.allowsObstacleHitTremble(reduceMotion: true))
+        XCTAssertTrue(MotionPolicy.showsObstacleHitStaticHighlight(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.obstacleHitAnimation(reduceMotion: true))
+        XCTAssertEqual(MotionPolicy.obstacleHitEffectDuration(reduceMotion: true), 0.30)
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitShakeAmplitude(kind: .stone, outcome: .destroyed, reduceMotion: true),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitShakeOffset(
+                progress: 0.2,
+                kind: .chain,
+                outcome: .resisted,
+                reduceMotion: true
+            ),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.obstacleHitOpacity(eventCount: 1, reduceMotion: true),
+            MotionPolicy.obstacleHitReduceMotionOpacity,
+            accuracy: 0.0001
+        )
+        XCTAssertLessThan(
+            MotionPolicy.obstacleHitOpacity(eventCount: 6, reduceMotion: true),
+            MotionPolicy.obstacleHitOpacity(eventCount: 1, reduceMotion: true)
+        )
+    }
+
+    func testComboBadgeScaleAndColorGrowUntilComboFive() {
+        XCTAssertFalse(MotionPolicy.showsComboBadge(combo: 1))
+        XCTAssertTrue(MotionPolicy.showsComboBadge(combo: 2))
+        XCTAssertEqual(MotionPolicy.comboBadgeScale(combo: 2, reduceMotion: false), 1.00)
+        XCTAssertEqual(MotionPolicy.comboBadgeScale(combo: 3, reduceMotion: false), 1.12)
+        XCTAssertEqual(MotionPolicy.comboBadgeScale(combo: 4, reduceMotion: false), 1.24)
+        XCTAssertEqual(MotionPolicy.comboBadgeScale(combo: 5, reduceMotion: false), 1.36)
+        XCTAssertEqual(MotionPolicy.comboBadgeScale(combo: 8, reduceMotion: false), 1.36)
+        XCTAssertEqual(MotionPolicy.comboBadgeTint(combo: 2), MotionPolicy.comboBadgeTintCombo2)
+        XCTAssertEqual(MotionPolicy.comboBadgeTint(combo: 3), MotionPolicy.comboBadgeTintCombo3)
+        XCTAssertEqual(MotionPolicy.comboBadgeTint(combo: 4), MotionPolicy.comboBadgeTintCombo4)
+        XCTAssertEqual(MotionPolicy.comboBadgeTint(combo: 5), MotionPolicy.comboBadgeTintCombo5)
+        XCTAssertEqual(MotionPolicy.comboBadgeTint(combo: 9), MotionPolicy.comboBadgeTintCombo5)
+        XCTAssertGreaterThan(MotionPolicy.comboBadgeTintCombo2.green, MotionPolicy.comboBadgeTintCombo3.green)
+        XCTAssertGreaterThan(MotionPolicy.comboBadgeTintCombo3.green, MotionPolicy.comboBadgeTintCombo4.green)
+        XCTAssertGreaterThan(MotionPolicy.comboBadgeTintCombo4.green, MotionPolicy.comboBadgeTintCombo5.green)
+        XCTAssertEqual(MotionPolicy.comboBadgeDuration, 0.65)
+        XCTAssertGreaterThan(MotionPolicy.comboBadgeZIndex, 6)
+    }
+
+    func testBoardPunchDeepensFromComboTwoToTheFloor() {
+        XCTAssertEqual(MotionPolicy.boardPunchScale(combo: 1), 0.978)
+        XCTAssertEqual(MotionPolicy.boardPunchScale(combo: 2), 0.97225, accuracy: 0.0001)
+        XCTAssertEqual(MotionPolicy.boardPunchScale(combo: 3), 0.9665, accuracy: 0.0001)
+        XCTAssertEqual(MotionPolicy.boardPunchScale(combo: 4), 0.96075, accuracy: 0.0001)
+        XCTAssertEqual(MotionPolicy.boardPunchScale(combo: 5), 0.955)
+        XCTAssertEqual(MotionPolicy.boardPunchScale(combo: 8), 0.955)
+        XCTAssertEqual(
+            MotionPolicy.boardScale(punching: true, combo: 5, reduceMotion: false),
+            0.955
+        )
+        XCTAssertLessThan(
+            MotionPolicy.boardPunchScale(combo: 2),
+            MotionPolicy.boardPunchScale(combo: 1)
+        )
+    }
+
+    func testComboPointsStaySmallerAtComboOne() {
+        XCTAssertEqual(MotionPolicy.comboPointsScale(combo: 1, reduceMotion: false), 0.86)
+        XCTAssertEqual(MotionPolicy.comboPointsScale(combo: 3, reduceMotion: false), 1)
+        XCTAssertEqual(MotionPolicy.comboPointsOpacity(combo: 1), 0.72)
+        XCTAssertEqual(MotionPolicy.comboPointsOpacity(combo: 2), 1)
+        XCTAssertEqual(MotionPolicy.comboPointsFontSize(combo: 1, reduceMotion: false), 13)
+        XCTAssertEqual(MotionPolicy.comboPointsFontSize(combo: 4, reduceMotion: false), 16)
+    }
+
+    func testReduceMotionKeepsComboFeedbackOnAFadeWithoutPopRiseOrPunch() {
+        XCTAssertFalse(MotionPolicy.allowsComboBadgePop(reduceMotion: true))
+        XCTAssertFalse(MotionPolicy.allowsComboBadgeRise(reduceMotion: true))
+        XCTAssertFalse(MotionPolicy.allowsComboPointsRise(reduceMotion: true))
+        XCTAssertNil(MotionPolicy.comboBadgePopAnimation(reduceMotion: true))
+        XCTAssertEqual(MotionPolicy.comboBadgeScale(combo: 2, reduceMotion: true), 1)
+        XCTAssertEqual(MotionPolicy.comboBadgeScale(combo: 5, reduceMotion: true), 1)
+        XCTAssertEqual(MotionPolicy.comboPointsScale(combo: 1, reduceMotion: true), 1)
+        XCTAssertEqual(MotionPolicy.comboPointsScale(combo: 5, reduceMotion: true), 1)
+        XCTAssertEqual(MotionPolicy.comboPointsFontSize(combo: 1, reduceMotion: true), 16)
+        XCTAssertEqual(MotionPolicy.comboBadgeExitOffset(reduceMotion: true), 0)
+        XCTAssertEqual(MotionPolicy.comboPointsExitOffset(reduceMotion: true), 0)
+        XCTAssertEqual(MotionPolicy.boardScale(punching: true, combo: 5, reduceMotion: true), 1)
+        XCTAssertEqual(MotionPolicy.comboBadgeTint(combo: 5), MotionPolicy.comboBadgeTintCombo5)
+        XCTAssertEqual(
+            MotionPolicy.comboBadgeHoldDuration(reduceMotion: true),
+            MotionPolicy.comboBadgeDuration - MotionPolicy.comboBadgeFadeDuration
+        )
+    }
+
+    func testNormalMotionPopsAndLiftsTheComboBadge() {
+        XCTAssertTrue(MotionPolicy.allowsComboBadgePop(reduceMotion: false))
+        XCTAssertTrue(MotionPolicy.allowsComboBadgeRise(reduceMotion: false))
+        XCTAssertTrue(MotionPolicy.allowsComboPointsRise(reduceMotion: false))
+        XCTAssertNotNil(MotionPolicy.comboBadgePopAnimation(reduceMotion: false))
+        XCTAssertEqual(MotionPolicy.comboBadgeExitOffset(reduceMotion: false), -8)
+        XCTAssertEqual(MotionPolicy.comboPointsExitOffset(reduceMotion: false), -14)
+        XCTAssertEqual(
+            MotionPolicy.comboBadgeHoldDuration(reduceMotion: false),
+            MotionPolicy.comboBadgeDuration - MotionPolicy.comboBadgeExitDuration
         )
     }
 }

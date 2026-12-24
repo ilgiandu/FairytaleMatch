@@ -6,8 +6,21 @@ struct GameBoardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var bursts: [MatchBurstEvent] = []
     @State private var punch = false
+    @State private var punchCombo = 1
+    @State private var punchGeneration = 0
     @State private var dragSession: BoardDragSession?
     @State private var suppressBoardPositionAnimation = false
+    @State private var birthingSpecialIDs: Set<UUID> = []
+    @State private var birthHoldGeneration = 0
+    @State private var activationEffects: [SpecialActivationEvent] = []
+    @State private var activationGeneration = 0
+    @State private var obstacleHitEffects: [ObstacleHitEvent] = []
+    @State private var obstacleHitGeneration = 0
+    @State private var comboBadgeCombo: Int?
+    @State private var cascadePointsValue: Int?
+    @State private var cascadePointsCombo = 1
+    @State private var cascadeFeedbackToken = 0
+    @State private var cascadeFeedbackGeneration = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -35,6 +48,13 @@ struct GameBoardView: View {
                     if case .stone(let remaining) = game.obstacle(at: position) {
                         StoneCellView(remaining: remaining, theme: boardTheme)
                             .frame(width: layout.cell, height: layout.cell)
+                            .modifier(
+                                ObstacleHitShakeModifier(
+                                    event: obstacleHitEffects.first { $0.position == position && $0.kind == .stone },
+                                    token: game.lastObstacleHitToken,
+                                    reduceMotion: reduceMotion
+                                )
+                            )
                             .position(layout.center(for: position))
                     }
                 }
@@ -47,9 +67,11 @@ struct GameBoardView: View {
                         obstacle: game.obstacle(at: tile.position),
                         isSelected: game.selected == tile.position || isDragLifted,
                         isHinted: !game.isReshuffling && game.hintPositions.contains(tile.position),
-                        isClearing: game.clearingIDs.contains(tile.id),
+                        isClearing: game.clearingIDs.contains(tile.id) && !birthingSpecialIDs.contains(tile.id),
                         isRejected: game.rejectedPositions.contains(tile.position),
                         rejectionToken: game.rejectionToken,
+                        isNewlyCreatedSpecial: game.lastCreatedSpecialIDs.contains(tile.id),
+                        createdSpecialToken: game.lastCreatedSpecialToken,
                         reduceMotion: reduceMotion
                     )
                     .frame(width: layout.cell, height: layout.cell)
@@ -60,12 +82,47 @@ struct GameBoardView: View {
                     .gesture(tileGesture(for: tile, cell: layout.cell, step: layout.step))
                 }
 
+                ForEach(obstacleHitEffects) { event in
+                    ObstacleHitEffectView(
+                        event: event,
+                        cell: layout.cell,
+                        opacity: MotionPolicy.obstacleHitOpacity(
+                            eventCount: obstacleHitEffects.count,
+                            reduceMotion: reduceMotion
+                        ),
+                        reduceMotion: reduceMotion
+                    )
+                    .frame(width: layout.cell, height: layout.cell)
+                    .position(layout.center(for: event.position))
+                    .zIndex(MotionPolicy.obstacleHitZIndex)
+                    .allowsHitTesting(false)
+                }
+
+                ForEach(activationEffects) { event in
+                    SpecialActivationEffectView(
+                        event: event,
+                        layout: layout,
+                        color: event.kind.swatchColor(theme: boardTheme),
+                        opacity: MotionPolicy.specialActivationOpacity(
+                            eventCount: activationEffects.count,
+                            reduceMotion: reduceMotion
+                        ),
+                        reduceMotion: reduceMotion
+                    )
+                    .zIndex(MotionPolicy.specialActivationZIndex)
+                    .allowsHitTesting(false)
+                }
+
                 ForEach(bursts) { burst in
                     MatchBurstView(event: burst, cell: layout.cell)
                         .frame(width: layout.cell * 2.6, height: layout.cell * 2.6)
                         .position(layout.center(for: burst.grid))
                         .zIndex(6)
                 }
+
+                cascadeComboOverlay(layout: layout)
+                    .zIndex(MotionPolicy.comboBadgeZIndex)
+                    .allowsHitTesting(false)
 
                 if game.isReshuffling {
                     reshuffleOverlay
@@ -75,10 +132,29 @@ struct GameBoardView: View {
             }
             .coordinateSpace(name: "board")
             .clipped()
-            .scaleEffect(MotionPolicy.boardScale(punching: punch, reduceMotion: reduceMotion))
+            .scaleEffect(
+                MotionPolicy.boardScale(
+                    punching: punch,
+                    combo: punchCombo,
+                    reduceMotion: reduceMotion
+                )
+            )
             .animation(MotionPolicy.boardPunchAnimation(reduceMotion: reduceMotion), value: punch)
+            .animation(MotionPolicy.boardPunchAnimation(reduceMotion: reduceMotion), value: punchCombo)
             .onChange(of: game.clearingIDs) { old, new in
                 spawnBursts(added: new.subtracting(old))
+            }
+            .onChange(of: game.lastCascadeToken) { _, token in
+                presentCascadeFeedback(token: token)
+            }
+            .onChange(of: game.lastCreatedSpecialToken) { _, token in
+                holdBirthingSpecials(token: token)
+            }
+            .onChange(of: game.lastActivatedSpecialToken) { _, token in
+                presentActivations(token: token)
+            }
+            .onChange(of: game.lastObstacleHitToken) { _, token in
+                presentObstacleHits(token: token)
             }
             .onChange(of: positionsSignature) { _, _ in
                 finishCommittedDragIfModelCaughtUp()
@@ -251,7 +327,7 @@ struct GameBoardView: View {
             }
             return "s:\(pos.row),\(pos.col),\(rem)"
         }.joined(separator: "|")
-        return gems + "#" + stones + "#spawn:\(game.lastSpawnToken)"
+        return gems + "#" + stones + "#spawn:\(game.lastSpawnToken)#birth:\(game.lastCreatedSpecialToken)#hit:\(game.lastObstacleHitToken)"
     }
 
     /// Cascade refills insert above their final cell and ride the same board spring as falling gems.
@@ -286,15 +362,10 @@ struct GameBoardView: View {
 
     private func spawnBursts(added: Set<UUID>) {
         guard !added.isEmpty else { return }
-        if MotionPolicy.allowsBoardPunch(reduceMotion: reduceMotion) {
-            punch = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + MotionPolicy.boardPunchHold) {
-                punch = false
-            }
-        }
 
         var spawned: [MatchBurstEvent] = []
         for tile in game.tiles where added.contains(tile.id) {
+            guard !birthingSpecialIDs.contains(tile.id) else { continue }
             let event = MatchBurstEvent(
                 grid: tile.position,
                 color: tile.kind.swatchColor(theme: boardTheme),
@@ -524,9 +595,118 @@ struct GameBoardView: View {
 
     private func gemZIndex(for tile: GemTile, isDragLifted: Bool) -> Double {
         if isDragLifted { return 4 }
+        if birthingSpecialIDs.contains(tile.id) { return MotionPolicy.specialBirthZIndex }
         if dragSession?.neighborID == tile.id { return 3 }
         if game.selected == tile.position || game.hintPositions.contains(tile.position) { return 2 }
         return 1
+    }
+
+    /// Keep the newborn special above its neighbors for the birth window, then release the lift.
+    private func holdBirthingSpecials(token: Int) {
+        birthHoldGeneration += 1
+        let generation = birthHoldGeneration
+        guard token > 0 else {
+            birthingSpecialIDs = []
+            return
+        }
+        birthingSpecialIDs = game.lastCreatedSpecialIDs
+        let hold = MotionPolicy.specialBirthEffectDuration(reduceMotion: reduceMotion)
+        DispatchQueue.main.asyncAfter(deadline: .now() + hold) {
+            guard generation == birthHoldGeneration else { return }
+            birthingSpecialIDs = []
+        }
+    }
+
+    /// Play the latest activation batch above the gems, then clear it after the effect window.
+    private func presentActivations(token: Int) {
+        activationGeneration += 1
+        let generation = activationGeneration
+        guard token > 0 else {
+            activationEffects = []
+            return
+        }
+        activationEffects = game.lastActivatedSpecials
+        let duration = MotionPolicy.specialActivationEffectDuration(reduceMotion: reduceMotion)
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+            guard generation == activationGeneration else { return }
+            activationEffects = []
+        }
+    }
+
+    /// Show the latest cascade combo and points at the top of the board, and punch with that combo.
+    private func presentCascadeFeedback(token: Int) {
+        cascadeFeedbackGeneration += 1
+        let generation = cascadeFeedbackGeneration
+        punchGeneration += 1
+        let currentPunch = punchGeneration
+
+        guard token > 0 else {
+            comboBadgeCombo = nil
+            cascadePointsValue = nil
+            cascadeFeedbackToken = 0
+            punch = false
+            punchCombo = 1
+            return
+        }
+
+        let combo = max(game.lastCascadeCombo, 1)
+        let points = game.lastCascadePoints
+        cascadeFeedbackToken = token
+        cascadePointsCombo = combo
+        cascadePointsValue = points > 0 ? points : nil
+        comboBadgeCombo = MotionPolicy.showsComboBadge(combo: combo) ? combo : nil
+
+        if MotionPolicy.allowsBoardPunch(reduceMotion: reduceMotion) {
+            punchCombo = combo
+            punch = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + MotionPolicy.boardPunchHold) {
+                guard currentPunch == punchGeneration else { return }
+                punch = false
+            }
+        }
+
+        let duration = MotionPolicy.comboBadgeDuration
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+            guard generation == cascadeFeedbackGeneration else { return }
+            comboBadgeCombo = nil
+            cascadePointsValue = nil
+        }
+    }
+
+    @ViewBuilder
+    private func cascadeComboOverlay(layout: BoardLayoutMetrics) -> some View {
+        VStack(spacing: 4) {
+            if let combo = comboBadgeCombo {
+                ComboBadgeView(combo: combo, reduceMotion: reduceMotion)
+                    .id("combo-badge-\(cascadeFeedbackToken)")
+            }
+            if let points = cascadePointsValue {
+                CascadePointsView(
+                    points: points,
+                    combo: cascadePointsCombo,
+                    reduceMotion: reduceMotion
+                )
+                .id("cascade-points-\(cascadeFeedbackToken)")
+            }
+        }
+        .padding(.top, max(10, layout.inset * 0.45))
+        .frame(width: layout.size.width, height: layout.size.height, alignment: .top)
+    }
+
+    /// Play the latest obstacle-hit batch on the struck cells, then clear it after the effect window.
+    private func presentObstacleHits(token: Int) {
+        obstacleHitGeneration += 1
+        let generation = obstacleHitGeneration
+        guard token > 0 else {
+            obstacleHitEffects = []
+            return
+        }
+        obstacleHitEffects = game.lastObstacleHits
+        let duration = MotionPolicy.obstacleHitEffectDuration(reduceMotion: reduceMotion)
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+            guard generation == obstacleHitGeneration else { return }
+            obstacleHitEffects = []
+        }
     }
 
     private func dragOffset(for tile: GemTile, cell: CGFloat, step: CGFloat) -> CGSize {
@@ -633,6 +813,551 @@ private struct BoardLayoutMetrics {
             x: origin.x + CGFloat(position.col) * (cell + spacing) + cell / 2,
             y: origin.y + CGFloat(position.row) * (cell + spacing) + cell / 2
         )
+    }
+
+    var gridWidth: CGFloat {
+        CGFloat(cols) * cell + CGFloat(max(cols - 1, 0)) * spacing
+    }
+
+    var gridHeight: CGFloat {
+        CGFloat(rows) * cell + CGFloat(max(rows - 1, 0)) * spacing
+    }
+
+    var gridCenter: CGPoint {
+        CGPoint(
+            x: origin.x + gridWidth / 2,
+            y: origin.y + gridHeight / 2
+        )
+    }
+
+    func bombAreaSize() -> CGFloat {
+        cell * 3 + spacing * 2
+    }
+}
+
+/// Stripe beam or bomb ring that shows which cells a special just cleared.
+private struct SpecialActivationEffectView: View {
+    let event: SpecialActivationEvent
+    let layout: BoardLayoutMetrics
+    let color: Color
+    let opacity: Double
+    let reduceMotion: Bool
+
+    @State private var progress: CGFloat = 0
+    @State private var flashOpacity: Double = 0
+
+    var body: some View {
+        ZStack {
+            if MotionPolicy.showsSpecialActivationStaticHighlight(reduceMotion: reduceMotion) {
+                staticHighlight
+            } else {
+                switch event.special {
+                case .stripeRow:
+                    stripeBeam(vertical: false)
+                case .stripeCol:
+                    stripeBeam(vertical: true)
+                case .bomb:
+                    bombEffect
+                case .none:
+                    EmptyView()
+                }
+            }
+        }
+        .frame(width: layout.size.width, height: layout.size.height)
+        .allowsHitTesting(false)
+        .onAppear {
+            startEffect()
+        }
+    }
+
+    @ViewBuilder
+    private var staticHighlight: some View {
+        switch event.special {
+        case .stripeRow:
+            highlightBand(vertical: false)
+        case .stripeCol:
+            highlightBand(vertical: true)
+        case .bomb:
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(color.opacity(opacity))
+                .frame(width: layout.bombAreaSize(), height: layout.bombAreaSize())
+                .position(layout.center(for: event.position))
+        case .none:
+            EmptyView()
+        }
+    }
+
+    private func highlightBand(vertical: Bool) -> some View {
+        let rowCenter = layout.center(for: GridPosition(row: event.position.row, col: 0))
+        let colCenter = layout.center(for: GridPosition(row: 0, col: event.position.col))
+        return RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(color.opacity(opacity))
+            .frame(
+                width: vertical ? layout.cell : layout.gridWidth,
+                height: vertical ? layout.gridHeight : layout.cell
+            )
+            .position(
+                x: vertical ? colCenter.x : layout.gridCenter.x,
+                y: vertical ? layout.gridCenter.y : rowCenter.y
+            )
+    }
+
+    private func stripeBeam(vertical: Bool) -> some View {
+        let thickness = layout.cell * MotionPolicy.specialActivationBeamThickness
+        let thinned = thickness * (
+            1 - progress * (1 - MotionPolicy.specialActivationBeamThinScale)
+        )
+        let rowCenter = layout.center(for: GridPosition(row: event.position.row, col: 0))
+        let colCenter = layout.center(for: GridPosition(row: 0, col: event.position.col))
+        return Capsule()
+            .fill(
+                LinearGradient(
+                    colors: [.white, color],
+                    startPoint: vertical ? .top : .leading,
+                    endPoint: vertical ? .bottom : .trailing
+                )
+            )
+            .frame(
+                width: vertical ? thinned : layout.gridWidth,
+                height: vertical ? layout.gridHeight : thinned
+            )
+            .opacity(opacity * Double(1 - progress))
+            .blendMode(.plusLighter)
+            .position(
+                x: vertical ? colCenter.x : layout.gridCenter.x,
+                y: vertical ? layout.gridCenter.y : rowCenter.y
+            )
+    }
+
+    private var bombEffect: some View {
+        let area = layout.bombAreaSize()
+        let ringScale = MotionPolicy.specialActivationBombRingStartScale
+            + (1 - MotionPolicy.specialActivationBombRingStartScale) * progress
+        return ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white.opacity(flashOpacity * opacity))
+                .frame(width: area, height: area)
+                .blendMode(.plusLighter)
+
+            Circle()
+                .stroke(
+                    LinearGradient(
+                        colors: [.white, color],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 3.2
+                )
+                .frame(width: area, height: area)
+                .scaleEffect(ringScale)
+                .opacity(opacity * Double(1 - progress))
+        }
+        .position(layout.center(for: event.position))
+    }
+
+    private func startEffect() {
+        progress = 0
+        flashOpacity = 0
+        if MotionPolicy.showsSpecialActivationStaticHighlight(reduceMotion: reduceMotion) {
+            return
+        }
+        if event.special == .bomb {
+            flashOpacity = MotionPolicy.specialActivationBombFlashPeakOpacity
+            if let flash = MotionPolicy.specialActivationBombFlashAnimation(reduceMotion: reduceMotion) {
+                withAnimation(flash) {
+                    flashOpacity = 0
+                }
+            }
+        }
+        if let animation = MotionPolicy.specialActivationAnimation(reduceMotion: reduceMotion) {
+            withAnimation(animation) {
+                progress = 1
+            }
+        }
+    }
+}
+
+/// Overlay on the struck cell so the hit stays readable after ice, chain, or stone art changes.
+private struct ObstacleHitEffectView: View {
+    let event: ObstacleHitEvent
+    let cell: CGFloat
+    let opacity: Double
+    let reduceMotion: Bool
+
+    @State private var progress: CGFloat = 0
+    @State private var flashOpacity: Double = 0
+
+    var body: some View {
+        ZStack {
+            if MotionPolicy.showsObstacleHitStaticHighlight(reduceMotion: reduceMotion) {
+                staticHighlight
+            } else {
+                animatedEffect
+            }
+        }
+        .allowsHitTesting(false)
+        .onAppear {
+            startEffect()
+        }
+    }
+
+    private var staticHighlight: some View {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(highlightColor.opacity(opacity * 0.42))
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(highlightColor.opacity(opacity), lineWidth: 2.4)
+            }
+            .padding(1.5)
+    }
+
+    @ViewBuilder
+    private var animatedEffect: some View {
+        switch (event.kind, event.outcome) {
+        case (.ice, .damaged):
+            iceEffect(broken: false)
+        case (.ice, .broken):
+            iceEffect(broken: true)
+        case (.chain, .broken):
+            chainEffect(broken: true)
+        case (.chain, .resisted):
+            chainEffect(broken: false)
+        case (.stone, .destroyed):
+            stoneEffect(destroyed: true)
+        case (.stone, _):
+            stoneEffect(destroyed: false)
+        default:
+            EmptyView()
+        }
+    }
+
+    private func iceEffect(broken: Bool) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(red: 0.62, green: 0.88, blue: 1.0).opacity(flashOpacity * opacity))
+                .blendMode(.plusLighter)
+                .padding(2)
+
+            IceCrackShape(broken: broken)
+                .stroke(
+                    Color.white.opacity(opacity * (broken ? 0.95 : 0.78)),
+                    style: StrokeStyle(lineWidth: broken ? 1.7 : 1.15, lineCap: .round, lineJoin: .round)
+                )
+                .padding(cell * 0.16)
+                .opacity(Double(min(1, progress * 3)))
+
+            if broken, MotionPolicy.allowsObstacleHitFragments(reduceMotion: reduceMotion) {
+                fragments(
+                    count: 5,
+                    color: Color(red: 0.78, green: 0.94, blue: 1.0),
+                    travel: cell * MotionPolicy.obstacleHitFragmentTravel
+                )
+            }
+        }
+        .opacity(broken ? Double(1 - progress * 0.35) : 1)
+    }
+
+    private func chainEffect(broken: Bool) -> some View {
+        let tremble = MotionPolicy.obstacleHitShakeOffset(
+            progress: progress,
+            kind: .chain,
+            outcome: event.outcome,
+            reduceMotion: reduceMotion
+        )
+        return ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white.opacity(flashOpacity * opacity * 0.7))
+                .blendMode(.plusLighter)
+                .padding(2)
+
+            ChainHitGlyph()
+                .stroke(
+                    Color(red: 0.86, green: 0.88, blue: 0.92).opacity(opacity),
+                    style: StrokeStyle(lineWidth: 2.1, lineCap: .round)
+                )
+                .padding(cell * 0.18)
+                .offset(x: tremble)
+                .opacity(broken ? Double(1 - progress) : Double(1 - progress * 0.15))
+        }
+    }
+
+    private func stoneEffect(destroyed: Bool) -> some View {
+        let shake = MotionPolicy.obstacleHitShakeOffset(
+            progress: progress,
+            kind: .stone,
+            outcome: event.outcome,
+            reduceMotion: reduceMotion
+        )
+        return ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(red: 0.72, green: 0.64, blue: 0.52).opacity(flashOpacity * opacity))
+                .padding(2)
+
+            dustPuffs(destroyed: destroyed)
+                .offset(x: shake)
+
+            if destroyed, MotionPolicy.allowsObstacleHitFragments(reduceMotion: reduceMotion) {
+                fragments(
+                    count: 6,
+                    color: Color(red: 0.62, green: 0.56, blue: 0.48),
+                    travel: cell * (MotionPolicy.obstacleHitFragmentTravel + 0.08)
+                )
+            }
+        }
+        .offset(x: shake)
+    }
+
+    private func fragments(count: Int, color: Color, travel: CGFloat) -> some View {
+        ForEach(0..<count, id: \.self) { index in
+            let angle = (Double(index) / Double(count)) * .pi * 2 + 0.4
+            RoundedRectangle(cornerRadius: 0.8, style: .continuous)
+                .fill(color.opacity(opacity))
+                .frame(width: cell * 0.09, height: cell * 0.13)
+                .rotationEffect(.radians(angle))
+                .offset(
+                    x: progress * travel * CGFloat(cos(angle)),
+                    y: progress * travel * CGFloat(sin(angle))
+                )
+                .opacity(Double(1 - progress))
+        }
+    }
+
+    private func dustPuffs(destroyed: Bool) -> some View {
+        let count = destroyed ? 5 : 3
+        return ForEach(0..<count, id: \.self) { index in
+            let angle = (Double(index) / Double(count)) * .pi * 2
+            Circle()
+                .fill(Color(red: 0.78, green: 0.72, blue: 0.62).opacity(opacity * 0.7))
+                .frame(width: cell * (destroyed ? 0.22 : 0.16), height: cell * (destroyed ? 0.22 : 0.16))
+                .offset(
+                    x: progress * cell * 0.18 * CGFloat(cos(angle)),
+                    y: progress * cell * 0.18 * CGFloat(sin(angle))
+                )
+                .opacity(Double(max(0, 0.85 - progress)))
+        }
+    }
+
+    private var highlightColor: Color {
+        switch event.kind {
+        case .ice:
+            return Color(red: 0.55, green: 0.86, blue: 1.0)
+        case .chain:
+            return Color(red: 0.82, green: 0.84, blue: 0.90)
+        case .stone:
+            return Color(red: 0.78, green: 0.62, blue: 0.42)
+        }
+    }
+
+    private func startEffect() {
+        progress = 0
+        flashOpacity = 0
+        if MotionPolicy.showsObstacleHitStaticHighlight(reduceMotion: reduceMotion) {
+            return
+        }
+        flashOpacity = event.kind == .stone ? 0.55 : 0.62
+        if let animation = MotionPolicy.obstacleHitAnimation(reduceMotion: reduceMotion) {
+            withAnimation(animation) {
+                progress = 1
+                flashOpacity = 0
+            }
+        }
+    }
+}
+
+private struct IceCrackShape: Shape {
+    let broken: Bool
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let w = rect.width
+        let h = rect.height
+        path.move(to: CGPoint(x: w * 0.18, y: h * 0.22))
+        path.addLine(to: CGPoint(x: w * 0.46, y: h * 0.48))
+        path.addLine(to: CGPoint(x: w * 0.38, y: h * 0.78))
+        path.move(to: CGPoint(x: w * 0.46, y: h * 0.48))
+        path.addLine(to: CGPoint(x: w * 0.78, y: h * 0.34))
+        if broken {
+            path.move(to: CGPoint(x: w * 0.22, y: h * 0.62))
+            path.addLine(to: CGPoint(x: w * 0.52, y: h * 0.56))
+            path.addLine(to: CGPoint(x: w * 0.74, y: h * 0.80))
+            path.move(to: CGPoint(x: w * 0.58, y: h * 0.18))
+            path.addLine(to: CGPoint(x: w * 0.50, y: h * 0.44))
+        }
+        return path
+    }
+}
+
+private struct ChainHitGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let link = min(rect.width, rect.height) * 0.28
+        let centers = [
+            CGPoint(x: rect.midX - link * 0.7, y: rect.midY - link * 0.15),
+            CGPoint(x: rect.midX + link * 0.15, y: rect.midY + link * 0.2),
+            CGPoint(x: rect.midX + link * 0.85, y: rect.midY - link * 0.05)
+        ]
+        for center in centers {
+            path.addRoundedRect(
+                in: CGRect(x: center.x - link * 0.42, y: center.y - link * 0.28, width: link * 0.84, height: link * 0.56),
+                cornerSize: CGSize(width: link * 0.28, height: link * 0.28)
+            )
+        }
+        return path
+    }
+}
+
+/// Horizontal shake for a surviving stone cell. Reduce Motion keeps the cell still.
+private struct ObstacleHitShakeModifier: ViewModifier {
+    let event: ObstacleHitEvent?
+    let token: Int
+    let reduceMotion: Bool
+    @State private var progress: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .offset(
+                x: event.map {
+                    MotionPolicy.obstacleHitShakeOffset(
+                        progress: progress,
+                        kind: $0.kind,
+                        outcome: $0.outcome,
+                        reduceMotion: reduceMotion
+                    )
+                } ?? 0
+            )
+            .onChange(of: token) { _, _ in
+                playShakeIfNeeded()
+            }
+            .onAppear {
+                playShakeIfNeeded()
+            }
+    }
+
+    private func playShakeIfNeeded() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            progress = 0
+        }
+        guard event != nil, let animation = MotionPolicy.obstacleHitAnimation(reduceMotion: reduceMotion) else {
+            return
+        }
+        withAnimation(animation) {
+            progress = 1
+        }
+    }
+}
+
+/// Combo badge at the top of the board. A new token remounts the view so the pop retriggers.
+private struct ComboBadgeView: View {
+    let combo: Int
+    let reduceMotion: Bool
+
+    @State private var appeared = false
+    @State private var exiting = false
+
+    var body: some View {
+        Text(L10n.trf("game.combo.badge", combo))
+            .font(.system(size: MotionPolicy.comboBadgeFontSize, weight: .black, design: .rounded))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(
+                Capsule()
+                    .fill(MotionPolicy.comboBadgeColor(combo: combo).opacity(0.92))
+            )
+            .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
+            .scaleEffect(badgeScale)
+            .offset(y: exiting ? MotionPolicy.comboBadgeExitOffset(reduceMotion: reduceMotion) : 0)
+            .opacity(badgeOpacity)
+            .accessibilityLabel(L10n.trf("game.combo.badge", combo))
+            .onAppear {
+                play()
+            }
+    }
+
+    private var badgeScale: CGFloat {
+        let rest = MotionPolicy.comboBadgeScale(combo: combo, reduceMotion: reduceMotion)
+        guard MotionPolicy.allowsComboBadgePop(reduceMotion: reduceMotion) else { return rest }
+        return appeared ? rest : rest * MotionPolicy.comboBadgePopStartScale
+    }
+
+    private var badgeOpacity: Double {
+        if exiting { return 0 }
+        if MotionPolicy.allowsComboBadgePop(reduceMotion: reduceMotion) {
+            return appeared ? 1 : 0.2
+        }
+        return appeared ? 1 : 0
+    }
+
+    private func play() {
+        appeared = false
+        exiting = false
+        if let pop = MotionPolicy.comboBadgePopAnimation(reduceMotion: reduceMotion) {
+            withAnimation(pop) {
+                appeared = true
+            }
+        } else {
+            withAnimation(MotionPolicy.comboBadgeFadeAnimation(reduceMotion: true)) {
+                appeared = true
+            }
+        }
+
+        let hold = MotionPolicy.comboBadgeHoldDuration(reduceMotion: reduceMotion)
+        DispatchQueue.main.asyncAfter(deadline: .now() + hold) {
+            withAnimation(MotionPolicy.comboBadgeFadeAnimation(reduceMotion: reduceMotion)) {
+                exiting = true
+            }
+        }
+    }
+}
+
+/// Floating cascade points. Combo 1 stays smaller and quieter than later combos.
+private struct CascadePointsView: View {
+    let points: Int
+    let combo: Int
+    let reduceMotion: Bool
+
+    @State private var appeared = false
+    @State private var exiting = false
+
+    var body: some View {
+        Text("+\(points)")
+            .font(
+                .system(
+                    size: MotionPolicy.comboPointsFontSize(combo: combo, reduceMotion: reduceMotion),
+                    weight: combo <= 1 ? .bold : .black,
+                    design: .rounded
+                )
+            )
+            .foregroundStyle(.white.opacity(MotionPolicy.comboPointsOpacity(combo: combo)))
+            .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
+            .scaleEffect(MotionPolicy.comboPointsScale(combo: combo, reduceMotion: reduceMotion))
+            .offset(y: exiting ? MotionPolicy.comboPointsExitOffset(reduceMotion: reduceMotion) : 0)
+            .opacity(pointsOpacity)
+            .onAppear {
+                play()
+            }
+    }
+
+    private var pointsOpacity: Double {
+        if exiting { return 0 }
+        return appeared ? 1 : 0
+    }
+
+    private func play() {
+        appeared = false
+        exiting = false
+        withAnimation(MotionPolicy.comboBadgeFadeAnimation(reduceMotion: reduceMotion)) {
+            appeared = true
+        }
+
+        let hold = MotionPolicy.comboBadgeHoldDuration(reduceMotion: reduceMotion)
+        DispatchQueue.main.asyncAfter(deadline: .now() + hold) {
+            withAnimation(MotionPolicy.comboBadgeFadeAnimation(reduceMotion: reduceMotion)) {
+                exiting = true
+            }
+        }
     }
 }
 

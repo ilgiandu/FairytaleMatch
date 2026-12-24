@@ -2317,6 +2317,23 @@
         }
       }
     },
+    "game.combo.badge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combo ×%d"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combo ×%d"
+          }
+        }
+      }
+    },
     "game.msg.combo": {
       "extractionState": "manual",
       "localizations": {

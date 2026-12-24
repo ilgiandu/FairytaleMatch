@@ -9,8 +9,11 @@ struct GemCellView: View {
     let isClearing: Bool
     var isRejected: Bool = false
     var rejectionToken: Int = 0
+    var isNewlyCreatedSpecial: Bool = false
+    var createdSpecialToken: Int = 0
     var reduceMotion: Bool = false
     @Environment(\.boardTheme) private var boardTheme
+    @State private var isPlayingBirthEffect = false
 
     var body: some View {
         ZStack {
@@ -44,17 +47,36 @@ struct GemCellView: View {
             }
         }
         .scaleEffect(restScale)
-        .modifier(ClearPopModifier(isClearing: isClearing, flash: glow))
-        .rotationEffect(.degrees(isClearing ? 12 : 0))
-        .modifier(HintPulseModifier(isActive: isHinted && !isClearing, reduceMotion: reduceMotion))
         .modifier(
-            InvalidSwapRejectModifier(
-                isRejected: isRejected && !isClearing,
-                rejectionToken: rejectionToken,
+            SpecialBirthModifier(
+                isNewlyCreated: isNewlyCreatedSpecial,
+                token: createdSpecialToken,
                 reduceMotion: reduceMotion,
-                cornerRadius: boardTheme == .marineRelics || boardTheme == .gems ? 10 : 14
+                glow: glow,
+                cornerRadius: cellCornerRadius,
+                isPlaying: $isPlayingBirthEffect
             )
         )
+        .modifier(ClearPopModifier(isClearing: showsClearingMotion, flash: glow))
+        .rotationEffect(.degrees(showsClearingMotion ? 12 : 0))
+        .modifier(HintPulseModifier(isActive: isHinted && !showsClearingMotion, reduceMotion: reduceMotion))
+        .modifier(
+            InvalidSwapRejectModifier(
+                isRejected: isRejected && !showsClearingMotion,
+                rejectionToken: rejectionToken,
+                reduceMotion: reduceMotion,
+                cornerRadius: cellCornerRadius
+            )
+        )
+    }
+
+    private var cellCornerRadius: CGFloat {
+        boardTheme == .marineRelics || boardTheme == .gems ? 10 : 14
+    }
+
+    /// Birth motion wins over a clear flag that arrives in the same step.
+    private var showsClearingMotion: Bool {
+        isClearing && !isPlayingBirthEffect
     }
 
     private var restScale: CGFloat {
@@ -207,6 +229,150 @@ private struct StripeDirectionArrows: View {
             )
             .shadow(color: .black.opacity(0.95), radius: 0, y: 1)
             .shadow(color: .black.opacity(0.8), radius: 1.2)
+    }
+}
+
+/// Elastic pop, expanding glow ring, and a short white flash when a match creates a special.
+private struct SpecialBirthModifier: ViewModifier {
+    let isNewlyCreated: Bool
+    let token: Int
+    let reduceMotion: Bool
+    let glow: Color
+    let cornerRadius: CGFloat
+    @Binding var isPlaying: Bool
+
+    @State private var popScale: CGFloat = 1
+    @State private var ringProgress: CGFloat = 0
+    @State private var flashOpacity: Double = 0
+    @State private var showsStaticHighlight = false
+    @State private var lastPlayedToken = 0
+    @State private var playGeneration = 0
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(popScale)
+            .overlay {
+                if flashOpacity > 0 {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(Color.white.opacity(flashOpacity))
+                        .blendMode(.plusLighter)
+                        .padding(2)
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay {
+                if ringProgress > 0 {
+                    Circle()
+                        .stroke(glow.opacity(0.95), lineWidth: 3)
+                        .scaleEffect(
+                            MotionPolicy.specialBirthRingStartScale
+                                + (MotionPolicy.specialBirthRingEndScale - MotionPolicy.specialBirthRingStartScale) * ringProgress
+                        )
+                        .opacity(Double(max(0, 1 - ringProgress)))
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay {
+                if showsStaticHighlight {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .stroke(glow.opacity(0.95), lineWidth: 3)
+                        .allowsHitTesting(false)
+                }
+            }
+            .onChange(of: token) { _, newToken in
+                handleToken(newToken)
+            }
+            .onChange(of: isNewlyCreated) { _, created in
+                if created {
+                    playIfNeeded(token)
+                }
+            }
+            .onChange(of: reduceMotion) { _, _ in
+                if isPlaying {
+                    playGeneration += 1
+                    startEffect()
+                }
+            }
+            .onAppear {
+                playIfNeeded(token)
+            }
+    }
+
+    private func handleToken(_ newToken: Int) {
+        if newToken == 0 {
+            resetEffect()
+            lastPlayedToken = 0
+            return
+        }
+        playIfNeeded(newToken)
+    }
+
+    private func playIfNeeded(_ newToken: Int) {
+        guard isNewlyCreated, newToken > 0, newToken != lastPlayedToken else { return }
+        lastPlayedToken = newToken
+        startEffect()
+    }
+
+    private func startEffect() {
+        playGeneration += 1
+        let generation = playGeneration
+        isPlaying = true
+        resetVisuals()
+
+        if MotionPolicy.showsSpecialBirthStaticHighlight(reduceMotion: reduceMotion) {
+            showsStaticHighlight = true
+        } else {
+            if let rise = MotionPolicy.specialBirthPopRiseAnimation(reduceMotion: reduceMotion) {
+                withAnimation(rise) {
+                    popScale = MotionPolicy.specialBirthPopScale(isRising: true, reduceMotion: reduceMotion)
+                }
+            }
+            if let flash = MotionPolicy.specialBirthFlashAnimation(reduceMotion: reduceMotion) {
+                flashOpacity = MotionPolicy.specialBirthFlashPeakOpacity
+                withAnimation(flash) {
+                    flashOpacity = 0
+                }
+            }
+            if let ring = MotionPolicy.specialBirthRingAnimation(reduceMotion: reduceMotion) {
+                ringProgress = 0.001
+                withAnimation(ring) {
+                    ringProgress = 1
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + MotionPolicy.specialBirthPopRiseDuration) {
+                guard generation == playGeneration else { return }
+                if let settle = MotionPolicy.specialBirthPopSettleAnimation(reduceMotion: reduceMotion) {
+                    withAnimation(settle) {
+                        popScale = 1
+                    }
+                } else {
+                    popScale = 1
+                }
+            }
+        }
+
+        let duration = MotionPolicy.specialBirthEffectDuration(reduceMotion: reduceMotion)
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+            guard generation == playGeneration else { return }
+            resetEffect()
+        }
+    }
+
+    private func resetEffect() {
+        playGeneration += 1
+        isPlaying = false
+        resetVisuals()
+    }
+
+    private func resetVisuals() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            popScale = 1
+            ringProgress = 0
+            flashOpacity = 0
+            showsStaticHighlight = false
+        }
     }
 }
 

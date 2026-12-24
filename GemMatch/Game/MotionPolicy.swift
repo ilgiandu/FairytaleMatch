@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, and cascade pauses.
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, obstacle hits, and cascade combo feedback.
 enum MotionPolicy {
     /// Shared board spring for gem position changes, including cascade falls and refill drops.
     static let boardPositionSpringResponse: Double = 0.32
@@ -68,9 +68,9 @@ enum MotionPolicy {
         !reduceMotion
     }
 
-    static func boardScale(punching: Bool, reduceMotion: Bool) -> CGFloat {
+    static func boardScale(punching: Bool, combo: Int = 1, reduceMotion: Bool) -> CGFloat {
         guard punching, allowsBoardPunch(reduceMotion: reduceMotion) else { return 1 }
-        return boardPunchScale
+        return boardPunchScale(combo: combo)
     }
 
     static func boardPunchAnimation(reduceMotion: Bool) -> Animation? {
@@ -365,6 +365,337 @@ enum MotionPolicy {
         guard reduceMotion else { return milliseconds }
         let reduced = Int((Double(milliseconds) * cascadeReduceMotionFactor).rounded())
         return max(reduceMotionMinimum, reduced)
+    }
+
+    // MARK: - Special birth
+
+    static let specialBirthPopScale: CGFloat = 1.25
+    static let specialBirthPopRiseDuration: TimeInterval = 0.10
+    static let specialBirthPopSpringResponse: Double = 0.28
+    static let specialBirthPopSpringDamping: Double = 0.58
+    static let specialBirthRingDuration: TimeInterval = 0.38
+    static let specialBirthRingStartScale: CGFloat = 0.62
+    static let specialBirthRingEndScale: CGFloat = 1.92
+    static let specialBirthFlashPeakOpacity: Double = 0.72
+    static let specialBirthFlashDuration: TimeInterval = 0.14
+    /// Full birth window stays under 450 ms so it can play inside the clearing pause.
+    static let specialBirthDuration: TimeInterval = 0.42
+    static let specialBirthReduceMotionDuration: TimeInterval = 0.30
+    static let specialBirthZIndex: Double = 5
+
+    static func allowsSpecialBirthPop(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func allowsSpecialBirthRingExpansion(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func allowsSpecialBirthFlash(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func showsSpecialBirthStaticHighlight(reduceMotion: Bool) -> Bool {
+        reduceMotion
+    }
+
+    static func specialBirthEffectDuration(reduceMotion: Bool) -> TimeInterval {
+        reduceMotion ? specialBirthReduceMotionDuration : specialBirthDuration
+    }
+
+    static func specialBirthPopRiseAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsSpecialBirthPop(reduceMotion: reduceMotion) else { return nil }
+        return .easeOut(duration: specialBirthPopRiseDuration)
+    }
+
+    static func specialBirthPopSettleAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsSpecialBirthPop(reduceMotion: reduceMotion) else { return nil }
+        return .spring(
+            response: specialBirthPopSpringResponse,
+            dampingFraction: specialBirthPopSpringDamping
+        )
+    }
+
+    static func specialBirthRingAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsSpecialBirthRingExpansion(reduceMotion: reduceMotion) else { return nil }
+        return .easeOut(duration: specialBirthRingDuration)
+    }
+
+    static func specialBirthFlashAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsSpecialBirthFlash(reduceMotion: reduceMotion) else { return nil }
+        return .easeOut(duration: specialBirthFlashDuration)
+    }
+
+    static func specialBirthPopScale(isRising: Bool, reduceMotion: Bool) -> CGFloat {
+        guard isRising, allowsSpecialBirthPop(reduceMotion: reduceMotion) else { return 1 }
+        return specialBirthPopScale
+    }
+
+    // MARK: - Special activation
+
+    /// Beam and bomb ring play inside the clearing pause and the start of the fall.
+    static let specialActivationDuration: TimeInterval = 0.38
+    static let specialActivationReduceMotionDuration: TimeInterval = 0.30
+    /// Stripe beam height or width, as a fraction of one cell.
+    static let specialActivationBeamThickness: CGFloat = 0.5
+    static let specialActivationBeamThinScale: CGFloat = 0.14
+    static let specialActivationBombRingStartScale: CGFloat = 0.18
+    static let specialActivationBombFlashPeakOpacity: Double = 0.48
+    static let specialActivationBombFlashDuration: TimeInterval = 0.12
+    static let specialActivationBaseOpacity: Double = 0.78
+    static let specialActivationMinOpacity: Double = 0.32
+    static let specialActivationReduceMotionOpacity: Double = 0.40
+    /// Above resting gems, under a newborn special and match particles.
+    static let specialActivationZIndex: Double = 4.5
+
+    static func specialActivationEffectDuration(reduceMotion: Bool) -> TimeInterval {
+        reduceMotion ? specialActivationReduceMotionDuration : specialActivationDuration
+    }
+
+    static func allowsSpecialActivationBeamMotion(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func allowsSpecialActivationRingExpansion(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func showsSpecialActivationStaticHighlight(reduceMotion: Bool) -> Bool {
+        reduceMotion
+    }
+
+    /// Many simultaneous activations share the board; each effect is dimmer so gems stay readable.
+    static func specialActivationOpacity(eventCount: Int, reduceMotion: Bool) -> Double {
+        let count = Double(max(eventCount, 1))
+        let base = reduceMotion ? specialActivationReduceMotionOpacity : specialActivationBaseOpacity
+        return max(specialActivationMinOpacity, base / sqrt(count))
+    }
+
+    static func specialActivationAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsSpecialActivationBeamMotion(reduceMotion: reduceMotion) else { return nil }
+        return .easeIn(duration: specialActivationDuration)
+    }
+
+    static func specialActivationBombFlashAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsSpecialActivationRingExpansion(reduceMotion: reduceMotion) else { return nil }
+        return .easeOut(duration: specialActivationBombFlashDuration)
+    }
+
+    // MARK: - Obstacle hits
+
+    /// Cell overlays play inside the clearing pause and the start of the fall.
+    static let obstacleHitDuration: TimeInterval = 0.38
+    static let obstacleHitReduceMotionDuration: TimeInterval = 0.30
+    static let obstacleHitBaseOpacity: Double = 0.72
+    static let obstacleHitMinOpacity: Double = 0.30
+    static let obstacleHitReduceMotionOpacity: Double = 0.42
+    static let obstacleHitChainTrembleAmplitude: CGFloat = 2.2
+    static let obstacleHitStoneShakeAmplitude: CGFloat = 2.4
+    static let obstacleHitStoneDestroyShakeAmplitude: CGFloat = 4.0
+    static let obstacleHitShakeOscillations: Double = 3
+    static let obstacleHitFragmentTravel: CGFloat = 0.42
+    /// Above resting gems, under special beams, newborn specials, and match particles.
+    static let obstacleHitZIndex: Double = 4.2
+
+    static func obstacleHitEffectDuration(reduceMotion: Bool) -> TimeInterval {
+        reduceMotion ? obstacleHitReduceMotionDuration : obstacleHitDuration
+    }
+
+    static func allowsObstacleHitShake(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func allowsObstacleHitFragments(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func allowsObstacleHitTremble(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func showsObstacleHitStaticHighlight(reduceMotion: Bool) -> Bool {
+        reduceMotion
+    }
+
+    /// Many simultaneous hits share the board; each effect is dimmer so gems stay readable.
+    static func obstacleHitOpacity(eventCount: Int, reduceMotion: Bool) -> Double {
+        let count = Double(max(eventCount, 1))
+        let base = reduceMotion ? obstacleHitReduceMotionOpacity : obstacleHitBaseOpacity
+        return max(obstacleHitMinOpacity, base / sqrt(count))
+    }
+
+    static func obstacleHitShakeAmplitude(
+        kind: ObstacleHitKind,
+        outcome: ObstacleHitOutcome,
+        reduceMotion: Bool
+    ) -> CGFloat {
+        guard allowsObstacleHitShake(reduceMotion: reduceMotion) else { return 0 }
+        switch (kind, outcome) {
+        case (.stone, .destroyed):
+            return obstacleHitStoneDestroyShakeAmplitude
+        case (.stone, _):
+            return obstacleHitStoneShakeAmplitude
+        case (.chain, _):
+            return obstacleHitChainTrembleAmplitude
+        case (.ice, _):
+            return 0
+        }
+    }
+
+    static func obstacleHitShakeOffset(
+        progress: CGFloat,
+        kind: ObstacleHitKind,
+        outcome: ObstacleHitOutcome,
+        reduceMotion: Bool
+    ) -> CGFloat {
+        let amplitude = obstacleHitShakeAmplitude(kind: kind, outcome: outcome, reduceMotion: reduceMotion)
+        guard amplitude > 0 else { return 0 }
+        let clamped = min(max(progress, 0), 1)
+        let angle = Double(clamped) * obstacleHitShakeOscillations * 2 * Double.pi
+        return CGFloat(sin(angle)) * amplitude * (1 - clamped)
+    }
+
+    static func obstacleHitAnimation(reduceMotion: Bool) -> Animation? {
+        guard !showsObstacleHitStaticHighlight(reduceMotion: reduceMotion) else { return nil }
+        return .easeOut(duration: obstacleHitDuration)
+    }
+
+    // MARK: - Cascade combo feedback
+
+    /// Combo 1 keeps the existing punch. Later combos deepen toward the floor at combo 5.
+    static let boardPunchComboFloor: CGFloat = 0.955
+    static let boardPunchComboCap = 5
+
+    static let comboBadgeMinCombo = 2
+    static let comboBadgeScaleCapCombo = 5
+    static let comboBadgeScaleStep: CGFloat = 0.12
+    static let comboBadgeReduceMotionScale: CGFloat = 1
+    static let comboBadgeDuration: TimeInterval = 0.65
+    static let comboBadgePopStartScale: CGFloat = 0.62
+    static let comboBadgePopSpringResponse: Double = 0.28
+    static let comboBadgePopSpringDamping: Double = 0.52
+    static let comboBadgeRise: CGFloat = 8
+    static let comboBadgeExitDuration: TimeInterval = 0.18
+    static let comboBadgeFadeDuration: TimeInterval = 0.16
+    /// Above match particles so the top-of-board badge stays readable.
+    static let comboBadgeZIndex: Double = 7
+
+    static let comboPointsComboOneScale: CGFloat = 0.86
+    static let comboPointsComboOneOpacity: Double = 0.72
+    static let comboPointsRise: CGFloat = 14
+    static let comboPointsComboOneFontSize: CGFloat = 13
+    static let comboPointsFontSize: CGFloat = 16
+    static let comboBadgeFontSize: CGFloat = 15
+
+    /// Yellow at combo 2, warming through orange to red at combo 5 and above.
+    static let comboBadgeTintCombo2 = ComboBadgeTint(red: 1.00, green: 0.84, blue: 0.22)
+    static let comboBadgeTintCombo3 = ComboBadgeTint(red: 1.00, green: 0.66, blue: 0.16)
+    static let comboBadgeTintCombo4 = ComboBadgeTint(red: 1.00, green: 0.46, blue: 0.12)
+    static let comboBadgeTintCombo5 = ComboBadgeTint(red: 0.94, green: 0.24, blue: 0.16)
+
+    static func showsComboBadge(combo: Int) -> Bool {
+        combo >= comboBadgeMinCombo
+    }
+
+    static func boardPunchScale(combo: Int) -> CGFloat {
+        let capped = min(max(combo, 1), boardPunchComboCap)
+        guard capped > 1 else { return boardPunchScale }
+        let progress = CGFloat(capped - 1) / CGFloat(boardPunchComboCap - 1)
+        return boardPunchScale + (boardPunchComboFloor - boardPunchScale) * progress
+    }
+
+    static func comboBadgeScale(combo: Int, reduceMotion: Bool) -> CGFloat {
+        guard !reduceMotion else { return comboBadgeReduceMotionScale }
+        switch min(max(combo, comboBadgeMinCombo), comboBadgeScaleCapCombo) {
+        case 3:
+            return 1.12
+        case 4:
+            return 1.24
+        case 5:
+            return 1.36
+        default:
+            return 1.00
+        }
+    }
+
+    static func comboBadgeTint(combo: Int) -> ComboBadgeTint {
+        switch min(max(combo, comboBadgeMinCombo), comboBadgeScaleCapCombo) {
+        case 3:
+            return comboBadgeTintCombo3
+        case 4:
+            return comboBadgeTintCombo4
+        case 5:
+            return comboBadgeTintCombo5
+        default:
+            return comboBadgeTintCombo2
+        }
+    }
+
+    static func comboBadgeColor(combo: Int) -> Color {
+        comboBadgeTint(combo: combo).color
+    }
+
+    static func comboPointsScale(combo: Int, reduceMotion: Bool) -> CGFloat {
+        guard !reduceMotion else { return 1 }
+        return combo <= 1 ? comboPointsComboOneScale : 1
+    }
+
+    static func comboPointsOpacity(combo: Int) -> Double {
+        combo <= 1 ? comboPointsComboOneOpacity : 1
+    }
+
+    static func comboPointsFontSize(combo: Int, reduceMotion: Bool) -> CGFloat {
+        if reduceMotion || combo > 1 {
+            return comboPointsFontSize
+        }
+        return comboPointsComboOneFontSize
+    }
+
+    static func allowsComboBadgePop(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func allowsComboBadgeRise(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func allowsComboPointsRise(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func comboBadgeHoldDuration(reduceMotion: Bool) -> TimeInterval {
+        let exit = reduceMotion ? comboBadgeFadeDuration : comboBadgeExitDuration
+        return max(0, comboBadgeDuration - exit)
+    }
+
+    static func comboBadgePopAnimation(reduceMotion: Bool) -> Animation? {
+        guard allowsComboBadgePop(reduceMotion: reduceMotion) else { return nil }
+        return .spring(
+            response: comboBadgePopSpringResponse,
+            dampingFraction: comboBadgePopSpringDamping
+        )
+    }
+
+    static func comboBadgeFadeAnimation(reduceMotion: Bool) -> Animation {
+        .easeInOut(duration: reduceMotion ? comboBadgeFadeDuration : comboBadgeExitDuration)
+    }
+
+    static func comboBadgeExitOffset(reduceMotion: Bool) -> CGFloat {
+        allowsComboBadgeRise(reduceMotion: reduceMotion) ? -comboBadgeRise : 0
+    }
+
+    static func comboPointsExitOffset(reduceMotion: Bool) -> CGFloat {
+        allowsComboPointsRise(reduceMotion: reduceMotion) ? -comboPointsRise : 0
+    }
+}
+
+struct ComboBadgeTint: Equatable {
+    let red: Double
+    let green: Double
+    let blue: Double
+
+    var color: Color {
+        Color(red: red, green: green, blue: blue)
     }
 }
 
