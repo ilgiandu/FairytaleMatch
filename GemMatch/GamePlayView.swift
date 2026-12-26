@@ -565,9 +565,10 @@ struct GamePlayView: View {
                 } label: {
                     VStack(spacing: 4) {
                         ZStack(alignment: .topTrailing) {
-                            Image(systemName: kind.icon)
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundStyle(.white)
+                            Image(kind.artworkName)
+                                .renderingMode(.original)
+                                .resizable()
+                                .scaledToFit()
                                 .frame(width: 44, height: 44)
                                 .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 

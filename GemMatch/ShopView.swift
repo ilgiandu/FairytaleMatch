@@ -168,12 +168,12 @@ struct ShopView: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(.white.opacity(0.1))
-                        .frame(width: 52, height: 52)
-                    Image(systemName: iapIcon(for: productID))
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(
-                            LinearGradient(colors: [.yellow, .orange], startPoint: .topLeading, endPoint: .bottomTrailing)
-                        )
+                        .frame(width: 64, height: 64)
+                    Image(productID.shopArtworkName)
+                        .renderingMode(.original)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 64, height: 64)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -230,16 +230,6 @@ struct ShopView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(.yellow.opacity(0.2), lineWidth: 1)
-        }
-    }
-
-    private func iapIcon(for id: IAPProductID) -> String {
-        switch id {
-        case .livesPack3: return "heart.fill"
-        case .boosterMoves: return BoosterKind.extraMoves.icon
-        case .boosterBombs: return BoosterKind.bombPack.icon
-        case .boosterColor: return BoosterKind.colorBlast.icon
-        case .starterPack: return "star.circle.fill"
         }
     }
 
