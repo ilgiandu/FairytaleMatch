@@ -7,6 +7,9 @@ struct StoryLibraryView: View {
     let onBack: () -> Void
     let onOpenBook: (String) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var coversAppeared = false
+
     private var volumes: [LibraryVolume] {
         LibraryVolume.available(progress: progress)
     }
@@ -18,9 +21,10 @@ struct StoryLibraryView: View {
                 if let fold = canvas.fold {
                     foldBody(fold: fold, canvas: canvas)
                 } else {
+                    let inset: CGFloat = canvas.isRegularWidth ? 28 : 20
                     VStack(spacing: 0) {
                         header
-                            .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
+                            .padding(.horizontal, inset)
                             .padding(.top, 8)
                             .padding(.bottom, 12)
 
@@ -31,15 +35,18 @@ struct StoryLibraryView: View {
                                     .foregroundStyle(.white.opacity(0.7))
                                     .padding(.horizontal, 4)
 
-                                shelf(wide: canvas.isRegularWidth, split: canvas.usesSplitHub)
+                                shelf(contentWidth: max(0, geo.size.width - inset * 2))
                             }
-                            .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
+                            .padding(.horizontal, inset)
                             .padding(.bottom, 36)
                         }
                     }
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .onAppear {
+            coversAppeared = true
         }
     }
 
@@ -58,7 +65,7 @@ struct StoryLibraryView: View {
             }
         } second: {
             ScrollView(showsIndicators: false) {
-                shelf(wide: canvas.isRegularWidth, split: false)
+                shelf(contentWidth: max(0, fold.second.width - 32))
                     .padding(.horizontal, 16)
                     .padding(.top, fold.axis == .vertical ? 18 : 8)
                     .padding(.bottom, 16)
@@ -75,48 +82,47 @@ struct StoryLibraryView: View {
                 Text(L10n.tr("library.title"))
                     .font(.system(size: 28, weight: .black, design: .rounded))
                     .foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(L10n.tr("library.subtitle"))
                     .font(.system(size: 14, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.7))
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer(minLength: 0)
         }
     }
 
-    private func shelf(wide: Bool, split: Bool) -> some View {
-        let topRow = volumes.first.map { top in
-            FantasyShelfRow(
-                volumes: [top],
-                progress: progress,
-                onOpen: onOpenBook,
-                shelfAsset: "LibraryShelfPlank",
-                companion: .lira,
-                wide: wide
-            )
-        }
-        let bottomRow = volumes.count > 1
-            ? FantasyShelfRow(
-                volumes: Array(volumes.dropFirst()),
-                progress: progress,
-                onOpen: onOpenBook,
-                shelfAsset: "LibraryShelfPlankShadow",
-                companion: .giandu,
-                wide: wide
-            )
-            : nil
+    private func shelf(contentWidth: CGFloat) -> some View {
+        let columns = LibraryCoverLayout.columnCount(
+            width: contentWidth,
+            volumeCount: volumes.count
+        )
+        let rows = LibraryCoverLayout.rows(volumes: volumes, columns: columns)
 
-        return VStack(spacing: 20) {
-            if split, let topRow, let bottomRow {
-                HStack(alignment: .top, spacing: 20) {
-                    topRow
+        return VStack(spacing: 22) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .top, spacing: 16) {
+                    ForEach(row) { volume in
+                        LibraryStoryCover(
+                            volume: volume,
+                            progress: progress,
+                            index: volumes.firstIndex(where: { $0.id == volume.id }) ?? 0,
+                            appeared: coversAppeared,
+                            reduceMotion: reduceMotion,
+                            onOpen: onOpenBook
+                        )
                         .frame(maxWidth: .infinity)
-                    bottomRow
-                        .frame(maxWidth: .infinity)
+                    }
+
+                    if row.count < columns {
+                        ForEach(0..<(columns - row.count), id: \.self) { _ in
+                            Color.clear
+                                .frame(maxWidth: .infinity)
+                                .accessibilityHidden(true)
+                        }
+                    }
                 }
-            } else {
-                if let topRow { topRow }
-                if let bottomRow { bottomRow }
             }
 
             if volumes.allSatisfy({ !$0.isReadable(progress: progress) }) {
@@ -129,186 +135,156 @@ struct StoryLibraryView: View {
             }
         }
         .padding(.top, 8)
+        .frame(maxWidth: .infinity)
     }
 }
 
-private enum LibraryShelfCompanion {
-    case none
-    case lira
-    case giandu
-
-    /// Combined character + prop artwork (single cutout).
-    var characterAsset: String? {
-        switch self {
-        case .none: return nil
-        case .lira: return "LibraryLiraSitting"
-        case .giandu: return "LibraryGianduSitting"
+/// Places two covers as a pair and leaves a third story on the same grid.
+enum LibraryCoverLayout {
+    static func columnCount(width: CGFloat, volumeCount: Int) -> Int {
+        let count = max(volumeCount, 1)
+        if width >= 980, count >= 3 {
+            return min(3, count)
         }
+        if width >= 340 {
+            return min(2, count)
+        }
+        return 1
     }
 
-    var figureHeight: CGFloat {
-        switch self {
-        case .none: return 0
-        case .lira: return 108  // wider profile + crystal silhouette
-        case .giandu: return 118
+    static func rows(volumes: [LibraryVolume], columns: Int) -> [[LibraryVolume]] {
+        let size = max(columns, 1)
+        return stride(from: 0, to: volumes.count, by: size).map { start in
+            Array(volumes[start..<min(start + size, volumes.count)])
         }
     }
 }
 
-/// Story volumes on an illustrated shelf stage.
-private struct FantasyShelfRow: View {
-    let volumes: [LibraryVolume]
+/// One story as a fairy-tale book: existing cover art, title, and progress.
+private struct LibraryStoryCover: View {
+    let volume: LibraryVolume
     @Bindable var progress: LevelProgressStore
+    let index: Int
+    let appeared: Bool
+    let reduceMotion: Bool
     let onOpen: (String) -> Void
-    var shelfAsset: String = "LibraryShelfPlank"
-    var companion: LibraryShelfCompanion = .none
-    var wide: Bool = false
 
-    private var hasCompanion: Bool { companion != .none }
+    private var clearedChapters: Int {
+        progress.clearedChapterCount(for: volume.adventureID)
+    }
+
+    private var totalChapters: Int {
+        LevelCatalog.chapters(for: volume.adventureID).count
+    }
+
+    private var isOpen: Bool {
+        volume.isReadable(progress: progress)
+    }
+
+    private var isAdventureLocked: Bool {
+        !progress.isAdventurePlayable(id: volume.adventureID)
+    }
 
     var body: some View {
-        VStack(spacing: 10) {
-            ZStack(alignment: .bottom) {
-                Image(shelfAsset)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity)
-                    .frame(height: stageHeight)
-                    .clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .strokeBorder(
-                                LinearGradient(
-                                    colors: [
-                                        Color(red: 1.0, green: 0.92, blue: 0.65).opacity(0.35),
-                                        Color.white.opacity(0.08),
-                                        Color.black.opacity(0.35)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1.1
-                            )
-                    }
-                    .shadow(color: .black.opacity(0.4), radius: 16, y: 8)
-
-                // Centered: book + companion (prop already baked into companion art).
-                HStack(alignment: .bottom, spacing: wide ? 18 : 12) {
-                    Spacer(minLength: 0)
-
-                    ForEach(Array(volumes.enumerated()), id: \.element.id) { index, volume in
-                        shelfBook(volume: volume, index: index)
-                    }
-
-                    if let character = companion.characterAsset {
-                        companionFigure(asset: character, height: companion.figureHeight)
-                    }
-
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, wide ? 28 : 16)
-                .padding(.bottom, shelfPaddingBottom)
-            }
-            .frame(height: stageHeight)
-
-            HStack(alignment: .top, spacing: 12) {
-                ForEach(volumes) { volume in
-                    let cleared = progress.clearedChapterCount(for: volume.adventureID)
-                    let isOpen = cleared > 0
-                    VStack(spacing: 3) {
-                        Text(volume.title)
-                            .font(.system(size: 13, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white.opacity(isOpen ? 0.95 : 0.45))
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.8)
-
-                        Text(
-                            isOpen
-                                ? L10n.trf("library.book.chapters", cleared)
-                                : L10n.tr("library.book.sealed")
-                        )
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(isOpen ? volume.accent.opacity(0.95) : .white.opacity(0.35))
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            .padding(.horizontal, 12)
-        }
-    }
-
-    private var stageHeight: CGFloat {
-        let base: CGFloat = hasCompanion ? 248 : 210
-        return wide ? base + 36 : base
-    }
-    private var shelfPaddingBottom: CGFloat { hasCompanion ? 90 : 84 }
-
-    private func companionFigure(asset: String, height: CGFloat) -> some View {
-        ZStack(alignment: .bottom) {
-            Ellipse()
-                .fill(Color.black.opacity(0.42))
-                .frame(width: height * 0.55, height: 12)
-                .blur(radius: 3)
-                .offset(y: 3)
-
-            Image(asset)
-                .resizable()
-                .interpolation(.high)
-                .scaledToFit()
-                .frame(height: height)
-                .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
-        }
-        .offset(y: -6)
-        .accessibilityHidden(true)
-    }
-
-    private func shelfBook(volume: LibraryVolume, index: Int) -> some View {
-        let cleared = progress.clearedChapterCount(for: volume.adventureID)
-        let isOpen = cleared > 0
-        let tilt: Double = index.isMultiple(of: 2) ? -4 : 3
-
-        return Button {
+        Button {
             guard isOpen else { return }
             onOpen(volume.adventureID)
         } label: {
-            ZStack(alignment: .bottom) {
-                Ellipse()
-                    .fill(Color.black.opacity(isOpen ? 0.48 : 0.22))
-                    .frame(width: 72, height: 14)
-                    .blur(radius: 3.5)
-                    .offset(y: 4)
+            VStack(spacing: 10) {
+                coverArt
 
-                Image(volume.coverAsset)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(height: (hasCompanion ? 118 : 108) + (wide ? 16 : 0))
-                    .rotationEffect(.degrees(tilt), anchor: .bottom)
-                    .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
-                    .shadow(color: volume.accent.opacity(isOpen ? 0.28 : 0), radius: 10, y: 2)
-                    .saturation(isOpen ? 1 : 0.2)
-                    .brightness(isOpen ? 0 : -0.2)
-                    .overlay {
-                        if !isOpen {
-                            Image(systemName: "lock.fill")
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.9))
-                                .shadow(color: .black.opacity(0.6), radius: 4, y: 2)
-                        }
-                    }
+                Text(volume.title)
+                    .font(.system(size: 16, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white.opacity(isOpen ? 0.96 : 0.55))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+
+                progressBlock
             }
-            .offset(y: -6)
+            .frame(maxWidth: .infinity, alignment: .top)
         }
         .buttonStyle(PressedButtonStyle())
         .disabled(!isOpen)
+        .opacity(MotionPolicy.libraryCoverOpacity(appeared: appeared, reduceMotion: reduceMotion))
+        .animation(
+            MotionPolicy.libraryCoverAnimation(index: index, reduceMotion: reduceMotion),
+            value: appeared
+        )
         .accessibilityLabel(volume.title)
         .accessibilityHint(
             isOpen
                 ? L10n.tr("library.a11y.open_book")
                 : L10n.tr("library.book.sealed")
         )
+        .accessibilityValue(accessibilityProgress)
+    }
+
+    private var coverArt: some View {
+        Image(volume.coverAsset)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(maxWidth: .infinity)
+            .shadow(color: .black.opacity(isOpen ? 0.28 : 0.16), radius: 8, y: 4)
+            .saturation(isOpen ? 1 : 0.2)
+            .brightness(isOpen ? 0 : -0.2)
+            .overlay {
+                if !isOpen {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.92))
+                        .shadow(color: .black.opacity(0.55), radius: 3, y: 1)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+
+    private var progressBlock: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 5) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(isOpen ? Color.yellow : Color.white.opacity(0.4))
+                Text("\(progress.totalStars(for: volume.adventureID))/\(progress.maxStars(for: volume.adventureID))")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(isOpen ? 0.9 : 0.45))
+            }
+
+            Text(L10n.trf("library.cover.progress", clearedChapters, totalChapters))
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(isOpen ? volume.accent.opacity(0.95) : .white.opacity(0.4))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let status = statusText {
+                Text(status)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.62))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var statusText: String? {
+        if isAdventureLocked, volume.adventureID == AdventureID.shadowSea {
+            return L10n.tr("adventure.shadow.coming")
+        }
+        if !isOpen {
+            return L10n.tr("library.book.sealed")
+        }
+        return nil
+    }
+
+    private var accessibilityProgress: String {
+        let stars = "\(progress.totalStars(for: volume.adventureID))/\(progress.maxStars(for: volume.adventureID))"
+        let chapters = L10n.trf("library.cover.progress", clearedChapters, totalChapters)
+        if let status = statusText {
+            return "\(stars), \(chapters), \(status)"
+        }
+        return "\(stars), \(chapters)"
     }
 }
 
