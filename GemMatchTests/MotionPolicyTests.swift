@@ -772,4 +772,110 @@ final class MotionPolicyTests: XCTestCase {
             MotionPolicy.comboBadgeDuration - MotionPolicy.comboBadgeExitDuration
         )
     }
+
+    func testLevelEntranceTokensStayCentralized() {
+        XCTAssertEqual(MotionPolicy.levelEntranceColumnDelayMilliseconds, 35)
+        XCTAssertEqual(MotionPolicy.levelEntranceAbbreviatedColumnDelayMilliseconds, 18)
+        XCTAssertEqual(MotionPolicy.levelEntranceFallMilliseconds, 420)
+        XCTAssertEqual(MotionPolicy.levelEntranceAbbreviatedFallMilliseconds, 210)
+        XCTAssertEqual(MotionPolicy.levelEntranceReduceMotionMilliseconds, 200)
+        XCTAssertEqual(MotionPolicy.objectiveBannerMilliseconds, 900)
+        XCTAssertTrue(MotionPolicy.showsObjectiveBanner(kind: .full))
+        XCTAssertFalse(MotionPolicy.showsObjectiveBanner(kind: .abbreviated))
+        XCTAssertFalse(MotionPolicy.showsObjectiveBanner(kind: .none))
+    }
+
+    func testFullLevelEntranceFinishesWithinAboutSevenHundredMilliseconds() {
+        let duration = MotionPolicy.levelEntranceDurationMilliseconds(
+            columns: 8,
+            kind: .full,
+            reduceMotion: false
+        )
+        XCTAssertEqual(duration, 7 * 35 + 420)
+        XCTAssertLessThanOrEqual(duration, 700)
+        XCTAssertEqual(
+            MotionPolicy.levelEntranceInputUnlockMilliseconds(
+                columns: 8,
+                kind: .full,
+                reduceMotion: false
+            ),
+            duration
+        )
+    }
+
+    func testRestartEntranceIsAboutHalfAsLongAndHasNoBanner() {
+        let full = MotionPolicy.levelEntranceDurationMilliseconds(
+            columns: 8,
+            kind: .full,
+            reduceMotion: false
+        )
+        let abbreviated = MotionPolicy.levelEntranceDurationMilliseconds(
+            columns: 8,
+            kind: .abbreviated,
+            reduceMotion: false
+        )
+        XCTAssertEqual(abbreviated, 7 * 18 + 210)
+        XCTAssertEqual(Double(abbreviated) / Double(full), 336.0 / 665.0, accuracy: 0.02)
+        XCTAssertFalse(MotionPolicy.showsObjectiveBanner(kind: .abbreviated))
+    }
+
+    func testReduceMotionFadesTheLevelEntranceWithoutFalling() {
+        XCTAssertFalse(MotionPolicy.allowsLevelEntranceFall(reduceMotion: true))
+        XCTAssertEqual(
+            MotionPolicy.levelEntranceDurationMilliseconds(
+                columns: 8,
+                kind: .full,
+                reduceMotion: true
+            ),
+            200
+        )
+        XCTAssertEqual(
+            MotionPolicy.levelEntranceFallCells(
+                row: 3,
+                rows: 8,
+                stoneRows: [],
+                reduceMotion: true
+            ),
+            0
+        )
+        XCTAssertTrue(
+            MotionPolicy.levelEntranceFadesIn(row: 3, stoneRows: [], reduceMotion: true)
+        )
+        XCTAssertEqual(
+            MotionPolicy.levelEntranceStoneScale(visible: false, reduceMotion: true),
+            1
+        )
+    }
+
+    func testLevelEntranceKeepsGemsFromCrossingStones() {
+        let stones: Set<Int> = [3]
+        XCTAssertEqual(
+            MotionPolicy.levelEntranceFallCells(
+                row: 1,
+                rows: 8,
+                stoneRows: stones,
+                reduceMotion: false
+            ),
+            3
+        )
+        XCTAssertFalse(
+            MotionPolicy.levelEntranceFadesIn(row: 1, stoneRows: stones, reduceMotion: false)
+        )
+        XCTAssertEqual(
+            MotionPolicy.levelEntranceFallCells(
+                row: 5,
+                rows: 8,
+                stoneRows: stones,
+                reduceMotion: false
+            ),
+            MotionPolicy.spawnFallUnderStoneCells
+        )
+        XCTAssertTrue(
+            MotionPolicy.levelEntranceFadesIn(row: 5, stoneRows: stones, reduceMotion: false)
+        )
+        XCTAssertEqual(
+            MotionPolicy.levelEntranceStoneScale(visible: false, reduceMotion: false),
+            MotionPolicy.levelEntranceStoneStartScale
+        )
+    }
 }

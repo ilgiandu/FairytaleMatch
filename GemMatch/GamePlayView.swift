@@ -546,8 +546,8 @@ struct GamePlayView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
-                .disabled(game.isBusy || game.isWon || progress.boosterCount(kind) == 0)
-                .opacity(progress.boosterCount(kind) == 0 || game.isWon ? 0.4 : 1)
+                .disabled(game.isBusy || game.isWon || game.awaitsBoardEntrance || progress.boosterCount(kind) == 0)
+                .opacity(progress.boosterCount(kind) == 0 || game.isWon || game.awaitsBoardEntrance ? 0.4 : 1)
             }
         }
         .padding(compact ? 8 : 12)

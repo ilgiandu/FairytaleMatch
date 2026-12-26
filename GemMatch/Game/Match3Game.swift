@@ -55,6 +55,12 @@ final class Match3Game {
     private(set) var lastCascadePoints = 0
     /// Increments on every resolved cascade step so the board can show combo and points.
     private(set) var lastCascadeToken = 0
+    /// Increments on every `startLevel` / `restart` so the board can play the deal-in.
+    private(set) var boardEntranceToken = 0
+    /// Full deal from the map or next level; abbreviated deal on replay of the same level.
+    private(set) var boardEntranceKind: BoardEntranceKind = .none
+    /// True until the board reports the deal-in finished or skipped. Testing installs stay false.
+    private(set) var awaitsBoardEntrance = false
 
     private var board: [[UUID?]] = []
     private var idleHintTask: Task<Void, Never>?
@@ -105,6 +111,10 @@ final class Match3Game {
     }
 
     func startLevel(_ level: LevelDefinition) {
+        startLevel(level, entrance: .full)
+    }
+
+    func startLevel(_ level: LevelDefinition, entrance: BoardEntranceKind) {
         cancelIdleHintTimer()
         self.level = level
         score = 0
@@ -131,7 +141,7 @@ final class Match3Game {
         board = Array(repeating: Array(repeating: nil, count: cols), count: rows)
         obstacles = Array(repeating: Array(repeating: .none, count: cols), count: rows)
         fillBoard()
-        scheduleIdleHint()
+        beginBoardEntrance(entrance)
     }
 
     private func markAttemptStarted() {
@@ -144,7 +154,29 @@ final class Match3Game {
     }
 
     func restart() {
-        startLevel(level)
+        startLevel(level, entrance: .abbreviated)
+    }
+
+    /// Called by the board when the deal-in finishes or the player skips it.
+    func completeBoardEntrance() {
+        guard awaitsBoardEntrance else { return }
+        awaitsBoardEntrance = false
+        scheduleIdleHint()
+    }
+
+    private func beginBoardEntrance(_ entrance: BoardEntranceKind) {
+        selected = nil
+        hintPositions = []
+        cancelIdleHintTimer()
+        if entrance == .none {
+            awaitsBoardEntrance = false
+            boardEntranceKind = .none
+            scheduleIdleHint()
+            return
+        }
+        boardEntranceToken += 1
+        boardEntranceKind = entrance
+        awaitsBoardEntrance = true
     }
 
     func obstacle(at position: GridPosition) -> CellObstacle {
@@ -156,7 +188,7 @@ final class Match3Game {
 
     @discardableResult
     func applyExtraMoves(count: Int = 5) -> Bool {
-        guard !isBusy, !isWon, !isReshuffling else { return false }
+        guard !isBusy, !isWon, !isReshuffling, !awaitsBoardEntrance else { return false }
         clearHintAndRescheduleIdle()
         movesLeft += count
         if isLost { isLost = false }
@@ -168,7 +200,7 @@ final class Match3Game {
     }
 
     func applyBombPack() async -> Bool {
-        guard !isBusy, !isWon, !isReshuffling else { return false }
+        guard !isBusy, !isWon, !isReshuffling, !awaitsBoardEntrance else { return false }
         clearHintAndRescheduleIdle()
         isBusy = true
         defer {
@@ -205,7 +237,7 @@ final class Match3Game {
     }
 
     func applyColorBlast(kind: GemKind) async -> Bool {
-        guard !isBusy, !isWon, !isReshuffling else { return false }
+        guard !isBusy, !isWon, !isReshuffling, !awaitsBoardEntrance else { return false }
         clearHintAndRescheduleIdle()
         isBusy = true
         defer {
@@ -233,7 +265,7 @@ final class Match3Game {
     }
 
     func tap(at position: GridPosition) {
-        guard !isBusy, !isWon, !isLost, !isReshuffling else { return }
+        guard !isBusy, !isWon, !isLost, !isReshuffling, !awaitsBoardEntrance else { return }
         guard isValid(position), canSelect(position) else { return }
         clearHintAndRescheduleIdle()
 
@@ -257,7 +289,7 @@ final class Match3Game {
 
     @discardableResult
     func swipe(from position: GridPosition, direction: SwipeDirection) -> Bool {
-        guard !isBusy, !isWon, !isLost, !isReshuffling else { return false }
+        guard !isBusy, !isWon, !isLost, !isReshuffling, !awaitsBoardEntrance else { return false }
         let destination = position.neighbor(in: direction)
         guard isValid(destination), canSwap(position, destination) else { return false }
         clearHintAndRescheduleIdle()
@@ -453,7 +485,7 @@ final class Match3Game {
 
     private func scheduleIdleHint() {
         cancelIdleHintTimer()
-        guard !isBusy, !isWon, !isLost, !isReshuffling, movesLeft > 0 else { return }
+        guard !isBusy, !isWon, !isLost, !isReshuffling, !awaitsBoardEntrance, movesLeft > 0 else { return }
 
         idleHintTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: Self.idleHintDelayNanoseconds)
@@ -463,7 +495,7 @@ final class Match3Game {
     }
 
     private func presentIdleHintIfNeeded() {
-        guard !isBusy, !isWon, !isLost, !isReshuffling, movesLeft > 0 else { return }
+        guard !isBusy, !isWon, !isLost, !isReshuffling, !awaitsBoardEntrance, movesLeft > 0 else { return }
         guard let positions = findHintPositions() else { return }
         hintPositions = positions
     }
@@ -1327,6 +1359,10 @@ final class Match3Game {
                 board[row][col] = gem.id
             }
         }
+        awaitsBoardEntrance = false
+        boardEntranceKind = .none
+        selected = nil
+        hintPositions = []
     }
 
     func matchRunCountForTesting() -> Int {

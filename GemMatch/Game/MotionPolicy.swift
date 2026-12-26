@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, obstacle hits, and cascade combo feedback.
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, obstacle hits, cascade combo feedback, and level entrance.
 enum MotionPolicy {
     /// Shared board spring for gem position changes, including cascade falls and refill drops.
     static let boardPositionSpringResponse: Double = 0.32
@@ -686,6 +686,137 @@ enum MotionPolicy {
 
     static func comboPointsExitOffset(reduceMotion: Bool) -> CGFloat {
         allowsComboPointsRise(reduceMotion: reduceMotion) ? -comboPointsRise : 0
+    }
+
+    // MARK: - Level entrance
+
+    static let levelEntranceColumnDelayMilliseconds = 35
+    static let levelEntranceAbbreviatedColumnDelayMilliseconds = 18
+    /// Fall window after a column starts, sized so eight columns finish within about 700 ms.
+    static let levelEntranceFallMilliseconds = 420
+    static let levelEntranceAbbreviatedFallMilliseconds = 210
+    static let levelEntranceReduceMotionMilliseconds = 200
+    static let levelEntranceStoneFadeMilliseconds = 180
+    static let levelEntranceStoneStartScale: CGFloat = 0.86
+    static let objectiveBannerMilliseconds = 900
+    static let objectiveBannerFadeMilliseconds = 160
+
+    static func showsObjectiveBanner(kind: BoardEntranceKind) -> Bool {
+        kind == .full
+    }
+
+    static func allowsLevelEntranceFall(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func levelEntranceColumnDelayMilliseconds(kind: BoardEntranceKind, reduceMotion: Bool) -> Int {
+        guard allowsLevelEntranceFall(reduceMotion: reduceMotion) else { return 0 }
+        switch kind {
+        case .none:
+            return 0
+        case .full:
+            return levelEntranceColumnDelayMilliseconds
+        case .abbreviated:
+            return levelEntranceAbbreviatedColumnDelayMilliseconds
+        }
+    }
+
+    static func levelEntranceFallMilliseconds(kind: BoardEntranceKind, reduceMotion: Bool) -> Int {
+        if reduceMotion { return levelEntranceReduceMotionMilliseconds }
+        switch kind {
+        case .none:
+            return 0
+        case .full:
+            return levelEntranceFallMilliseconds
+        case .abbreviated:
+            return levelEntranceAbbreviatedFallMilliseconds
+        }
+    }
+
+    /// Last column delay plus the fall, so a full deal stays inside about 700 ms.
+    static func levelEntranceDurationMilliseconds(
+        columns: Int,
+        kind: BoardEntranceKind,
+        reduceMotion: Bool
+    ) -> Int {
+        guard kind != .none else { return 0 }
+        if reduceMotion { return levelEntranceReduceMotionMilliseconds }
+        let lastColumn = max(columns - 1, 0)
+        return lastColumn * levelEntranceColumnDelayMilliseconds(kind: kind, reduceMotion: false)
+            + levelEntranceFallMilliseconds(kind: kind, reduceMotion: false)
+    }
+
+    /// Input stays locked until the dealt grid is readable, then unlocks immediately.
+    static func levelEntranceInputUnlockMilliseconds(
+        columns: Int,
+        kind: BoardEntranceKind,
+        reduceMotion: Bool
+    ) -> Int {
+        levelEntranceDurationMilliseconds(columns: columns, kind: kind, reduceMotion: reduceMotion)
+    }
+
+    static func levelEntranceAnimation(
+        kind: BoardEntranceKind,
+        reduceMotion: Bool
+    ) -> Animation {
+        let duration = Double(levelEntranceFallMilliseconds(kind: kind, reduceMotion: reduceMotion)) / 1_000
+        if reduceMotion {
+            return .easeInOut(duration: duration)
+        }
+        return .spring(response: kind == .abbreviated ? 0.22 : 0.32, dampingFraction: 0.78)
+    }
+
+    static func levelEntranceStoneAnimation(reduceMotion: Bool) -> Animation {
+        let duration = Double(
+            reduceMotion ? levelEntranceReduceMotionMilliseconds : levelEntranceStoneFadeMilliseconds
+        ) / 1_000
+        return .easeOut(duration: duration)
+    }
+
+    static func levelEntranceStoneScale(visible: Bool, reduceMotion: Bool) -> CGFloat {
+        if reduceMotion || visible { return 1 }
+        return levelEntranceStoneStartScale
+    }
+
+    /// First row of the contiguous gem run that contains `row`, stopping at stones.
+    static func levelEntranceSegmentStartRow(row: Int, stoneRows: Set<Int>) -> Int {
+        var start = row
+        while start > 0, !stoneRows.contains(start - 1) {
+            start -= 1
+        }
+        return start
+    }
+
+    static func levelEntranceSegmentGemCount(startRow: Int, rows: Int, stoneRows: Set<Int>) -> Int {
+        var count = 0
+        var current = startRow
+        while current < rows, !stoneRows.contains(current) {
+            count += 1
+            current += 1
+        }
+        return count
+    }
+
+    static func levelEntranceFallCells(
+        row: Int,
+        rows: Int,
+        stoneRows: Set<Int>,
+        reduceMotion: Bool
+    ) -> Int {
+        guard allowsLevelEntranceFall(reduceMotion: reduceMotion) else { return 0 }
+        let start = levelEntranceSegmentStartRow(row: row, stoneRows: stoneRows)
+        let count = levelEntranceSegmentGemCount(startRow: start, rows: rows, stoneRows: stoneRows)
+        return spawnFallCells(segmentStartRow: start, newGemCount: count)
+    }
+
+    static func levelEntranceFadesIn(row: Int, stoneRows: Set<Int>, reduceMotion: Bool) -> Bool {
+        if reduceMotion { return true }
+        let start = levelEntranceSegmentStartRow(row: row, stoneRows: stoneRows)
+        return spawnFadesIn(segmentStartRow: start)
+    }
+
+    static func objectiveBannerAnimation() -> Animation {
+        .easeInOut(duration: Double(objectiveBannerFadeMilliseconds) / 1_000)
     }
 }
 

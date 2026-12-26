@@ -112,3 +112,10 @@ struct MatchRun {
 
     var count: Int { ids.count }
 }
+
+/// How the board should present after a level load. Testing installs stay `.none`.
+enum BoardEntranceKind: Equatable {
+    case none
+    case full
+    case abbreviated
+}
