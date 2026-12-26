@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, obstacle hits, cascade combo feedback, level entrance, the victory reward sequence, the defeat sequence, and the library cover entrance.
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, obstacle hits, cascade combo feedback, level entrance, the victory reward sequence, and the defeat sequence.
 enum MotionPolicy {
     /// Shared board spring for gem position changes, including cascade falls and refill drops.
     static let boardPositionSpringResponse: Double = 0.32
@@ -951,46 +951,6 @@ enum MotionPolicy {
     static func defeatSequenceDurationMilliseconds(reduceMotion: Bool) -> Int {
         if reduceMotion { return defeatFadeMilliseconds * 2 }
         return defeatButtonsDelayMilliseconds + defeatFadeMilliseconds
-    }
-
-    // MARK: - Library cover entrance
-
-    /// Short fade for each cover after the library screen is already on stage.
-    static let libraryCoverFadeMilliseconds = 220
-    /// Delay between covers. Two covers finish in 300 ms; three finish in 380 ms.
-    static let libraryCoverStaggerMilliseconds = 80
-    /// Reduce Motion shows the covers immediately, with no cascade.
-    static let libraryCoverReduceMotionFadeMilliseconds = 0
-
-    static func allowsLibraryCoverCascade(reduceMotion: Bool) -> Bool {
-        !reduceMotion
-    }
-
-    static func libraryCoverDelayMilliseconds(index: Int, reduceMotion: Bool) -> Int {
-        guard allowsLibraryCoverCascade(reduceMotion: reduceMotion) else { return 0 }
-        return max(index, 0) * libraryCoverStaggerMilliseconds
-    }
-
-    static func libraryCoverFadeMilliseconds(reduceMotion: Bool) -> Int {
-        reduceMotion ? libraryCoverReduceMotionFadeMilliseconds : libraryCoverFadeMilliseconds
-    }
-
-    static func libraryCoverEntranceDurationMilliseconds(count: Int, reduceMotion: Bool) -> Int {
-        if reduceMotion { return libraryCoverReduceMotionFadeMilliseconds }
-        let lastIndex = max(count - 1, 0)
-        return lastIndex * libraryCoverStaggerMilliseconds + libraryCoverFadeMilliseconds
-    }
-
-    static func libraryCoverOpacity(appeared: Bool, reduceMotion: Bool) -> Double {
-        if reduceMotion { return 1 }
-        return appeared ? 1 : 0
-    }
-
-    static func libraryCoverAnimation(index: Int, reduceMotion: Bool) -> Animation? {
-        guard allowsLibraryCoverCascade(reduceMotion: reduceMotion) else { return nil }
-        let duration = Double(libraryCoverFadeMilliseconds(reduceMotion: false)) / 1_000
-        let delay = Double(libraryCoverDelayMilliseconds(index: index, reduceMotion: false)) / 1_000
-        return .easeOut(duration: duration).delay(delay)
     }
 }
 

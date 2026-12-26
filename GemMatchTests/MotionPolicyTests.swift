@@ -1014,41 +1014,4 @@ final class MotionPolicyTests: XCTestCase {
             MotionPolicy.defeatFadeMilliseconds * 2
         )
     }
-
-    func testLibraryCoversCascadeInUnderHalfASecond() {
-        XCTAssertEqual(MotionPolicy.libraryCoverFadeMilliseconds, 220)
-        XCTAssertEqual(MotionPolicy.libraryCoverStaggerMilliseconds, 80)
-        XCTAssertTrue(MotionPolicy.allowsLibraryCoverCascade(reduceMotion: false))
-        XCTAssertEqual(MotionPolicy.libraryCoverDelayMilliseconds(index: 0, reduceMotion: false), 0)
-        XCTAssertEqual(MotionPolicy.libraryCoverDelayMilliseconds(index: 1, reduceMotion: false), 80)
-        XCTAssertEqual(MotionPolicy.libraryCoverDelayMilliseconds(index: 2, reduceMotion: false), 160)
-        XCTAssertEqual(
-            MotionPolicy.libraryCoverEntranceDurationMilliseconds(count: 2, reduceMotion: false),
-            300
-        )
-        XCTAssertEqual(
-            MotionPolicy.libraryCoverEntranceDurationMilliseconds(count: 3, reduceMotion: false),
-            380
-        )
-        XCTAssertLessThan(
-            MotionPolicy.libraryCoverEntranceDurationMilliseconds(count: 3, reduceMotion: false),
-            500
-        )
-        XCTAssertEqual(MotionPolicy.libraryCoverOpacity(appeared: false, reduceMotion: false), 0)
-        XCTAssertEqual(MotionPolicy.libraryCoverOpacity(appeared: true, reduceMotion: false), 1)
-        XCTAssertNotNil(MotionPolicy.libraryCoverAnimation(index: 1, reduceMotion: false))
-    }
-
-    func testReduceMotionShowsLibraryCoversImmediatelyWithoutCascade() {
-        XCTAssertFalse(MotionPolicy.allowsLibraryCoverCascade(reduceMotion: true))
-        XCTAssertEqual(MotionPolicy.libraryCoverDelayMilliseconds(index: 2, reduceMotion: true), 0)
-        XCTAssertEqual(MotionPolicy.libraryCoverFadeMilliseconds(reduceMotion: true), 0)
-        XCTAssertEqual(
-            MotionPolicy.libraryCoverEntranceDurationMilliseconds(count: 3, reduceMotion: true),
-            0
-        )
-        XCTAssertEqual(MotionPolicy.libraryCoverOpacity(appeared: false, reduceMotion: true), 1)
-        XCTAssertEqual(MotionPolicy.libraryCoverOpacity(appeared: true, reduceMotion: true), 1)
-        XCTAssertNil(MotionPolicy.libraryCoverAnimation(index: 0, reduceMotion: true))
-    }
 }
