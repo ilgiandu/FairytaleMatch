@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, obstacle hits, cascade combo feedback, level entrance, the victory reward sequence, and the defeat sequence.
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, obstacle hits, cascade combo feedback, level entrance, the victory reward sequence, the defeat sequence, and screen-to-screen navigation.
 enum MotionPolicy {
     /// Shared board spring for gem position changes, including cascade falls and refill drops.
     static let boardPositionSpringResponse: Double = 0.32
@@ -952,6 +952,81 @@ enum MotionPolicy {
         if reduceMotion { return defeatFadeMilliseconds * 2 }
         return defeatButtonsDelayMilliseconds + defeatFadeMilliseconds
     }
+
+    // MARK: - Screen navigation
+
+    static let screenTransitionMilliseconds = 300
+    static let screenTransitionReduceMotionMilliseconds = 200
+    static let screenTransitionScale: CGFloat = 0.97
+
+    static func screenTransitionDurationMilliseconds(reduceMotion: Bool) -> Int {
+        reduceMotion ? screenTransitionReduceMotionMilliseconds : screenTransitionMilliseconds
+    }
+
+    static func allowsScreenTransitionScale(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func screenTransitionAnimation(reduceMotion: Bool) -> Animation {
+        .easeInOut(duration: Double(screenTransitionDurationMilliseconds(reduceMotion: reduceMotion)) / 1_000)
+    }
+
+    /// Forward keeps the outgoing screen still underneath; back keeps the incoming screen still underneath.
+    static func screenTransitionOpacity(
+        role: ScreenTransitionRole,
+        direction: ScreenNavigationDirection,
+        progress: Double
+    ) -> Double {
+        let clamped = min(1, max(0, progress))
+        switch (direction, role) {
+        case (.forward, .incoming):
+            return clamped
+        case (.forward, .outgoing):
+            return 1
+        case (.back, .incoming):
+            return 1
+        case (.back, .outgoing):
+            return 1 - clamped
+        }
+    }
+
+    static func screenTransitionScale(
+        role: ScreenTransitionRole,
+        direction: ScreenNavigationDirection,
+        progress: Double,
+        reduceMotion: Bool
+    ) -> CGFloat {
+        guard allowsScreenTransitionScale(reduceMotion: reduceMotion) else { return 1 }
+        let clamped = min(1, max(0, progress))
+        let delta = 1 - screenTransitionScale
+        switch (direction, role) {
+        case (.forward, .incoming):
+            return screenTransitionScale + delta * CGFloat(clamped)
+        case (.forward, .outgoing):
+            return 1
+        case (.back, .incoming):
+            return 1
+        case (.back, .outgoing):
+            return 1 - delta * CGFloat(clamped)
+        }
+    }
+
+    static func screenTransitionZIndex(
+        role: ScreenTransitionRole,
+        direction: ScreenNavigationDirection
+    ) -> Double {
+        switch (direction, role) {
+        case (.forward, .incoming), (.back, .outgoing):
+            return 1
+        case (.forward, .outgoing), (.back, .incoming):
+            return 0
+        }
+    }
+
+    /// Absorb taps only while the page is moving, so the destination never waits past the transition.
+    static func screenTransitionBlocksInput(isTransitioning: Bool) -> Bool {
+        isTransitioning
+    }
 }
 
 struct ComboBadgeTint: Equatable {
@@ -979,4 +1054,14 @@ enum SpawnInsertion: Equatable {
     case identity
     case fade
     case fall(cells: Int, fadesIn: Bool)
+}
+
+enum ScreenNavigationDirection: Equatable {
+    case forward
+    case back
+}
+
+enum ScreenTransitionRole: Equatable {
+    case incoming
+    case outgoing
 }

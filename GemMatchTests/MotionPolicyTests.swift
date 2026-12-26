@@ -1014,4 +1014,145 @@ final class MotionPolicyTests: XCTestCase {
             MotionPolicy.defeatFadeMilliseconds * 2
         )
     }
+
+    func testScreenNavigationUsesTwoPageTurnsAndAShorterReduceMotionFade() {
+        XCTAssertEqual(MotionPolicy.screenTransitionMilliseconds, 300)
+        XCTAssertEqual(MotionPolicy.screenTransitionReduceMotionMilliseconds, 200)
+        XCTAssertEqual(MotionPolicy.screenTransitionScale, 0.97)
+        XCTAssertEqual(MotionPolicy.screenTransitionDurationMilliseconds(reduceMotion: false), 300)
+        XCTAssertEqual(MotionPolicy.screenTransitionDurationMilliseconds(reduceMotion: true), 200)
+        XCTAssertTrue(MotionPolicy.allowsScreenTransitionScale(reduceMotion: false))
+        XCTAssertFalse(MotionPolicy.allowsScreenTransitionScale(reduceMotion: true))
+        XCTAssertTrue(MotionPolicy.screenTransitionBlocksInput(isTransitioning: true))
+        XCTAssertFalse(MotionPolicy.screenTransitionBlocksInput(isTransitioning: false))
+    }
+
+    func testForwardScreenTransitionApproachesTheIncomingPage() {
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOpacity(role: .incoming, direction: .forward, progress: 0),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOpacity(role: .incoming, direction: .forward, progress: 1),
+            1
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOpacity(role: .outgoing, direction: .forward, progress: 0.4),
+            1
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionScale(
+                role: .incoming,
+                direction: .forward,
+                progress: 0,
+                reduceMotion: false
+            ),
+            0.97
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionScale(
+                role: .incoming,
+                direction: .forward,
+                progress: 1,
+                reduceMotion: false
+            ),
+            1
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionScale(
+                role: .outgoing,
+                direction: .forward,
+                progress: 0.5,
+                reduceMotion: false
+            ),
+            1
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionZIndex(role: .incoming, direction: .forward),
+            1
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionZIndex(role: .outgoing, direction: .forward),
+            0
+        )
+    }
+
+    func testBackScreenTransitionRecedesTheOutgoingPage() {
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOpacity(role: .outgoing, direction: .back, progress: 0),
+            1
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOpacity(role: .outgoing, direction: .back, progress: 1),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOpacity(role: .incoming, direction: .back, progress: 0.3),
+            1
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionScale(
+                role: .outgoing,
+                direction: .back,
+                progress: 0,
+                reduceMotion: false
+            ),
+            1
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionScale(
+                role: .outgoing,
+                direction: .back,
+                progress: 1,
+                reduceMotion: false
+            ),
+            0.97
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionScale(
+                role: .incoming,
+                direction: .back,
+                progress: 0.5,
+                reduceMotion: false
+            ),
+            1
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionZIndex(role: .outgoing, direction: .back),
+            1
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionZIndex(role: .incoming, direction: .back),
+            0
+        )
+    }
+
+    func testReduceMotionScreenTransitionFadesWithoutScale() {
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionScale(
+                role: .incoming,
+                direction: .forward,
+                progress: 0,
+                reduceMotion: true
+            ),
+            1
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionScale(
+                role: .outgoing,
+                direction: .back,
+                progress: 1,
+                reduceMotion: true
+            ),
+            1
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOpacity(role: .incoming, direction: .forward, progress: 0),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOpacity(role: .outgoing, direction: .back, progress: 1),
+            0
+        )
+    }
 }

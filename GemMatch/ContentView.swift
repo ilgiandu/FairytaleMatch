@@ -32,321 +32,38 @@ struct ContentView: View {
     @State private var showAbandonedLifeAlert = false
     @State private var playReturnScreen: AppScreen = .menu
     @State private var pendingDailyStampCelebration: DailyStampEvent?
+    @State private var navigationDirection: ScreenNavigationDirection = .forward
+    @State private var outgoingScreen: AppScreen?
+    @State private var screenTransitionProgress: CGFloat = 1
+    @State private var isScreenTransitioning = false
+    @State private var screenTransitionGeneration = 0
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppLanguageStore.self) private var language
     @Environment(GameCenterService.self) private var gameCenter
 
     var body: some View {
         ZStack {
+            Color(red: 0.12, green: 0.10, blue: 0.22)
+                .ignoresSafeArea()
+
             background
 
-            Group {
-                switch screen {
-            case .menu:
-                HomeMenuView(
-                    progress: progress,
-                    onContinue: {
-                        openContinue()
-                    },
-                    onLevels: {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            screen = .adventures
-                        }
-                    },
-                    onDaily: {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            screen = .daily
-                        }
-                    },
-                    onShop: {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            screen = .shop
-                        }
-                    },
-                    onTutorial: {
-                        openTutorial(returningTo: .menu)
-                    },
-                    onSettings: {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            screen = .settings
-                        }
-                    },
-                    onGameCenter: {
-                        gameCenter.presentDashboard()
-                    },
-                    onNoLives: {
-                        showNoLivesAlert = true
-                    }
-                )
-                .transition(.opacity)
-
-            case .daily:
-                DailyChallengeView(
-                    progress: progress,
-                    onBack: {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            screen = .menu
-                        }
-                    },
-                    onPlay: { level in
-                        start(level: level, returningTo: .daily)
-                    },
-                    onOpenStamps: {
-                        progress.refreshDailyStampStreak()
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            screen = .dailyStamps(celebration: nil)
-                        }
-                    },
-                    onNoLives: {
-                        showNoLivesAlert = true
-                    }
-                )
-                .transition(.asymmetric(
-                    insertion: .move(edge: .trailing).combined(with: .opacity),
-                    removal: .opacity
-                ))
-
-            case .dailyStamps(let celebration):
-                DailyStampCardView(
-                    progress: progress,
-                    celebration: celebration,
-                    onDone: {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            screen = .daily
-                        }
-                    }
-                )
-                .transition(.asymmetric(
-                    insertion: .move(edge: .trailing).combined(with: .opacity),
-                    removal: .opacity
-                ))
-
-            case .adventures:
-                AdventureMapView(
-                    progress: progress,
-                    onBack: {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            screen = .menu
-                        }
-                    },
-                    onOpenAdventure: { adventure in
-                        progress.selectAdventure(adventure.id)
-                        selectedAdventureID = adventure.id
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            screen = .chapters
-                        }
-                    },
-                    onOpenLibrary: {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            screen = .library
-                        }
-                    }
-                )
-                .transition(.asymmetric(
-                    insertion: .move(edge: .trailing).combined(with: .opacity),
-                    removal: .opacity
-                ))
-
-            case .library:
-                StoryLibraryView(
-                    progress: progress,
-                    onBack: {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            screen = .adventures
-                        }
-                    },
-                    onOpenBook: { adventureID in
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            screen = .libraryBook(adventureID: adventureID)
-                        }
-                    }
-                )
-                .transition(.asymmetric(
-                    insertion: .move(edge: .trailing).combined(with: .opacity),
-                    removal: .opacity
-                ))
-
-            case .libraryBook(let adventureID):
-                StoryBookReaderView(
-                    progress: progress,
-                    adventureID: adventureID,
-                    onBack: {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            screen = .library
-                        }
-                    }
-                )
-                .transition(.asymmetric(
-                    insertion: .move(edge: .trailing).combined(with: .opacity),
-                    removal: .opacity
-                ))
-
-            case .chapters:
-                ChapterMapView(
-                    progress: progress,
-                    adventureTitle: selectedAdventure?.displayTitle ?? L10n.tr("adventure.primordial.title"),
-                    adventureID: selectedAdventureID,
-                    isAdventureAvailable: progress.isAdventurePlayable(id: selectedAdventureID),
-                    onBack: {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            screen = .adventures
-                        }
-                    },
-                    onOpenChapter: { chapter in
-                        openChapter(chapter)
-                    }
-                )
-                .transition(.asymmetric(
-                    insertion: .move(edge: .trailing).combined(with: .opacity),
-                    removal: .opacity
-                ))
-
-            case .story(let chapterID, let mode):
-                if let chapter = LevelCatalog.chapter(id: chapterID, adventureID: selectedAdventureID) {
-                    ChapterStoryView(
-                        chapter: chapter,
-                        mode: mode == .intro ? .intro : .outro,
-                        onContinue: {
-                            if mode == .intro {
-                                progress.markIntroSeen(chapterID)
-                                withAnimation(.easeInOut(duration: 0.25)) {
-                                    screen = .levels(chapterID: chapterID)
-                                }
-                            } else {
-                                progress.markOutroSeen(chapterID)
-                                withAnimation(.easeInOut(duration: 0.25)) {
-                                    screen = .chapters
-                                }
-                            }
-                        },
-                        onSkipToMap: {
-                            if mode == .intro {
-                                progress.markIntroSeen(chapterID)
-                                withAnimation(.easeInOut(duration: 0.25)) {
-                                    screen = .levels(chapterID: chapterID)
-                                }
-                            } else {
-                                progress.markOutroSeen(chapterID)
-                                withAnimation(.easeInOut(duration: 0.25)) {
-                                    screen = .chapters
-                                }
-                            }
-                        }
-                    )
-                    .transition(.opacity)
+            ZStack {
+                if let outgoingScreen {
+                    screenLayer(outgoingScreen, role: .outgoing)
                 }
-
-            case .levels(let chapterID):
-                if let chapter = LevelCatalog.chapter(id: chapterID, adventureID: selectedAdventureID) {
-                    LevelMapView(
-                        progress: progress,
-                        chapter: chapter,
-                        onBack: {
-                            withAnimation(.easeInOut(duration: 0.25)) {
-                                screen = .chapters
-                            }
-                        },
-                        onShowStory: {
-                            withAnimation(.easeInOut(duration: 0.25)) {
-                                screen = .story(chapterID: chapterID, mode: .intro)
-                            }
-                        },
-                        onNoLives: {
-                            showNoLivesAlert = true
-                        },
-                        onPlay: { level in
-                            start(level: level, returningTo: .levels(chapterID: chapterID))
-                        }
-                    )
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .trailing).combined(with: .opacity),
-                        removal: .opacity
-                    ))
-                }
-
-            case .shop:
-                ShopView(progress: progress, store: StoreKitService.shared) {
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        screen = .menu
-                    }
-                }
-                .transition(.asymmetric(
-                    insertion: .move(edge: .trailing).combined(with: .opacity),
-                    removal: .move(edge: .trailing).combined(with: .opacity)
-                ))
-
-            case .settings:
-                SettingsView(language: language, gameCenter: gameCenter, progress: progress) {
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        screen = .menu
-                    }
-                }
-                .transition(.asymmetric(
-                    insertion: .move(edge: .trailing).combined(with: .opacity),
-                    removal: .move(edge: .trailing).combined(with: .opacity)
-                ))
-
-            case .playing:
-                if let activeGame {
-                    GamePlayView(
-                        game: activeGame,
-                        progress: progress,
-                        onBack: {
-                            withAnimation(.easeInOut(duration: 0.25)) {
-                                if playReturnScreen == .daily, let celebration = pendingDailyStampCelebration {
-                                    pendingDailyStampCelebration = nil
-                                    screen = .dailyStamps(celebration: celebration)
-                                } else {
-                                    screen = playReturnScreen
-                                }
-                            }
-                        },
-                        onCleared: { levelID, stars in
-                            if activeGame.level.adventureId == AdventureID.daily {
-                                progress.markDailyCleared(stars: stars)
-                                if let stampEvent = progress.registerDailyStampIfNeeded() {
-                                    pendingDailyStampCelebration = stampEvent
-                                }
-                                return
-                            }
-                            let result = progress.markCleared(levelID, stars: stars)
-                            gameCenter.syncProgress(
-                                from: progress,
-                                newlyCompletedChapterID: result.chapterJustCompleted?.id,
-                                adventureID: activeGame.level.adventureId
-                            )
-                            if let chapter = result.chapterJustCompleted {
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
-                                    withAnimation(.easeInOut(duration: 0.3)) {
-                                        screen = .story(chapterID: chapter.id, mode: .outro)
-                                    }
-                                }
-                            }
-                        },
-                        onNoLives: {
-                            showNoLivesAlert = true
-                        }
-                    )
-                    .environment(\.boardTheme, BoardTheme.forAdventure(activeGame.level.adventureId))
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .trailing).combined(with: .opacity),
-                        removal: .move(edge: .trailing).combined(with: .opacity)
-                    ))
-                }
-
-            case .tutorial:
-                TutorialView {
-                    progress.completeTutorial()
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        screen = returnScreenAfterTutorial
-                    }
-                }
-                .transition(.opacity.combined(with: .scale(scale: 0.98)))
-            }
+                screenLayer(screen, role: isScreenTransitioning ? .incoming : nil)
             }
             .id("\(language.preference.rawValue)-\(language.languageCode)")
             .environment(\.locale, language.locale)
-            .duoColumn(duoColumnStyle)
+
+            if MotionPolicy.screenTransitionBlocksInput(isTransitioning: isScreenTransitioning) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
+            }
         }
         .onAppear {
             StoreKitService.shared.attach(progress: progress)
@@ -412,7 +129,263 @@ struct ContentView: View {
         }
     }
 
-    private var duoColumnStyle: DuoColumn.Style {
+    @ViewBuilder
+    private func screenLayer(_ layerScreen: AppScreen, role: ScreenTransitionRole?) -> some View {
+        screenContent(for: layerScreen)
+            .duoColumn(duoColumnStyle(for: layerScreen))
+            .scaleEffect(layerScale(role: role))
+            .opacity(layerOpacity(role: role))
+            .zIndex(layerZIndex(role: role))
+            .allowsHitTesting(role != .outgoing)
+            .id(screenKey(layerScreen))
+    }
+
+    private func screenKey(_ screen: AppScreen) -> String {
+        switch screen {
+        case .menu: return "menu"
+        case .daily: return "daily"
+        case .dailyStamps(let celebration):
+            return "dailyStamps-\(celebration?.stampCount ?? -1)"
+        case .adventures: return "adventures"
+        case .library: return "library"
+        case .libraryBook(let adventureID): return "libraryBook-\(adventureID)"
+        case .chapters: return "chapters"
+        case .story(let chapterID, let mode):
+            return "story-\(chapterID)-\(mode == .intro ? "intro" : "outro")"
+        case .levels(let chapterID): return "levels-\(chapterID)"
+        case .shop: return "shop"
+        case .settings: return "settings"
+        case .playing: return "playing"
+        case .tutorial: return "tutorial"
+        }
+    }
+
+    private func layerOpacity(role: ScreenTransitionRole?) -> Double {
+        guard let role else { return 1 }
+        return MotionPolicy.screenTransitionOpacity(
+            role: role,
+            direction: navigationDirection,
+            progress: Double(screenTransitionProgress)
+        )
+    }
+
+    private func layerScale(role: ScreenTransitionRole?) -> CGFloat {
+        guard let role else { return 1 }
+        return MotionPolicy.screenTransitionScale(
+            role: role,
+            direction: navigationDirection,
+            progress: Double(screenTransitionProgress),
+            reduceMotion: reduceMotion
+        )
+    }
+
+    private func layerZIndex(role: ScreenTransitionRole?) -> Double {
+        guard let role else { return 1 }
+        return MotionPolicy.screenTransitionZIndex(role: role, direction: navigationDirection)
+    }
+
+    @ViewBuilder
+    private func screenContent(for screen: AppScreen) -> some View {
+        switch screen {
+        case .menu:
+            HomeMenuView(
+                progress: progress,
+                onContinue: {
+                    openContinue()
+                },
+                onLevels: {
+                    navigate(to: .adventures, direction: .forward)
+                },
+                onDaily: {
+                    navigate(to: .daily, direction: .forward)
+                },
+                onShop: {
+                    navigate(to: .shop, direction: .forward)
+                },
+                onTutorial: {
+                    openTutorial(returningTo: .menu)
+                },
+                onSettings: {
+                    navigate(to: .settings, direction: .forward)
+                },
+                onGameCenter: {
+                    gameCenter.presentDashboard()
+                },
+                onNoLives: {
+                    showNoLivesAlert = true
+                }
+            )
+
+        case .daily:
+            DailyChallengeView(
+                progress: progress,
+                onBack: {
+                    navigate(to: .menu, direction: .back)
+                },
+                onPlay: { level in
+                    start(level: level, returningTo: .daily)
+                },
+                onOpenStamps: {
+                    progress.refreshDailyStampStreak()
+                    navigate(to: .dailyStamps(celebration: nil), direction: .forward)
+                },
+                onNoLives: {
+                    showNoLivesAlert = true
+                }
+            )
+
+        case .dailyStamps(let celebration):
+            DailyStampCardView(
+                progress: progress,
+                celebration: celebration,
+                onDone: {
+                    navigate(to: .daily, direction: .back)
+                }
+            )
+
+        case .adventures:
+            AdventureMapView(
+                progress: progress,
+                onBack: {
+                    navigate(to: .menu, direction: .back)
+                },
+                onOpenAdventure: { adventure in
+                    progress.selectAdventure(adventure.id)
+                    selectedAdventureID = adventure.id
+                    navigate(to: .chapters, direction: .forward)
+                },
+                onOpenLibrary: {
+                    navigate(to: .library, direction: .forward)
+                }
+            )
+
+        case .library:
+            StoryLibraryView(
+                progress: progress,
+                onBack: {
+                    navigate(to: .adventures, direction: .back)
+                },
+                onOpenBook: { adventureID in
+                    navigate(to: .libraryBook(adventureID: adventureID), direction: .forward)
+                }
+            )
+
+        case .libraryBook(let adventureID):
+            StoryBookReaderView(
+                progress: progress,
+                adventureID: adventureID,
+                onBack: {
+                    navigate(to: .library, direction: .back)
+                }
+            )
+
+        case .chapters:
+            ChapterMapView(
+                progress: progress,
+                adventureTitle: selectedAdventure?.displayTitle ?? L10n.tr("adventure.primordial.title"),
+                adventureID: selectedAdventureID,
+                isAdventureAvailable: progress.isAdventurePlayable(id: selectedAdventureID),
+                onBack: {
+                    navigate(to: .adventures, direction: .back)
+                },
+                onOpenChapter: { chapter in
+                    openChapter(chapter)
+                }
+            )
+
+        case .story(let chapterID, let mode):
+            if let chapter = LevelCatalog.chapter(id: chapterID, adventureID: selectedAdventureID) {
+                ChapterStoryView(
+                    chapter: chapter,
+                    mode: mode == .intro ? .intro : .outro,
+                    onContinue: {
+                        finishStory(chapterID: chapterID, mode: mode)
+                    },
+                    onSkipToMap: {
+                        finishStory(chapterID: chapterID, mode: mode)
+                    }
+                )
+            }
+
+        case .levels(let chapterID):
+            if let chapter = LevelCatalog.chapter(id: chapterID, adventureID: selectedAdventureID) {
+                LevelMapView(
+                    progress: progress,
+                    chapter: chapter,
+                    onBack: {
+                        navigate(to: .chapters, direction: .back)
+                    },
+                    onShowStory: {
+                        navigate(to: .story(chapterID: chapterID, mode: .intro), direction: .forward)
+                    },
+                    onNoLives: {
+                        showNoLivesAlert = true
+                    },
+                    onPlay: { level in
+                        start(level: level, returningTo: .levels(chapterID: chapterID))
+                    }
+                )
+            }
+
+        case .shop:
+            ShopView(progress: progress, store: StoreKitService.shared) {
+                navigate(to: .menu, direction: .back)
+            }
+
+        case .settings:
+            SettingsView(language: language, gameCenter: gameCenter, progress: progress) {
+                navigate(to: .menu, direction: .back)
+            }
+
+        case .playing:
+            if let activeGame {
+                GamePlayView(
+                    game: activeGame,
+                    progress: progress,
+                    onBack: {
+                        if playReturnScreen == .daily, let celebration = pendingDailyStampCelebration {
+                            pendingDailyStampCelebration = nil
+                            navigate(to: .dailyStamps(celebration: celebration), direction: .forward)
+                        } else {
+                            navigate(to: playReturnScreen, direction: .back)
+                        }
+                    },
+                    onCleared: { levelID, stars in
+                        if activeGame.level.adventureId == AdventureID.daily {
+                            progress.markDailyCleared(stars: stars)
+                            if let stampEvent = progress.registerDailyStampIfNeeded() {
+                                pendingDailyStampCelebration = stampEvent
+                            }
+                            return
+                        }
+                        let result = progress.markCleared(levelID, stars: stars)
+                        gameCenter.syncProgress(
+                            from: progress,
+                            newlyCompletedChapterID: result.chapterJustCompleted?.id,
+                            adventureID: activeGame.level.adventureId
+                        )
+                        if let chapter = result.chapterJustCompleted {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+                                navigate(to: .story(chapterID: chapter.id, mode: .outro), direction: .forward)
+                            }
+                        }
+                    },
+                    onNoLives: {
+                        showNoLivesAlert = true
+                    }
+                )
+                .environment(\.boardTheme, BoardTheme.forAdventure(activeGame.level.adventureId))
+            }
+
+        case .tutorial:
+            TutorialView {
+                progress.completeTutorial()
+                navigate(to: returnScreenAfterTutorial, direction: .back)
+            }
+        }
+    }
+
+    private func duoColumnStyle(for screen: AppScreen) -> DuoColumn.Style {
         switch screen {
         case .playing:
             return .passthrough
@@ -425,6 +398,48 @@ struct ContentView: View {
 
     private var selectedAdventure: AdventureDefinition? {
         AdventureCatalog.adventure(id: selectedAdventureID) ?? AdventureCatalog.defaultPlayable
+    }
+
+    private func navigate(to newScreen: AppScreen, direction: ScreenNavigationDirection) {
+        guard newScreen != screen else { return }
+        navigationDirection = direction
+        beginScreenTransition(from: screen, to: newScreen)
+        screen = newScreen
+    }
+
+    private func beginScreenTransition(from oldScreen: AppScreen, to newScreen: AppScreen) {
+        guard oldScreen != newScreen else { return }
+        screenTransitionGeneration += 1
+        let generation = screenTransitionGeneration
+        var reset = Transaction()
+        reset.disablesAnimations = true
+        withTransaction(reset) {
+            outgoingScreen = oldScreen
+            screenTransitionProgress = 0
+            isScreenTransitioning = true
+        }
+        withAnimation(MotionPolicy.screenTransitionAnimation(reduceMotion: reduceMotion)) {
+            screenTransitionProgress = 1
+        } completion: {
+            guard generation == screenTransitionGeneration else { return }
+            var settle = Transaction()
+            settle.disablesAnimations = true
+            withTransaction(settle) {
+                outgoingScreen = nil
+                isScreenTransitioning = false
+                screenTransitionProgress = 1
+            }
+        }
+    }
+
+    private func finishStory(chapterID: Int, mode: AppScreen.StoryMode) {
+        if mode == .intro {
+            progress.markIntroSeen(chapterID)
+            navigate(to: .levels(chapterID: chapterID), direction: .forward)
+        } else {
+            progress.markOutroSeen(chapterID)
+            navigate(to: .chapters, direction: .back)
+        }
     }
 
     private func openContinue() {
@@ -440,9 +455,7 @@ struct ContentView: View {
         let chapter = progress.continueChapter
         activeChapterID = chapter.id
         if !progress.hasSeenIntro(for: chapter.id) {
-            withAnimation(.easeInOut(duration: 0.25)) {
-                screen = .story(chapterID: chapter.id, mode: .intro)
-            }
+            navigate(to: .story(chapterID: chapter.id, mode: .intro), direction: .forward)
         } else {
             start(level: level, returningTo: .levels(chapterID: chapter.id))
         }
@@ -452,13 +465,9 @@ struct ContentView: View {
         guard progress.isChapterUnlocked(chapter.id, adventureID: selectedAdventureID) else { return }
         activeChapterID = chapter.id
         if !progress.hasSeenIntro(for: chapter.id) {
-            withAnimation(.easeInOut(duration: 0.25)) {
-                screen = .story(chapterID: chapter.id, mode: .intro)
-            }
+            navigate(to: .story(chapterID: chapter.id, mode: .intro), direction: .forward)
         } else {
-            withAnimation(.easeInOut(duration: 0.25)) {
-                screen = .levels(chapterID: chapter.id)
-            }
+            navigate(to: .levels(chapterID: chapter.id), direction: .forward)
         }
     }
 
@@ -478,23 +487,19 @@ struct ContentView: View {
         BoardThemeContext.current = BoardTheme.forAdventure(level.adventureId)
         playReturnScreen = returningTo
         activeGame = Match3Game(level: level)
-        withAnimation(.easeInOut(duration: 0.25)) {
-            screen = .playing
-        }
+        navigate(to: .playing, direction: .forward)
     }
 
     private func openTutorial(returningTo: AppScreen) {
         returnScreenAfterTutorial = returningTo
-        withAnimation(.easeInOut(duration: 0.25)) {
-            screen = .tutorial
-        }
+        navigate(to: .tutorial, direction: .forward)
     }
 
     private var background: some View {
         Group {
             if usesWorldScene {
                 HubWorldBackground(
-                    dim: screen == .menu ? 0.18 : 0.26,
+                    dim: backgroundDimScreen == .menu ? 0.18 : 0.26,
                     adventureID: hubBackgroundAdventureID
                 )
             } else {
@@ -521,14 +526,29 @@ struct ContentView: View {
         }
     }
 
+    /// During a forward page turn the outgoing screen stays underneath, so the backdrop follows it.
+    /// During a back page turn the destination is already underneath, so the backdrop follows the arrival.
+    private var backgroundScreen: AppScreen {
+        if isScreenTransitioning, navigationDirection == .forward, let outgoingScreen {
+            return outgoingScreen
+        }
+        return screen
+    }
+
+    /// Dim follows the destination on hub pages so the scene does not snap when the outgoing page is removed.
+    private var backgroundDimScreen: AppScreen {
+        if case .playing = screen { return backgroundScreen }
+        return screen
+    }
+
     private var usesWorldScene: Bool {
-        if case .playing = screen { return false }
+        if case .playing = backgroundScreen { return false }
         return true
     }
 
     /// Chapter/level maps inherit the active adventure scene; hub home stays Primordial.
     private var hubBackgroundAdventureID: String {
-        switch screen {
+        switch backgroundScreen {
         case .chapters, .levels:
             return selectedAdventureID
         default:
