@@ -67,6 +67,10 @@ final class Match3Game {
     private static let idleHintDelayNanoseconds: UInt64 = 5_000_000_000
     /// Tests skip swap/cascade sleeps so board logic can run immediately.
     var skipsPresentationDelays = false
+    /// Test-only cascade refill kinds, consumed in spawn order. Empty keeps `GemKind.random()`.
+    var refillKindsForTesting: [GemKind] = []
+    /// Test-only reshuffle seed. Nil keeps system randomness in play.
+    private var shuffleRNGForTesting: SeededGenerator?
 
     var progress: Double {
         switch level.goal {
@@ -608,8 +612,9 @@ final class Match3Game {
     }
 
     private func reshuffleKinds(avoidingMatches: Bool) {
-        let order = tiles.indices.shuffled()
-        var newKinds = order.map { tiles[$0].kind }.shuffled()
+        let order = shuffledTileIndicesForReshuffle()
+        var newKinds = order.map { tiles[$0].kind }
+        shuffleGemKindsForReshuffle(&newKinds)
 
         if avoidingMatches {
             for attempt in 0..<30 {
@@ -638,7 +643,7 @@ final class Match3Game {
                     }
                     return
                 }
-                newKinds.shuffle()
+                shuffleGemKindsForReshuffle(&newKinds)
                 _ = attempt
             }
         }
@@ -646,6 +651,25 @@ final class Match3Game {
         for (offset, tileIndex) in order.enumerated() {
             tiles[tileIndex].kind = newKinds[offset]
         }
+    }
+
+    /// Play keeps `shuffled()`; tests may pin the same permutation sequence.
+    private func shuffledTileIndicesForReshuffle() -> [Int] {
+        guard var rng = shuffleRNGForTesting else {
+            return tiles.indices.shuffled()
+        }
+        let order = tiles.indices.shuffled(using: &rng)
+        shuffleRNGForTesting = rng
+        return order
+    }
+
+    private func shuffleGemKindsForReshuffle(_ kinds: inout [GemKind]) {
+        guard var rng = shuffleRNGForTesting else {
+            kinds.shuffle()
+            return
+        }
+        kinds.shuffle(using: &rng)
+        shuffleRNGForTesting = rng
     }
 
     private func wouldCreateMatch(kind: GemKind, at position: GridPosition) -> Bool {
@@ -1195,7 +1219,7 @@ final class Match3Game {
                 if obstacles[row][col].isStone { continue }
                 if board[row][col] == nil {
                     let position = GridPosition(row: row, col: col)
-                    let gem = GemTile(kind: .random(), position: position)
+                    let gem = GemTile(kind: nextRefillKind(), position: position)
                     tiles.append(gem)
                     board[row][col] = gem.id
                     obstacles[row][col] = .none
@@ -1398,6 +1422,17 @@ final class Match3Game {
 
     func ensurePlayableBoardForTesting() {
         ensurePlayableBoardQuietly()
+    }
+
+    func seedShuffleForTesting(_ seed: UInt64) {
+        shuffleRNGForTesting = SeededGenerator(seed: seed)
+    }
+
+    private func nextRefillKind() -> GemKind {
+        if refillKindsForTesting.isEmpty {
+            return .random()
+        }
+        return refillKindsForTesting.removeFirst()
     }
 
     /// Mutates a match-free board until no legal swap remains, so reshuffle can be tested.

@@ -91,6 +91,7 @@ final class Match3GameTests: XCTestCase {
         XCTAssertFalse(game.hasAvailableMoveForTesting())
         XCTAssertEqual(game.matchRunCountForTesting(), 0)
 
+        game.seedShuffleForTesting(1)
         game.ensurePlayableBoardForTesting()
 
         XCTAssertTrue(game.hasAvailableMoveForTesting())
@@ -519,6 +520,9 @@ final class Match3GameTests: XCTestCase {
         let iced = GridPosition(row: 0, col: 0)
         game.setObstacleForTesting(.ice(remaining: 2), at: iced)
         let icedID = game.tileIDForTesting(at: iced)!
+        // First refill fills (0,1) then (0,2). These kinds leave the iced ruby
+        // unmatched, so the cascade stops after a single damaged hit.
+        game.refillKindsForTesting = [.sapphire, .topaz]
 
         await game.performSwapForTesting(
             from: GridPosition(row: 0, col: 2),
