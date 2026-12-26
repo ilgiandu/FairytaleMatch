@@ -26,7 +26,9 @@ struct GameBoardView: View {
     @State private var entranceSettledColumns: Set<Int> = []
     @State private var entranceGeneration = 0
     @State private var completedEntranceToken = 0
-    @State private var playingEntranceToken = 0
+    @State private var entranceSessionToken = 0
+    @State private var entranceFallsStarted = false
+    @State private var boardLayoutStep: CGFloat = 0
     @State private var objectiveBannerVisible = false
     @State private var objectiveBannerGeneration = 0
 
@@ -94,7 +96,7 @@ struct GameBoardView: View {
                     .position(layout.center(for: tile.position))
                     .offset(dragOffset(for: tile, cell: layout.cell, step: layout.step))
                     .offset(y: entranceFallOffset(for: tile, step: layout.step))
-                    .opacity(entranceGemOpacity(for: tile))
+                    .opacity(entranceGemOpacity(for: tile, step: layout.step))
                     .zIndex(gemZIndex(for: tile, isDragLifted: isDragLifted))
                     .transition(isBoardEntering ? .identity : gemInsertionTransition(for: tile, step: layout.step))
                     .gesture(tileGesture(for: tile, cell: layout.cell, step: layout.step))
@@ -201,7 +203,11 @@ struct GameBoardView: View {
                 }
             }
             .onAppear {
+                noteBoardLayout(step: layout.step)
                 beginBoardEntranceIfNeeded()
+            }
+            .onChange(of: layout.step) { _, step in
+                noteBoardLayout(step: step)
             }
             .onChange(of: game.boardEntranceToken) { _, _ in
                 beginBoardEntranceIfNeeded()
@@ -486,7 +492,13 @@ struct GameBoardView: View {
     }
 
     private func isEntranceColumnSettled(_ column: Int) -> Bool {
-        !isBoardEntering || entranceSettledColumns.contains(column)
+        MotionPolicy.isLevelEntranceColumnSettled(
+            isEntering: isBoardEntering,
+            column: column,
+            sessionToken: entranceSessionToken,
+            entranceToken: game.boardEntranceToken,
+            settledColumns: entranceSettledColumns
+        )
     }
 
     private func stoneRows(in column: Int) -> Set<Int> {
@@ -501,6 +513,7 @@ struct GameBoardView: View {
 
     private func entranceFallOffset(for tile: GemTile, step: CGFloat) -> CGFloat {
         guard isBoardEntering, !isEntranceColumnSettled(tile.position.col) else { return 0 }
+        guard MotionPolicy.canStartLevelEntranceFalls(step: step) else { return 0 }
         let cells = MotionPolicy.levelEntranceFallCells(
             row: tile.position.row,
             rows: game.rows,
@@ -510,8 +523,11 @@ struct GameBoardView: View {
         return MotionPolicy.spawnFallOffset(cells: cells, step: step, reduceMotion: reduceMotion)
     }
 
-    private func entranceGemOpacity(for tile: GemTile) -> Double {
+    private func entranceGemOpacity(for tile: GemTile, step: CGFloat) -> Double {
         guard isBoardEntering, !isEntranceColumnSettled(tile.position.col) else { return 1 }
+        // Hide the deal until the board has a real step, so a zero-size first layout
+        // cannot flash every gem already in its cell.
+        guard MotionPolicy.canStartLevelEntranceFalls(step: step) else { return 0 }
         if MotionPolicy.levelEntranceFadesIn(
             row: tile.position.row,
             stoneRows: stoneRows(in: tile.position.col),
@@ -522,20 +538,46 @@ struct GameBoardView: View {
         return 1
     }
 
+    private func noteBoardLayout(step: CGFloat) {
+        boardLayoutStep = step
+        scheduleEntranceFallsIfNeeded()
+    }
+
     private func beginBoardEntranceIfNeeded() {
         guard game.awaitsBoardEntrance, game.boardEntranceKind != .none else {
             snapBoardEntranceSettled()
             return
         }
         guard game.boardEntranceToken != completedEntranceToken else { return }
-        guard playingEntranceToken != game.boardEntranceToken else { return }
-        playingEntranceToken = game.boardEntranceToken
+        guard entranceSessionToken != game.boardEntranceToken else { return }
 
+        entranceSessionToken = game.boardEntranceToken
         entranceGeneration += 1
-        let generation = entranceGeneration
         entranceSettledColumns = []
+        entranceFallsStarted = false
         presentObjectiveBannerIfNeeded()
+        scheduleEntranceFallsIfNeeded()
+    }
 
+    /// Keep every column above the board until layout is real and the raised pose
+    /// has been committed for a turn. Column 0 used to settle on delay 0 from
+    /// `onAppear`, often before that first raised frame.
+    private func scheduleEntranceFallsIfNeeded() {
+        guard isBoardEntering, entranceSessionToken == game.boardEntranceToken else { return }
+        guard !entranceFallsStarted else { return }
+        guard MotionPolicy.canStartLevelEntranceFalls(step: boardLayoutStep) else { return }
+
+        let generation = entranceGeneration
+        DispatchQueue.main.async {
+            guard generation == entranceGeneration, isBoardEntering else { return }
+            guard !entranceFallsStarted else { return }
+            guard MotionPolicy.canStartLevelEntranceFalls(step: boardLayoutStep) else { return }
+            entranceFallsStarted = true
+            runEntranceFalls(generation: generation)
+        }
+    }
+
+    private func runEntranceFalls(generation: Int) {
         let kind = game.boardEntranceKind
         let columnDelay = MotionPolicy.levelEntranceColumnDelayMilliseconds(
             kind: kind,
@@ -581,7 +623,9 @@ struct GameBoardView: View {
     }
 
     private func snapBoardEntranceSettled() {
+        entranceFallsStarted = true
         entranceSettledColumns = Set(0..<game.cols)
+        entranceSessionToken = game.boardEntranceToken
     }
 
     private func presentObjectiveBannerIfNeeded() {

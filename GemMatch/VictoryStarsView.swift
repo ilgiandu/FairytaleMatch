@@ -150,7 +150,9 @@ struct VictoryStarsView: View {
                     bounceIndex = step
                 }
                 GameFeedback.match(combo: step, createdSpecial: step == count)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                DispatchQueue.main.asyncAfter(
+                    deadline: .now() + Double(MotionPolicy.victoryStarBounceMilliseconds) / 1_000
+                ) {
                     guard generation == ceremonyGeneration else { return }
                     withAnimation(.easeOut(duration: 0.16)) {
                         if bounceIndex == step {
@@ -159,7 +161,9 @@ struct VictoryStarsView: View {
                     }
                 }
                 if step == count {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                    DispatchQueue.main.asyncAfter(
+                        deadline: .now() + Double(MotionPolicy.victoryStarSettleMilliseconds) / 1_000
+                    ) {
                         guard generation == ceremonyGeneration else { return }
                         onFinished?()
                     }

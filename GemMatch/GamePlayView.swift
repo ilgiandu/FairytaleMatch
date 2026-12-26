@@ -20,6 +20,7 @@ struct GamePlayView: View {
     @State private var victoryStarsFinished = false
     @State private var displayedVictoryScore = 0
     @State private var victorySequenceGeneration = 0
+    @State private var victoryChromeHoldScheduled = false
     @State private var lossOverlayVisible = false
     @State private var lossBoardDimmed = false
     @State private var lossActionsVisible = false
@@ -45,7 +46,7 @@ struct GamePlayView: View {
                 endOverlay
             }
 
-            if game.isWon, !victoryCeremonyCompleted, !victoryOverlayVisible {
+            if game.isWon, !victoryCeremonyCompleted {
                 Color.clear
                     .contentShape(Rectangle())
                     .ignoresSafeArea()
@@ -1126,6 +1127,7 @@ struct GamePlayView: View {
         victoryBoardGlow = false
         victoryStarsFinished = false
         displayedVictoryScore = 0
+        victoryChromeHoldScheduled = false
     }
 
     private func startVictoryPresentation() {
@@ -1137,8 +1139,11 @@ struct GamePlayView: View {
         displayedVictoryScore = reduceMotion ? game.score : 0
         showVictoryActions = false
         victoryCeremonyCompleted = false
+        victoryChromeHoldScheduled = false
 
-        let glow = MotionPolicy.victoryBoardGlowMilliseconds
+        let glow = reduceMotion
+            ? MotionPolicy.victoryReduceMotionFadeMilliseconds
+            : MotionPolicy.victoryBoardGlowMilliseconds
         DispatchQueue.main.asyncAfter(deadline: .now() + Double(glow) / 1_000) {
             guard generation == victorySequenceGeneration, game.isWon else { return }
             victoryBoardGlow = false
@@ -1176,9 +1181,16 @@ struct GamePlayView: View {
     private func presentVictoryChromeIfReady() {
         guard game.isWon, victoryOverlayVisible, victoryStarsFinished else { return }
         guard displayedVictoryScore == game.score || reduceMotion else { return }
-        victoryCeremonyCompleted = true
-        withAnimation(MotionPolicy.victoryChromeAnimation(reduceMotion: reduceMotion)) {
-            showVictoryActions = true
+        guard !victoryChromeHoldScheduled else { return }
+        victoryChromeHoldScheduled = true
+        let generation = victorySequenceGeneration
+        let hold = reduceMotion ? 0 : MotionPolicy.victoryChromeHoldMilliseconds
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(hold) / 1_000) {
+            guard generation == victorySequenceGeneration, game.isWon, !victoryCeremonyCompleted else { return }
+            victoryCeremonyCompleted = true
+            withAnimation(MotionPolicy.victoryChromeAnimation(reduceMotion: reduceMotion)) {
+                showVictoryActions = true
+            }
         }
     }
 
@@ -1235,6 +1247,7 @@ struct GamePlayView: View {
         victoryStarsFinished = true
         displayedVictoryScore = game.score
         victoryCeremonyCompleted = true
+        victoryChromeHoldScheduled = false
         showVictoryActions = true
     }
 

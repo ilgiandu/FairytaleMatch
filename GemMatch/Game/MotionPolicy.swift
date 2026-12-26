@@ -690,15 +690,16 @@ enum MotionPolicy {
 
     // MARK: - Level entrance
 
-    static let levelEntranceColumnDelayMilliseconds = 35
-    static let levelEntranceAbbreviatedColumnDelayMilliseconds = 18
-    /// Fall window after a column starts, sized so eight columns finish within about 700 ms.
-    static let levelEntranceFallMilliseconds = 420
-    static let levelEntranceAbbreviatedFallMilliseconds = 210
+    static let levelEntranceColumnDelayMilliseconds = 55
+    static let levelEntranceAbbreviatedColumnDelayMilliseconds = 35
+    /// Fall window after a column starts, sized so eight columns finish in about 1_035 ms.
+    static let levelEntranceFallMilliseconds = 650
+    static let levelEntranceAbbreviatedFallMilliseconds = 450
     static let levelEntranceReduceMotionMilliseconds = 200
     static let levelEntranceStoneFadeMilliseconds = 180
     static let levelEntranceStoneStartScale: CGFloat = 0.86
-    static let objectiveBannerMilliseconds = 900
+    /// Covers the slowed full deal so the objective stays readable until the grid lands.
+    static let objectiveBannerMilliseconds = 1_200
     static let objectiveBannerFadeMilliseconds = 160
 
     static func showsObjectiveBanner(kind: BoardEntranceKind) -> Bool {
@@ -733,7 +734,7 @@ enum MotionPolicy {
         }
     }
 
-    /// Last column delay plus the fall, so a full deal stays inside about 700 ms.
+    /// Last column delay plus the fall: about 1_035 ms full, about 695 ms abbreviated.
     static func levelEntranceDurationMilliseconds(
         columns: Int,
         kind: BoardEntranceKind,
@@ -744,6 +745,26 @@ enum MotionPolicy {
         let lastColumn = max(columns - 1, 0)
         return lastColumn * levelEntranceColumnDelayMilliseconds(kind: kind, reduceMotion: false)
             + levelEntranceFallMilliseconds(kind: kind, reduceMotion: false)
+    }
+
+    /// Falls may start only after the board has a real cell step, otherwise the first
+    /// columns would render already in place with a zero offset.
+    static func canStartLevelEntranceFalls(step: CGFloat) -> Bool {
+        step > 0
+    }
+
+    /// A new entrance token starts with every column unsettled, even if the previous
+    /// deal left those columns marked settled on the same board view.
+    static func isLevelEntranceColumnSettled(
+        isEntering: Bool,
+        column: Int,
+        sessionToken: Int,
+        entranceToken: Int,
+        settledColumns: Set<Int>
+    ) -> Bool {
+        guard isEntering else { return true }
+        guard sessionToken == entranceToken else { return false }
+        return settledColumns.contains(column)
     }
 
     /// Input stays locked until the dealt grid is readable, then unlocks immediately.
@@ -763,7 +784,7 @@ enum MotionPolicy {
         if reduceMotion {
             return .easeInOut(duration: duration)
         }
-        return .spring(response: kind == .abbreviated ? 0.22 : 0.32, dampingFraction: 0.78)
+        return .spring(duration: duration, bounce: kind == .abbreviated ? 0.12 : 0.18)
     }
 
     static func levelEntranceStoneAnimation(reduceMotion: Bool) -> Animation {
@@ -821,14 +842,18 @@ enum MotionPolicy {
 
     // MARK: - Victory sequence
 
-    static let victoryBoardGlowMilliseconds = 250
+    static let victoryBoardGlowMilliseconds = 350
     static let victoryBoardGlowBrightness: Double = 0.10
-    static let victoryStarIntervalMilliseconds = 150
+    static let victoryStarIntervalMilliseconds = 280
+    static let victoryStarSettleMilliseconds = 280
+    static let victoryStarBounceMilliseconds = 220
     static let victoryStarPopScale: CGFloat = 1.28
     static let victoryStarPopSpringResponse: Double = 0.32
     static let victoryStarPopSpringDamping: Double = 0.52
-    static let victoryScoreCountMilliseconds = 600
-    static let victoryChromeFadeMilliseconds = 180
+    static let victoryScoreCountMilliseconds = 900
+    /// Beat after the stars and score so the reward can be read before title and buttons.
+    static let victoryChromeHoldMilliseconds = 350
+    static let victoryChromeFadeMilliseconds = 200
     static let victoryChromePopScale: CGFloat = 0.96
     static let victoryReduceMotionFadeMilliseconds = 200
 
@@ -872,15 +897,20 @@ enum MotionPolicy {
         return victoryChromePopScale
     }
 
-    /// Glow, then stars and the score count in parallel, then title and buttons.
+    /// Glow, then stars and the score count in parallel, a short hold, then title and buttons.
     static func victorySequenceDurationMilliseconds(earnedStars: Int, reduceMotion: Bool) -> Int {
         if reduceMotion {
-            return victoryBoardGlowMilliseconds + victoryReduceMotionFadeMilliseconds * 2
+            return victoryReduceMotionFadeMilliseconds * 3
         }
         let stars = max(earnedStars, 0)
-        let starSpan = stars == 0 ? 0 : (stars - 1) * victoryStarIntervalMilliseconds + 280
+        let starSpan = stars == 0
+            ? 0
+            : (stars - 1) * victoryStarIntervalMilliseconds + victoryStarSettleMilliseconds
         let reward = max(starSpan, victoryScoreCountMilliseconds)
-        return victoryBoardGlowMilliseconds + reward + victoryChromeFadeMilliseconds
+        return victoryBoardGlowMilliseconds
+            + reward
+            + victoryChromeHoldMilliseconds
+            + victoryChromeFadeMilliseconds
     }
 
     static func victoryDisplayedScore(elapsedMilliseconds: Int, total: Int, reduceMotion: Bool) -> Int {

@@ -774,25 +774,26 @@ final class MotionPolicyTests: XCTestCase {
     }
 
     func testLevelEntranceTokensStayCentralized() {
-        XCTAssertEqual(MotionPolicy.levelEntranceColumnDelayMilliseconds, 35)
-        XCTAssertEqual(MotionPolicy.levelEntranceAbbreviatedColumnDelayMilliseconds, 18)
-        XCTAssertEqual(MotionPolicy.levelEntranceFallMilliseconds, 420)
-        XCTAssertEqual(MotionPolicy.levelEntranceAbbreviatedFallMilliseconds, 210)
+        XCTAssertEqual(MotionPolicy.levelEntranceColumnDelayMilliseconds, 55)
+        XCTAssertEqual(MotionPolicy.levelEntranceAbbreviatedColumnDelayMilliseconds, 35)
+        XCTAssertEqual(MotionPolicy.levelEntranceFallMilliseconds, 650)
+        XCTAssertEqual(MotionPolicy.levelEntranceAbbreviatedFallMilliseconds, 450)
         XCTAssertEqual(MotionPolicy.levelEntranceReduceMotionMilliseconds, 200)
-        XCTAssertEqual(MotionPolicy.objectiveBannerMilliseconds, 900)
+        XCTAssertEqual(MotionPolicy.objectiveBannerMilliseconds, 1_200)
         XCTAssertTrue(MotionPolicy.showsObjectiveBanner(kind: .full))
         XCTAssertFalse(MotionPolicy.showsObjectiveBanner(kind: .abbreviated))
         XCTAssertFalse(MotionPolicy.showsObjectiveBanner(kind: .none))
     }
 
-    func testFullLevelEntranceFinishesWithinAboutSevenHundredMilliseconds() {
+    func testFullLevelEntranceFinishesInAboutOneThousandThirtyFiveMilliseconds() {
         let duration = MotionPolicy.levelEntranceDurationMilliseconds(
             columns: 8,
             kind: .full,
             reduceMotion: false
         )
-        XCTAssertEqual(duration, 7 * 35 + 420)
-        XCTAssertLessThanOrEqual(duration, 700)
+        XCTAssertEqual(duration, 7 * 55 + 650)
+        XCTAssertEqual(duration, 1_035)
+        XCTAssertGreaterThanOrEqual(MotionPolicy.objectiveBannerMilliseconds, duration)
         XCTAssertEqual(
             MotionPolicy.levelEntranceInputUnlockMilliseconds(
                 columns: 8,
@@ -803,20 +804,56 @@ final class MotionPolicyTests: XCTestCase {
         )
     }
 
-    func testRestartEntranceIsAboutHalfAsLongAndHasNoBanner() {
-        let full = MotionPolicy.levelEntranceDurationMilliseconds(
-            columns: 8,
-            kind: .full,
-            reduceMotion: false
-        )
+    func testRestartEntranceIsSlowerThanTheOldAbbreviatedDealAndHasNoBanner() {
         let abbreviated = MotionPolicy.levelEntranceDurationMilliseconds(
             columns: 8,
             kind: .abbreviated,
             reduceMotion: false
         )
-        XCTAssertEqual(abbreviated, 7 * 18 + 210)
-        XCTAssertEqual(Double(abbreviated) / Double(full), 336.0 / 665.0, accuracy: 0.02)
+        XCTAssertEqual(abbreviated, 7 * 35 + 450)
+        XCTAssertEqual(abbreviated, 695)
         XCTAssertFalse(MotionPolicy.showsObjectiveBanner(kind: .abbreviated))
+    }
+
+    func testNewEntranceTokenKeepsEveryColumnUnsettledUntilThisDealStarts() {
+        XCTAssertFalse(MotionPolicy.canStartLevelEntranceFalls(step: 0))
+        XCTAssertTrue(MotionPolicy.canStartLevelEntranceFalls(step: 42))
+        XCTAssertFalse(
+            MotionPolicy.isLevelEntranceColumnSettled(
+                isEntering: true,
+                column: 0,
+                sessionToken: 1,
+                entranceToken: 2,
+                settledColumns: [0, 1, 2, 3, 4, 5, 6, 7]
+            )
+        )
+        XCTAssertFalse(
+            MotionPolicy.isLevelEntranceColumnSettled(
+                isEntering: true,
+                column: 0,
+                sessionToken: 2,
+                entranceToken: 2,
+                settledColumns: []
+            )
+        )
+        XCTAssertTrue(
+            MotionPolicy.isLevelEntranceColumnSettled(
+                isEntering: true,
+                column: 0,
+                sessionToken: 2,
+                entranceToken: 2,
+                settledColumns: [0]
+            )
+        )
+        XCTAssertTrue(
+            MotionPolicy.isLevelEntranceColumnSettled(
+                isEntering: false,
+                column: 0,
+                sessionToken: 2,
+                entranceToken: 2,
+                settledColumns: []
+            )
+        )
     }
 
     func testReduceMotionFadesTheLevelEntranceWithoutFalling() {
@@ -880,9 +917,12 @@ final class MotionPolicyTests: XCTestCase {
     }
 
     func testVictorySequenceTokensStayCentralized() {
-        XCTAssertEqual(MotionPolicy.victoryBoardGlowMilliseconds, 250)
-        XCTAssertEqual(MotionPolicy.victoryScoreCountMilliseconds, 600)
-        XCTAssertEqual(MotionPolicy.victoryStarIntervalMilliseconds, 150)
+        XCTAssertEqual(MotionPolicy.victoryBoardGlowMilliseconds, 350)
+        XCTAssertEqual(MotionPolicy.victoryScoreCountMilliseconds, 900)
+        XCTAssertEqual(MotionPolicy.victoryStarIntervalMilliseconds, 280)
+        XCTAssertEqual(MotionPolicy.victoryStarSettleMilliseconds, 280)
+        XCTAssertEqual(MotionPolicy.victoryChromeHoldMilliseconds, 350)
+        XCTAssertEqual(MotionPolicy.victoryChromeFadeMilliseconds, 200)
         XCTAssertTrue(MotionPolicy.allowsVictoryStarPop(reduceMotion: false))
         XCTAssertEqual(
             MotionPolicy.victoryStarScale(filled: true, bouncing: true, reduceMotion: false),
@@ -890,13 +930,21 @@ final class MotionPolicyTests: XCTestCase {
         )
     }
 
-    func testVictorySequenceStaysUnderTwoSeconds() {
+    func testVictorySequenceLastsAboutEighteenHundredMillisecondsAtThreeStars() {
+        XCTAssertEqual(
+            MotionPolicy.victorySequenceDurationMilliseconds(earnedStars: 1, reduceMotion: false),
+            1_800
+        )
+        XCTAssertEqual(
+            MotionPolicy.victorySequenceDurationMilliseconds(earnedStars: 2, reduceMotion: false),
+            1_800
+        )
         let duration = MotionPolicy.victorySequenceDurationMilliseconds(
             earnedStars: 3,
             reduceMotion: false
         )
-        XCTAssertEqual(duration, 250 + 600 + 180)
-        XCTAssertLessThan(duration, 2_000)
+        XCTAssertEqual(duration, 350 + 900 + 350 + 200)
+        XCTAssertEqual(duration, 1_800)
         XCTAssertEqual(
             MotionPolicy.victoryDisplayedScore(
                 elapsedMilliseconds: 0,
@@ -907,7 +955,7 @@ final class MotionPolicyTests: XCTestCase {
         )
         XCTAssertEqual(
             MotionPolicy.victoryDisplayedScore(
-                elapsedMilliseconds: 600,
+                elapsedMilliseconds: 900,
                 total: 1_200,
                 reduceMotion: false
             ),
@@ -934,9 +982,9 @@ final class MotionPolicyTests: XCTestCase {
             ),
             1_200
         )
-        XCTAssertLessThan(
+        XCTAssertEqual(
             MotionPolicy.victorySequenceDurationMilliseconds(earnedStars: 3, reduceMotion: true),
-            2_000
+            MotionPolicy.victoryReduceMotionFadeMilliseconds * 3
         )
     }
 
