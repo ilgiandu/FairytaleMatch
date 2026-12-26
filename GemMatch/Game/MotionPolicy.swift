@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, obstacle hits, cascade combo feedback, level entrance, the victory reward sequence, the defeat sequence, and screen-to-screen navigation.
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, obstacle hits, cascade combo feedback, level entrance, the victory reward sequence, the defeat sequence, and opaque screen-to-screen navigation.
 enum MotionPolicy {
     /// Shared board spring for gem position changes, including cascade falls and refill drops.
     static let boardPositionSpringResponse: Double = 0.32
@@ -955,59 +955,68 @@ enum MotionPolicy {
 
     // MARK: - Screen navigation
 
-    static let screenTransitionMilliseconds = 300
+    static let screenTransitionMilliseconds = 320
     static let screenTransitionReduceMotionMilliseconds = 200
-    static let screenTransitionScale: CGFloat = 0.97
+    /// Under-page travel as a fraction of container width, matching a light iOS-style parallax.
+    static let screenTransitionParallaxFraction: CGFloat = 0.30
+    static let screenTransitionEdgeShadowOpacity: Double = 0.38
+    static let screenTransitionEdgeShadowRadius: CGFloat = 14
+    static let screenTransitionEdgeShadowOffsetX: CGFloat = -8
 
     static func screenTransitionDurationMilliseconds(reduceMotion: Bool) -> Int {
         reduceMotion ? screenTransitionReduceMotionMilliseconds : screenTransitionMilliseconds
     }
 
-    static func allowsScreenTransitionScale(reduceMotion: Bool) -> Bool {
+    static func allowsScreenTransitionSlide(reduceMotion: Bool) -> Bool {
         !reduceMotion
     }
 
     static func screenTransitionAnimation(reduceMotion: Bool) -> Animation {
-        .easeInOut(duration: Double(screenTransitionDurationMilliseconds(reduceMotion: reduceMotion)) / 1_000)
+        let duration = Double(screenTransitionDurationMilliseconds(reduceMotion: reduceMotion)) / 1_000
+        if reduceMotion {
+            return .easeInOut(duration: duration)
+        }
+        return .easeOut(duration: duration)
     }
 
-    /// Forward keeps the outgoing screen still underneath; back keeps the incoming screen still underneath.
+    /// Slide keeps both pages fully opaque. Reduce Motion fades one page at a time onto the backdrop.
     static func screenTransitionOpacity(
         role: ScreenTransitionRole,
-        direction: ScreenNavigationDirection,
-        progress: Double
+        progress: Double,
+        reduceMotion: Bool
     ) -> Double {
+        guard reduceMotion else { return 1 }
         let clamped = min(1, max(0, progress))
-        switch (direction, role) {
-        case (.forward, .incoming):
-            return clamped
-        case (.forward, .outgoing):
-            return 1
-        case (.back, .incoming):
-            return 1
-        case (.back, .outgoing):
-            return 1 - clamped
+        switch role {
+        case .outgoing:
+            return clamped < 0.5 ? 1 - clamped * 2 : 0
+        case .incoming:
+            return clamped < 0.5 ? 0 : (clamped - 0.5) * 2
         }
     }
 
-    static func screenTransitionScale(
+    /// Forward: incoming page enters from the right; outgoing stays underneath with optional parallax.
+    /// Back: outgoing page leaves to the right; incoming waits underneath with optional parallax.
+    static func screenTransitionOffsetX(
         role: ScreenTransitionRole,
         direction: ScreenNavigationDirection,
         progress: Double,
+        width: CGFloat,
         reduceMotion: Bool
     ) -> CGFloat {
-        guard allowsScreenTransitionScale(reduceMotion: reduceMotion) else { return 1 }
-        let clamped = min(1, max(0, progress))
-        let delta = 1 - screenTransitionScale
+        guard allowsScreenTransitionSlide(reduceMotion: reduceMotion) else { return 0 }
+        let clamped = CGFloat(min(1, max(0, progress)))
+        let travel = max(width, 0)
+        let parallax = travel * screenTransitionParallaxFraction
         switch (direction, role) {
         case (.forward, .incoming):
-            return screenTransitionScale + delta * CGFloat(clamped)
+            return (1 - clamped) * travel
         case (.forward, .outgoing):
-            return 1
-        case (.back, .incoming):
-            return 1
+            return -clamped * parallax
         case (.back, .outgoing):
-            return 1 - delta * CGFloat(clamped)
+            return clamped * travel
+        case (.back, .incoming):
+            return -(1 - clamped) * parallax
         }
     }
 
@@ -1023,9 +1032,69 @@ enum MotionPolicy {
         }
     }
 
+    static func showsScreenTransitionEdgeShadow(
+        role: ScreenTransitionRole,
+        direction: ScreenNavigationDirection,
+        reduceMotion: Bool
+    ) -> Bool {
+        allowsScreenTransitionSlide(reduceMotion: reduceMotion)
+            && screenTransitionZIndex(role: role, direction: direction) == 1
+    }
+
+    /// True when the two opaque pages together cover `[0, width]` at this progress.
+    static func screenTransitionCoversContainer(
+        direction: ScreenNavigationDirection,
+        progress: Double,
+        width: CGFloat,
+        reduceMotion: Bool
+    ) -> Bool {
+        guard width > 0 else { return true }
+        if reduceMotion { return true }
+        let outgoing = screenTransitionPageRange(
+            role: .outgoing,
+            direction: direction,
+            progress: progress,
+            width: width
+        )
+        let incoming = screenTransitionPageRange(
+            role: .incoming,
+            direction: direction,
+            progress: progress,
+            width: width
+        )
+        return coversSpan(outgoing, incoming, width: width)
+    }
+
     /// Absorb taps only while the page is moving, so the destination never waits past the transition.
     static func screenTransitionBlocksInput(isTransitioning: Bool) -> Bool {
         isTransitioning
+    }
+
+    private static func screenTransitionPageRange(
+        role: ScreenTransitionRole,
+        direction: ScreenNavigationDirection,
+        progress: Double,
+        width: CGFloat
+    ) -> (start: CGFloat, end: CGFloat) {
+        let start = screenTransitionOffsetX(
+            role: role,
+            direction: direction,
+            progress: progress,
+            width: width,
+            reduceMotion: false
+        )
+        return (start, start + width)
+    }
+
+    private static func coversSpan(
+        _ first: (start: CGFloat, end: CGFloat),
+        _ second: (start: CGFloat, end: CGFloat),
+        width: CGFloat
+    ) -> Bool {
+        let start = min(first.start, second.start)
+        let end = max(first.end, second.end)
+        let overlap = min(first.end, second.end) - max(first.start, second.start)
+        return start <= 0 && end >= width && overlap >= 0
     }
 }
 

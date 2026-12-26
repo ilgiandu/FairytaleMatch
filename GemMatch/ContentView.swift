@@ -49,11 +49,23 @@ struct ContentView: View {
 
             background
 
-            ZStack {
-                if let outgoingScreen {
-                    screenLayer(outgoingScreen, role: .outgoing)
+            GeometryReader { geo in
+                ZStack {
+                    if let outgoingScreen {
+                        screenLayer(
+                            outgoingScreen,
+                            role: .outgoing,
+                            containerWidth: geo.size.width
+                        )
+                    }
+                    screenLayer(
+                        screen,
+                        role: isScreenTransitioning ? .incoming : nil,
+                        containerWidth: geo.size.width
+                    )
                 }
-                screenLayer(screen, role: isScreenTransitioning ? .incoming : nil)
+                .frame(width: geo.size.width, height: geo.size.height)
+                .clipped()
             }
             .id("\(language.preference.rawValue)-\(language.languageCode)")
             .environment(\.locale, language.locale)
@@ -130,11 +142,26 @@ struct ContentView: View {
     }
 
     @ViewBuilder
-    private func screenLayer(_ layerScreen: AppScreen, role: ScreenTransitionRole?) -> some View {
+    private func screenLayer(
+        _ layerScreen: AppScreen,
+        role: ScreenTransitionRole?,
+        containerWidth: CGFloat
+    ) -> some View {
         screenContent(for: layerScreen)
             .duoColumn(duoColumnStyle(for: layerScreen))
-            .scaleEffect(layerScale(role: role))
+            .background {
+                if role != nil {
+                    screenTransitionBackdrop(for: layerScreen)
+                }
+            }
+            .offset(x: layerOffset(role: role, containerWidth: containerWidth))
             .opacity(layerOpacity(role: role))
+            .shadow(
+                color: .black.opacity(layerEdgeShadowOpacity(role: role)),
+                radius: MotionPolicy.screenTransitionEdgeShadowRadius,
+                x: MotionPolicy.screenTransitionEdgeShadowOffsetX,
+                y: 0
+            )
             .zIndex(layerZIndex(role: role))
             .allowsHitTesting(role != .outgoing)
             .id(screenKey(layerScreen))
@@ -164,17 +191,18 @@ struct ContentView: View {
         guard let role else { return 1 }
         return MotionPolicy.screenTransitionOpacity(
             role: role,
-            direction: navigationDirection,
-            progress: Double(screenTransitionProgress)
+            progress: Double(screenTransitionProgress),
+            reduceMotion: reduceMotion
         )
     }
 
-    private func layerScale(role: ScreenTransitionRole?) -> CGFloat {
-        guard let role else { return 1 }
-        return MotionPolicy.screenTransitionScale(
+    private func layerOffset(role: ScreenTransitionRole?, containerWidth: CGFloat) -> CGFloat {
+        guard let role else { return 0 }
+        return MotionPolicy.screenTransitionOffsetX(
             role: role,
             direction: navigationDirection,
             progress: Double(screenTransitionProgress),
+            width: containerWidth,
             reduceMotion: reduceMotion
         )
     }
@@ -182,6 +210,51 @@ struct ContentView: View {
     private func layerZIndex(role: ScreenTransitionRole?) -> Double {
         guard let role else { return 1 }
         return MotionPolicy.screenTransitionZIndex(role: role, direction: navigationDirection)
+    }
+
+    private func layerEdgeShadowOpacity(role: ScreenTransitionRole?) -> Double {
+        guard let role else { return 0 }
+        guard MotionPolicy.showsScreenTransitionEdgeShadow(
+            role: role,
+            direction: navigationDirection,
+            reduceMotion: reduceMotion
+        ) else { return 0 }
+        return MotionPolicy.screenTransitionEdgeShadowOpacity
+    }
+
+    /// Hub pages are transparent over the shared scene, so each sliding page carries its own opaque fill.
+    @ViewBuilder
+    private func screenTransitionBackdrop(for layerScreen: AppScreen) -> some View {
+        if case .playing = layerScreen {
+            playScreenFallbackBackground
+        } else {
+            HubWorldBackground(
+                dim: layerScreen == .menu ? 0.18 : 0.26,
+                adventureID: hubBackgroundAdventureID(for: layerScreen)
+            )
+        }
+    }
+
+    private var playScreenFallbackBackground: some View {
+        LinearGradient(
+            colors: [
+                Color(red: 0.12, green: 0.10, blue: 0.22),
+                Color(red: 0.22, green: 0.12, blue: 0.28),
+                Color(red: 0.10, green: 0.16, blue: 0.30)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+        .ignoresSafeArea()
+        .overlay {
+            RadialGradient(
+                colors: [Color.pink.opacity(0.18), .clear],
+                center: .topTrailing,
+                startRadius: 20,
+                endRadius: 420
+            )
+            .ignoresSafeArea()
+        }
     }
 
     @ViewBuilder
@@ -548,7 +621,11 @@ struct ContentView: View {
 
     /// Chapter/level maps inherit the active adventure scene; hub home stays Primordial.
     private var hubBackgroundAdventureID: String {
-        switch backgroundScreen {
+        hubBackgroundAdventureID(for: backgroundScreen)
+    }
+
+    private func hubBackgroundAdventureID(for screen: AppScreen) -> String {
+        switch screen {
         case .chapters, .levels:
             return selectedAdventureID
         default:

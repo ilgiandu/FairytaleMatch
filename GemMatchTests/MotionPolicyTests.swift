@@ -1015,57 +1015,67 @@ final class MotionPolicyTests: XCTestCase {
         )
     }
 
-    func testScreenNavigationUsesTwoPageTurnsAndAShorterReduceMotionFade() {
-        XCTAssertEqual(MotionPolicy.screenTransitionMilliseconds, 300)
+    func testScreenNavigationUsesAnOpaqueSlideAndAShorterReduceMotionFade() {
+        XCTAssertEqual(MotionPolicy.screenTransitionMilliseconds, 320)
         XCTAssertEqual(MotionPolicy.screenTransitionReduceMotionMilliseconds, 200)
-        XCTAssertEqual(MotionPolicy.screenTransitionScale, 0.97)
-        XCTAssertEqual(MotionPolicy.screenTransitionDurationMilliseconds(reduceMotion: false), 300)
+        XCTAssertEqual(MotionPolicy.screenTransitionParallaxFraction, 0.30)
+        XCTAssertEqual(MotionPolicy.screenTransitionDurationMilliseconds(reduceMotion: false), 320)
         XCTAssertEqual(MotionPolicy.screenTransitionDurationMilliseconds(reduceMotion: true), 200)
-        XCTAssertTrue(MotionPolicy.allowsScreenTransitionScale(reduceMotion: false))
-        XCTAssertFalse(MotionPolicy.allowsScreenTransitionScale(reduceMotion: true))
+        XCTAssertTrue(MotionPolicy.allowsScreenTransitionSlide(reduceMotion: false))
+        XCTAssertFalse(MotionPolicy.allowsScreenTransitionSlide(reduceMotion: true))
         XCTAssertTrue(MotionPolicy.screenTransitionBlocksInput(isTransitioning: true))
         XCTAssertFalse(MotionPolicy.screenTransitionBlocksInput(isTransitioning: false))
     }
 
-    func testForwardScreenTransitionApproachesTheIncomingPage() {
+    func testForwardScreenTransitionSlidesTheIncomingPageOverAnOpaqueUnderPage() {
+        let width: CGFloat = 390
         XCTAssertEqual(
-            MotionPolicy.screenTransitionOpacity(role: .incoming, direction: .forward, progress: 0),
-            0
-        )
-        XCTAssertEqual(
-            MotionPolicy.screenTransitionOpacity(role: .incoming, direction: .forward, progress: 1),
+            MotionPolicy.screenTransitionOpacity(role: .incoming, progress: 0, reduceMotion: false),
             1
         )
         XCTAssertEqual(
-            MotionPolicy.screenTransitionOpacity(role: .outgoing, direction: .forward, progress: 0.4),
+            MotionPolicy.screenTransitionOpacity(role: .outgoing, progress: 0.4, reduceMotion: false),
             1
         )
         XCTAssertEqual(
-            MotionPolicy.screenTransitionScale(
+            MotionPolicy.screenTransitionOffsetX(
                 role: .incoming,
                 direction: .forward,
                 progress: 0,
+                width: width,
                 reduceMotion: false
             ),
-            0.97
+            width
         )
         XCTAssertEqual(
-            MotionPolicy.screenTransitionScale(
+            MotionPolicy.screenTransitionOffsetX(
                 role: .incoming,
                 direction: .forward,
                 progress: 1,
+                width: width,
                 reduceMotion: false
             ),
-            1
+            0
         )
         XCTAssertEqual(
-            MotionPolicy.screenTransitionScale(
+            MotionPolicy.screenTransitionOffsetX(
                 role: .outgoing,
                 direction: .forward,
-                progress: 0.5,
+                progress: 0,
+                width: width,
                 reduceMotion: false
             ),
-            1
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOffsetX(
+                role: .outgoing,
+                direction: .forward,
+                progress: 1,
+                width: width,
+                reduceMotion: false
+            ),
+            -width * MotionPolicy.screenTransitionParallaxFraction
         )
         XCTAssertEqual(
             MotionPolicy.screenTransitionZIndex(role: .incoming, direction: .forward),
@@ -1075,47 +1085,79 @@ final class MotionPolicyTests: XCTestCase {
             MotionPolicy.screenTransitionZIndex(role: .outgoing, direction: .forward),
             0
         )
+        XCTAssertTrue(
+            MotionPolicy.showsScreenTransitionEdgeShadow(
+                role: .incoming,
+                direction: .forward,
+                reduceMotion: false
+            )
+        )
+        XCTAssertFalse(
+            MotionPolicy.showsScreenTransitionEdgeShadow(
+                role: .outgoing,
+                direction: .forward,
+                reduceMotion: false
+            )
+        )
+        XCTAssertTrue(
+            MotionPolicy.screenTransitionCoversContainer(
+                direction: .forward,
+                progress: 0.5,
+                width: width,
+                reduceMotion: false
+            )
+        )
     }
 
-    func testBackScreenTransitionRecedesTheOutgoingPage() {
+    func testBackScreenTransitionSlidesTheOutgoingPageOffAnOpaqueUnderPage() {
+        let width: CGFloat = 1_024
         XCTAssertEqual(
-            MotionPolicy.screenTransitionOpacity(role: .outgoing, direction: .back, progress: 0),
+            MotionPolicy.screenTransitionOpacity(role: .outgoing, progress: 0.3, reduceMotion: false),
             1
         )
         XCTAssertEqual(
-            MotionPolicy.screenTransitionOpacity(role: .outgoing, direction: .back, progress: 1),
-            0
-        )
-        XCTAssertEqual(
-            MotionPolicy.screenTransitionOpacity(role: .incoming, direction: .back, progress: 0.3),
+            MotionPolicy.screenTransitionOpacity(role: .incoming, progress: 0.3, reduceMotion: false),
             1
         )
         XCTAssertEqual(
-            MotionPolicy.screenTransitionScale(
+            MotionPolicy.screenTransitionOffsetX(
                 role: .outgoing,
                 direction: .back,
                 progress: 0,
+                width: width,
                 reduceMotion: false
             ),
-            1
+            0
         )
         XCTAssertEqual(
-            MotionPolicy.screenTransitionScale(
+            MotionPolicy.screenTransitionOffsetX(
                 role: .outgoing,
                 direction: .back,
                 progress: 1,
+                width: width,
                 reduceMotion: false
             ),
-            0.97
+            width
         )
         XCTAssertEqual(
-            MotionPolicy.screenTransitionScale(
+            MotionPolicy.screenTransitionOffsetX(
                 role: .incoming,
                 direction: .back,
-                progress: 0.5,
+                progress: 0,
+                width: width,
                 reduceMotion: false
             ),
-            1
+            -width * MotionPolicy.screenTransitionParallaxFraction
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOffsetX(
+                role: .incoming,
+                direction: .back,
+                progress: 1,
+                width: width,
+                reduceMotion: false
+            ),
+            0
         )
         XCTAssertEqual(
             MotionPolicy.screenTransitionZIndex(role: .outgoing, direction: .back),
@@ -1125,34 +1167,76 @@ final class MotionPolicyTests: XCTestCase {
             MotionPolicy.screenTransitionZIndex(role: .incoming, direction: .back),
             0
         )
-    }
-
-    func testReduceMotionScreenTransitionFadesWithoutScale() {
-        XCTAssertEqual(
-            MotionPolicy.screenTransitionScale(
-                role: .incoming,
-                direction: .forward,
-                progress: 0,
-                reduceMotion: true
-            ),
-            1
-        )
-        XCTAssertEqual(
-            MotionPolicy.screenTransitionScale(
+        XCTAssertTrue(
+            MotionPolicy.showsScreenTransitionEdgeShadow(
                 role: .outgoing,
                 direction: .back,
-                progress: 1,
+                reduceMotion: false
+            )
+        )
+        XCTAssertTrue(
+            MotionPolicy.screenTransitionCoversContainer(
+                direction: .back,
+                progress: 0.5,
+                width: width,
+                reduceMotion: false
+            )
+        )
+    }
+
+    func testReduceMotionScreenTransitionFadesSequentiallyWithoutSliding() {
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOffsetX(
+                role: .incoming,
+                direction: .forward,
+                progress: 0.4,
+                width: 390,
                 reduceMotion: true
             ),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOpacity(role: .outgoing, progress: 0, reduceMotion: true),
             1
         )
         XCTAssertEqual(
-            MotionPolicy.screenTransitionOpacity(role: .incoming, direction: .forward, progress: 0),
+            MotionPolicy.screenTransitionOpacity(role: .incoming, progress: 0, reduceMotion: true),
             0
         )
         XCTAssertEqual(
-            MotionPolicy.screenTransitionOpacity(role: .outgoing, direction: .back, progress: 1),
+            MotionPolicy.screenTransitionOpacity(role: .outgoing, progress: 0.25, reduceMotion: true),
+            0.5
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOpacity(role: .incoming, progress: 0.25, reduceMotion: true),
             0
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOpacity(role: .outgoing, progress: 0.5, reduceMotion: true),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOpacity(role: .incoming, progress: 0.5, reduceMotion: true),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOpacity(role: .outgoing, progress: 0.75, reduceMotion: true),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOpacity(role: .incoming, progress: 0.75, reduceMotion: true),
+            0.5
+        )
+        XCTAssertEqual(
+            MotionPolicy.screenTransitionOpacity(role: .incoming, progress: 1, reduceMotion: true),
+            1
+        )
+        XCTAssertFalse(
+            MotionPolicy.showsScreenTransitionEdgeShadow(
+                role: .incoming,
+                direction: .forward,
+                reduceMotion: true
+            )
         )
     }
 }
