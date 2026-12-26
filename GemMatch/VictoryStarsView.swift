@@ -8,11 +8,14 @@ struct VictoryStarsView: View {
     var spacing: CGFloat = 14
     /// When false, show the final filled stars immediately (e.g. after returning from an ad).
     var playCeremony: Bool = true
+    var showsTitle: Bool = true
     var onFinished: (() -> Void)? = nil
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var revealedCount = 0
     @State private var bounceIndex: Int?
     @State private var titleVisible = false
+    @State private var ceremonyGeneration = 0
 
     var body: some View {
         VStack(spacing: 18) {
@@ -20,8 +23,7 @@ struct VictoryStarsView: View {
                 .font(.system(size: 32, weight: .black, design: .rounded))
                 .foregroundStyle(.white)
                 .opacity(titleVisible ? 1 : 0)
-                .offset(y: titleVisible ? 0 : 12)
-                .scaleEffect(titleVisible ? 1 : 0.92)
+                .scaleEffect(MotionPolicy.victoryChromeScale(visible: titleVisible, reduceMotion: reduceMotion))
 
             HStack(spacing: spacing) {
                 ForEach(1...total, id: \.self) { index in
@@ -53,11 +55,18 @@ struct VictoryStarsView: View {
                 showFinalState()
             }
         }
+        .onChange(of: showsTitle) { _, visible in
+            guard visible else { return }
+            withAnimation(MotionPolicy.victoryChromeAnimation(reduceMotion: reduceMotion)) {
+                titleVisible = true
+            }
+        }
     }
 
     private func showFinalState() {
+        ceremonyGeneration += 1
         revealedCount = max(0, min(total, earned))
-        titleVisible = true
+        titleVisible = showsTitle
         bounceIndex = nil
     }
 
@@ -74,10 +83,16 @@ struct VictoryStarsView: View {
                 .font(.system(size: size, weight: .bold))
                 .foregroundStyle(starGradient)
                 .opacity(isFilled ? 1 : 0)
-                .scaleEffect(isFilled ? (isBouncing ? 1.28 : 1) : 0.35)
+                .scaleEffect(
+                    MotionPolicy.victoryStarScale(
+                        filled: isFilled,
+                        bouncing: isBouncing,
+                        reduceMotion: reduceMotion
+                    )
+                )
                 .shadow(color: isFilled ? Color.orange.opacity(0.55) : .clear, radius: isBouncing ? 12 : 4, y: 2)
 
-            if isBouncing {
+            if isBouncing, MotionPolicy.allowsVictoryStarPop(reduceMotion: reduceMotion) {
                 Image(systemName: "sparkle")
                     .font(.system(size: size * 0.35, weight: .bold))
                     .foregroundStyle(.white)
@@ -101,35 +116,51 @@ struct VictoryStarsView: View {
     }
 
     private func runCeremony() {
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.78)) {
-            titleVisible = true
-        }
+        ceremonyGeneration += 1
+        let generation = ceremonyGeneration
+        titleVisible = false
+        revealedCount = 0
+        bounceIndex = nil
 
         let count = max(0, min(total, earned))
-        guard count > 0 else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+        if reduceMotion {
+            withAnimation(MotionPolicy.victoryStarAnimation(reduceMotion: true)) {
+                revealedCount = count
+            }
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + Double(MotionPolicy.victoryReduceMotionFadeMilliseconds) / 1_000
+            ) {
+                guard generation == ceremonyGeneration else { return }
                 onFinished?()
             }
             return
         }
 
+        guard count > 0 else {
+            onFinished?()
+            return
+        }
+
         for step in 1...count {
-            let delay = 0.35 + Double(step - 1) * 0.42
+            let delay = Double(step - 1) * Double(MotionPolicy.victoryStarIntervalMilliseconds) / 1_000
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                withAnimation(.spring(response: 0.38, dampingFraction: 0.52)) {
+                guard generation == ceremonyGeneration, playCeremony else { return }
+                withAnimation(MotionPolicy.victoryStarAnimation(reduceMotion: false)) {
                     revealedCount = step
                     bounceIndex = step
                 }
                 GameFeedback.match(combo: step, createdSpecial: step == count)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
-                    withAnimation(.easeOut(duration: 0.2)) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                    guard generation == ceremonyGeneration else { return }
+                    withAnimation(.easeOut(duration: 0.16)) {
                         if bounceIndex == step {
                             bounceIndex = nil
                         }
                     }
                 }
                 if step == count {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                        guard generation == ceremonyGeneration else { return }
                         onFinished?()
                     }
                 }

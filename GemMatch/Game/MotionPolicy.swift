@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, obstacle hits, cascade combo feedback, and level entrance.
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, obstacle hits, cascade combo feedback, level entrance, and the victory reward sequence.
 enum MotionPolicy {
     /// Shared board spring for gem position changes, including cascade falls and refill drops.
     static let boardPositionSpringResponse: Double = 0.32
@@ -817,6 +817,78 @@ enum MotionPolicy {
 
     static func objectiveBannerAnimation() -> Animation {
         .easeInOut(duration: Double(objectiveBannerFadeMilliseconds) / 1_000)
+    }
+
+    // MARK: - Victory sequence
+
+    static let victoryBoardGlowMilliseconds = 250
+    static let victoryBoardGlowBrightness: Double = 0.10
+    static let victoryStarIntervalMilliseconds = 150
+    static let victoryStarPopScale: CGFloat = 1.28
+    static let victoryStarPopSpringResponse: Double = 0.32
+    static let victoryStarPopSpringDamping: Double = 0.52
+    static let victoryScoreCountMilliseconds = 600
+    static let victoryChromeFadeMilliseconds = 180
+    static let victoryChromePopScale: CGFloat = 0.96
+    static let victoryReduceMotionFadeMilliseconds = 200
+
+    static func allowsVictoryStarPop(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func allowsVictoryChromePop(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func victoryBoardGlowBrightness(active: Bool, reduceMotion: Bool) -> Double {
+        guard active else { return 0 }
+        return reduceMotion ? victoryBoardGlowBrightness * 0.6 : victoryBoardGlowBrightness
+    }
+
+    static func victoryStarScale(filled: Bool, bouncing: Bool, reduceMotion: Bool) -> CGFloat {
+        guard filled else { return reduceMotion ? 1 : 0.35 }
+        if bouncing, allowsVictoryStarPop(reduceMotion: reduceMotion) {
+            return victoryStarPopScale
+        }
+        return 1
+    }
+
+    static func victoryStarAnimation(reduceMotion: Bool) -> Animation {
+        if reduceMotion {
+            return .easeInOut(duration: Double(victoryReduceMotionFadeMilliseconds) / 1_000)
+        }
+        return .spring(response: victoryStarPopSpringResponse, dampingFraction: victoryStarPopSpringDamping)
+    }
+
+    static func victoryChromeAnimation(reduceMotion: Bool) -> Animation {
+        if reduceMotion {
+            return .easeInOut(duration: Double(victoryReduceMotionFadeMilliseconds) / 1_000)
+        }
+        return .easeOut(duration: Double(victoryChromeFadeMilliseconds) / 1_000)
+    }
+
+    static func victoryChromeScale(visible: Bool, reduceMotion: Bool) -> CGFloat {
+        if reduceMotion || visible { return 1 }
+        return victoryChromePopScale
+    }
+
+    /// Glow, then stars and the score count in parallel, then title and buttons.
+    static func victorySequenceDurationMilliseconds(earnedStars: Int, reduceMotion: Bool) -> Int {
+        if reduceMotion {
+            return victoryBoardGlowMilliseconds + victoryReduceMotionFadeMilliseconds * 2
+        }
+        let stars = max(earnedStars, 0)
+        let starSpan = stars == 0 ? 0 : (stars - 1) * victoryStarIntervalMilliseconds + 280
+        let reward = max(starSpan, victoryScoreCountMilliseconds)
+        return victoryBoardGlowMilliseconds + reward + victoryChromeFadeMilliseconds
+    }
+
+    static func victoryDisplayedScore(elapsedMilliseconds: Int, total: Int, reduceMotion: Bool) -> Int {
+        let clampedTotal = max(total, 0)
+        if reduceMotion { return clampedTotal }
+        let duration = max(victoryScoreCountMilliseconds, 1)
+        let progress = min(1, max(0, Double(elapsedMilliseconds) / Double(duration)))
+        return Int((Double(clampedTotal) * progress).rounded())
     }
 }
 

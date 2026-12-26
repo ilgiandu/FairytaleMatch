@@ -878,4 +878,65 @@ final class MotionPolicyTests: XCTestCase {
             MotionPolicy.levelEntranceStoneStartScale
         )
     }
+
+    func testVictorySequenceTokensStayCentralized() {
+        XCTAssertEqual(MotionPolicy.victoryBoardGlowMilliseconds, 250)
+        XCTAssertEqual(MotionPolicy.victoryScoreCountMilliseconds, 600)
+        XCTAssertEqual(MotionPolicy.victoryStarIntervalMilliseconds, 150)
+        XCTAssertTrue(MotionPolicy.allowsVictoryStarPop(reduceMotion: false))
+        XCTAssertEqual(
+            MotionPolicy.victoryStarScale(filled: true, bouncing: true, reduceMotion: false),
+            MotionPolicy.victoryStarPopScale
+        )
+    }
+
+    func testVictorySequenceStaysUnderTwoSeconds() {
+        let duration = MotionPolicy.victorySequenceDurationMilliseconds(
+            earnedStars: 3,
+            reduceMotion: false
+        )
+        XCTAssertEqual(duration, 250 + 600 + 180)
+        XCTAssertLessThan(duration, 2_000)
+        XCTAssertEqual(
+            MotionPolicy.victoryDisplayedScore(
+                elapsedMilliseconds: 0,
+                total: 1_200,
+                reduceMotion: false
+            ),
+            0
+        )
+        XCTAssertEqual(
+            MotionPolicy.victoryDisplayedScore(
+                elapsedMilliseconds: 600,
+                total: 1_200,
+                reduceMotion: false
+            ),
+            1_200
+        )
+    }
+
+    func testReduceMotionFadesVictoryWithoutPopsAndKeepsTheFinalScore() {
+        XCTAssertFalse(MotionPolicy.allowsVictoryStarPop(reduceMotion: true))
+        XCTAssertFalse(MotionPolicy.allowsVictoryChromePop(reduceMotion: true))
+        XCTAssertEqual(
+            MotionPolicy.victoryStarScale(filled: true, bouncing: true, reduceMotion: true),
+            1
+        )
+        XCTAssertEqual(
+            MotionPolicy.victoryChromeScale(visible: false, reduceMotion: true),
+            1
+        )
+        XCTAssertEqual(
+            MotionPolicy.victoryDisplayedScore(
+                elapsedMilliseconds: 0,
+                total: 1_200,
+                reduceMotion: true
+            ),
+            1_200
+        )
+        XCTAssertLessThan(
+            MotionPolicy.victorySequenceDurationMilliseconds(earnedStars: 3, reduceMotion: true),
+            2_000
+        )
+    }
 }

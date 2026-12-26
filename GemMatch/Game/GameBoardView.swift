@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GameBoardView: View {
     @Bindable var game: Match3Game
+    var celebratesWin: Bool = false
     @Environment(\.boardTheme) private var boardTheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var bursts: [MatchBurstEvent] = []
@@ -214,6 +215,22 @@ struct GameBoardView: View {
             .animation(.easeInOut(duration: 0.25), value: game.hintPositions)
             .animation(.easeInOut(duration: 0.3), value: game.isReshuffling)
             .animation(.easeInOut(duration: 0.25), value: kindsSignature)
+            .brightness(
+                MotionPolicy.victoryBoardGlowBrightness(
+                    active: celebratesWin,
+                    reduceMotion: reduceMotion
+                )
+            )
+            .animation(
+                .easeInOut(
+                    duration: Double(
+                        reduceMotion
+                            ? MotionPolicy.victoryReduceMotionFadeMilliseconds
+                            : MotionPolicy.victoryBoardGlowMilliseconds
+                    ) / 1_000
+                ),
+                value: celebratesWin
+            )
         }
         .aspectRatio(1, contentMode: .fit)
         .allowsHitTesting(!game.isReshuffling)
