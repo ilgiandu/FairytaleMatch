@@ -23,11 +23,11 @@ enum BoosterKind: String, CaseIterable, Identifiable {
         }
     }
 
-    var icon: String {
+    var artworkName: String {
         switch self {
-        case .extraMoves: return "plus.circle.fill"
-        case .bombPack: return "burst.fill"
-        case .colorBlast: return "paintpalette.fill"
+        case .extraMoves: return "BoosterExtraMoves"
+        case .bombPack: return "BoosterBombPack"
+        case .colorBlast: return "BoosterColorBlast"
         }
     }
 

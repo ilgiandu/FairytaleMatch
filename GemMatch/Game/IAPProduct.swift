@@ -19,4 +19,14 @@ enum IAPProductID: String, CaseIterable, Identifiable {
     static let livesPackAmount = 3
     /// Duration of “full lives” (no life loss) from the starter pack.
     static let starterInfiniteLivesSeconds: TimeInterval = 30 * 60
+
+    var shopArtworkName: String {
+        switch self {
+        case .livesPack3: return "ShopLivesPack"
+        case .boosterMoves: return "ShopExtraMoves"
+        case .boosterBombs: return "ShopBombPack"
+        case .boosterColor: return "ShopColorBlast"
+        case .starterPack: return "ShopStarterPack"
+        }
+    }
 }
