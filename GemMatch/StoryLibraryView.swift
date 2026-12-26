@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Shelf
 
@@ -381,6 +382,9 @@ struct StoryBookReaderView: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
+            .background {
+                ReaderPagerInsetLock(pageIndex: pageIndex)
+            }
         }
         .onAppear {
             #if DEBUG
@@ -947,3 +951,57 @@ struct LibraryStoryPage: Identifiable {
         return pages
     }
 }
+
+/// Duo's trailing camera inset can stick on the page TabView while the reader slides in.
+/// The reader is already laid out inside the safe canvas, so the pager must ignore that inset
+/// and rest on page 0 instead of keeping the leftover offset.
+private struct ReaderPagerInsetLock: UIViewRepresentable {
+    var pageIndex: Int
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        scheduleLock(from: view)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        scheduleLock(from: uiView)
+    }
+
+    private func scheduleLock(from view: UIView) {
+        for delay in [0.0, 0.05, 0.3, 0.8, 1.4] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                lockPager(from: view)
+            }
+        }
+    }
+
+    private func lockPager(from view: UIView) {
+        guard var root = view.superview ?? view.window else { return }
+        while let parent = root.superview, parent is UIWindow == false {
+            root = parent
+        }
+        lock(in: root)
+    }
+
+    private func lock(in view: UIView) {
+        if let scroll = view as? UIScrollView, scroll.isPagingEnabled, scroll.bounds.width > 1 {
+            scroll.contentInsetAdjustmentBehavior = .never
+            scroll.contentInset = .zero
+            let pageWidth = scroll.bounds.width
+            let leftover = scroll.contentOffset.x
+            if pageIndex == 0,
+               !scroll.isTracking, !scroll.isDragging, !scroll.isDecelerating,
+               leftover > 0.5, leftover < pageWidth * 0.5 {
+                scroll.contentOffset = .zero
+            }
+        }
+        for child in view.subviews {
+            lock(in: child)
+        }
+    }
+}
+
+
