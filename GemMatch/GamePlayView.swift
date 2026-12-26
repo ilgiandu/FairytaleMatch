@@ -267,7 +267,10 @@ struct GamePlayView: View {
             VStack(spacing: 8) {
                 header(stackedTitle: true)
                 objectivePanel(compact: true)
-                comboBannerSlot
+                .overlay(alignment: .bottom) {
+                    comboMessageOverlay
+                        .offset(y: 28)
+                }
                 Spacer(minLength: 4)
                 boosterBar(compact: true)
             }
@@ -297,11 +300,12 @@ struct GamePlayView: View {
             header
                 .padding(.trailing, safeTrailing > 20 ? 6 : 0)
             objectivePanel(compact: compact)
-            if !compact || game.lastMessage != nil {
-                comboBannerSlot
-            }
             GameBoardView(game: game, celebratesWin: victoryBoardGlow, mournsLoss: lossBoardDimmed)
                 .layoutPriority(1)
+                .overlay(alignment: .top) {
+                    comboMessageOverlay
+                        .offset(y: compact ? -18 : -20)
+                }
             boosterBar(compact: compact)
         }
         .padding(.horizontal, 10)
@@ -314,7 +318,10 @@ struct GamePlayView: View {
         VStack(spacing: 10) {
             header(stackedTitle: true)
             objectivePanel()
-            comboBannerSlot
+                .overlay(alignment: .bottom) {
+                    comboMessageOverlay
+                        .offset(y: 32)
+                }
             Spacer(minLength: 8)
             boosterBar()
         }
@@ -520,14 +527,14 @@ struct GamePlayView: View {
         )
     }
 
-    private var comboBannerSlot: some View {
+    /// Drawn above existing chrome so combo points never take a row in the play stack.
+    private var comboMessageOverlay: some View {
         ZStack {
             if let message = game.lastMessage {
                 comboBanner(message)
                     .transition(.opacity)
             }
         }
-        .frame(height: 34)
         .frame(maxWidth: .infinity)
         .animation(.easeInOut(duration: 0.18), value: game.lastMessage)
         .allowsHitTesting(false)
