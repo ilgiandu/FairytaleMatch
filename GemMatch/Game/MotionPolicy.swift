@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, obstacle hits, and cascade combo feedback.
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, obstacle hits, cascade combo feedback, level entrance, the victory reward sequence, and the defeat sequence.
 enum MotionPolicy {
     /// Shared board spring for gem position changes, including cascade falls and refill drops.
     static let boardPositionSpringResponse: Double = 0.32
@@ -686,6 +686,271 @@ enum MotionPolicy {
 
     static func comboPointsExitOffset(reduceMotion: Bool) -> CGFloat {
         allowsComboPointsRise(reduceMotion: reduceMotion) ? -comboPointsRise : 0
+    }
+
+    // MARK: - Level entrance
+
+    static let levelEntranceColumnDelayMilliseconds = 55
+    static let levelEntranceAbbreviatedColumnDelayMilliseconds = 35
+    /// Fall window after a column starts, sized so eight columns finish in about 1_035 ms.
+    static let levelEntranceFallMilliseconds = 650
+    static let levelEntranceAbbreviatedFallMilliseconds = 450
+    static let levelEntranceReduceMotionMilliseconds = 200
+    static let levelEntranceStoneFadeMilliseconds = 180
+    static let levelEntranceStoneStartScale: CGFloat = 0.86
+    /// Covers the slowed full deal so the objective stays readable until the grid lands.
+    static let objectiveBannerMilliseconds = 1_200
+    static let objectiveBannerFadeMilliseconds = 160
+
+    static func showsObjectiveBanner(kind: BoardEntranceKind) -> Bool {
+        kind == .full
+    }
+
+    static func allowsLevelEntranceFall(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func levelEntranceColumnDelayMilliseconds(kind: BoardEntranceKind, reduceMotion: Bool) -> Int {
+        guard allowsLevelEntranceFall(reduceMotion: reduceMotion) else { return 0 }
+        switch kind {
+        case .none:
+            return 0
+        case .full:
+            return levelEntranceColumnDelayMilliseconds
+        case .abbreviated:
+            return levelEntranceAbbreviatedColumnDelayMilliseconds
+        }
+    }
+
+    static func levelEntranceFallMilliseconds(kind: BoardEntranceKind, reduceMotion: Bool) -> Int {
+        if reduceMotion { return levelEntranceReduceMotionMilliseconds }
+        switch kind {
+        case .none:
+            return 0
+        case .full:
+            return levelEntranceFallMilliseconds
+        case .abbreviated:
+            return levelEntranceAbbreviatedFallMilliseconds
+        }
+    }
+
+    /// Last column delay plus the fall: about 1_035 ms full, about 695 ms abbreviated.
+    static func levelEntranceDurationMilliseconds(
+        columns: Int,
+        kind: BoardEntranceKind,
+        reduceMotion: Bool
+    ) -> Int {
+        guard kind != .none else { return 0 }
+        if reduceMotion { return levelEntranceReduceMotionMilliseconds }
+        let lastColumn = max(columns - 1, 0)
+        return lastColumn * levelEntranceColumnDelayMilliseconds(kind: kind, reduceMotion: false)
+            + levelEntranceFallMilliseconds(kind: kind, reduceMotion: false)
+    }
+
+    /// Falls may start only after the board has a real cell step, otherwise the first
+    /// columns would render already in place with a zero offset.
+    static func canStartLevelEntranceFalls(step: CGFloat) -> Bool {
+        step > 0
+    }
+
+    /// A new entrance token starts with every column unsettled, even if the previous
+    /// deal left those columns marked settled on the same board view.
+    static func isLevelEntranceColumnSettled(
+        isEntering: Bool,
+        column: Int,
+        sessionToken: Int,
+        entranceToken: Int,
+        settledColumns: Set<Int>
+    ) -> Bool {
+        guard isEntering else { return true }
+        guard sessionToken == entranceToken else { return false }
+        return settledColumns.contains(column)
+    }
+
+    /// Input stays locked until the dealt grid is readable, then unlocks immediately.
+    static func levelEntranceInputUnlockMilliseconds(
+        columns: Int,
+        kind: BoardEntranceKind,
+        reduceMotion: Bool
+    ) -> Int {
+        levelEntranceDurationMilliseconds(columns: columns, kind: kind, reduceMotion: reduceMotion)
+    }
+
+    static func levelEntranceAnimation(
+        kind: BoardEntranceKind,
+        reduceMotion: Bool
+    ) -> Animation {
+        let duration = Double(levelEntranceFallMilliseconds(kind: kind, reduceMotion: reduceMotion)) / 1_000
+        if reduceMotion {
+            return .easeInOut(duration: duration)
+        }
+        return .spring(duration: duration, bounce: kind == .abbreviated ? 0.12 : 0.18)
+    }
+
+    static func levelEntranceStoneAnimation(reduceMotion: Bool) -> Animation {
+        let duration = Double(
+            reduceMotion ? levelEntranceReduceMotionMilliseconds : levelEntranceStoneFadeMilliseconds
+        ) / 1_000
+        return .easeOut(duration: duration)
+    }
+
+    static func levelEntranceStoneScale(visible: Bool, reduceMotion: Bool) -> CGFloat {
+        if reduceMotion || visible { return 1 }
+        return levelEntranceStoneStartScale
+    }
+
+    /// First row of the contiguous gem run that contains `row`, stopping at stones.
+    static func levelEntranceSegmentStartRow(row: Int, stoneRows: Set<Int>) -> Int {
+        var start = row
+        while start > 0, !stoneRows.contains(start - 1) {
+            start -= 1
+        }
+        return start
+    }
+
+    static func levelEntranceSegmentGemCount(startRow: Int, rows: Int, stoneRows: Set<Int>) -> Int {
+        var count = 0
+        var current = startRow
+        while current < rows, !stoneRows.contains(current) {
+            count += 1
+            current += 1
+        }
+        return count
+    }
+
+    static func levelEntranceFallCells(
+        row: Int,
+        rows: Int,
+        stoneRows: Set<Int>,
+        reduceMotion: Bool
+    ) -> Int {
+        guard allowsLevelEntranceFall(reduceMotion: reduceMotion) else { return 0 }
+        let start = levelEntranceSegmentStartRow(row: row, stoneRows: stoneRows)
+        let count = levelEntranceSegmentGemCount(startRow: start, rows: rows, stoneRows: stoneRows)
+        return spawnFallCells(segmentStartRow: start, newGemCount: count)
+    }
+
+    static func levelEntranceFadesIn(row: Int, stoneRows: Set<Int>, reduceMotion: Bool) -> Bool {
+        if reduceMotion { return true }
+        let start = levelEntranceSegmentStartRow(row: row, stoneRows: stoneRows)
+        return spawnFadesIn(segmentStartRow: start)
+    }
+
+    static func objectiveBannerAnimation() -> Animation {
+        .easeInOut(duration: Double(objectiveBannerFadeMilliseconds) / 1_000)
+    }
+
+    // MARK: - Victory sequence
+
+    static let victoryBoardGlowMilliseconds = 350
+    static let victoryBoardGlowBrightness: Double = 0.10
+    static let victoryStarIntervalMilliseconds = 280
+    static let victoryStarSettleMilliseconds = 280
+    static let victoryStarBounceMilliseconds = 220
+    static let victoryStarPopScale: CGFloat = 1.28
+    static let victoryStarPopSpringResponse: Double = 0.32
+    static let victoryStarPopSpringDamping: Double = 0.52
+    static let victoryScoreCountMilliseconds = 900
+    /// Beat after the stars and score so the reward can be read before title and buttons.
+    static let victoryChromeHoldMilliseconds = 350
+    static let victoryChromeFadeMilliseconds = 200
+    static let victoryChromePopScale: CGFloat = 0.96
+    static let victoryReduceMotionFadeMilliseconds = 200
+
+    static func allowsVictoryStarPop(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func allowsVictoryChromePop(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func victoryBoardGlowBrightness(active: Bool, reduceMotion: Bool) -> Double {
+        guard active else { return 0 }
+        return reduceMotion ? victoryBoardGlowBrightness * 0.6 : victoryBoardGlowBrightness
+    }
+
+    static func victoryStarScale(filled: Bool, bouncing: Bool, reduceMotion: Bool) -> CGFloat {
+        guard filled else { return reduceMotion ? 1 : 0.35 }
+        if bouncing, allowsVictoryStarPop(reduceMotion: reduceMotion) {
+            return victoryStarPopScale
+        }
+        return 1
+    }
+
+    static func victoryStarAnimation(reduceMotion: Bool) -> Animation {
+        if reduceMotion {
+            return .easeInOut(duration: Double(victoryReduceMotionFadeMilliseconds) / 1_000)
+        }
+        return .spring(response: victoryStarPopSpringResponse, dampingFraction: victoryStarPopSpringDamping)
+    }
+
+    static func victoryChromeAnimation(reduceMotion: Bool) -> Animation {
+        if reduceMotion {
+            return .easeInOut(duration: Double(victoryReduceMotionFadeMilliseconds) / 1_000)
+        }
+        return .easeOut(duration: Double(victoryChromeFadeMilliseconds) / 1_000)
+    }
+
+    static func victoryChromeScale(visible: Bool, reduceMotion: Bool) -> CGFloat {
+        if reduceMotion || visible { return 1 }
+        return victoryChromePopScale
+    }
+
+    /// Glow, then stars and the score count in parallel, a short hold, then title and buttons.
+    static func victorySequenceDurationMilliseconds(earnedStars: Int, reduceMotion: Bool) -> Int {
+        if reduceMotion {
+            return victoryReduceMotionFadeMilliseconds * 3
+        }
+        let stars = max(earnedStars, 0)
+        let starSpan = stars == 0
+            ? 0
+            : (stars - 1) * victoryStarIntervalMilliseconds + victoryStarSettleMilliseconds
+        let reward = max(starSpan, victoryScoreCountMilliseconds)
+        return victoryBoardGlowMilliseconds
+            + reward
+            + victoryChromeHoldMilliseconds
+            + victoryChromeFadeMilliseconds
+    }
+
+    static func victoryDisplayedScore(elapsedMilliseconds: Int, total: Int, reduceMotion: Bool) -> Int {
+        let clampedTotal = max(total, 0)
+        if reduceMotion { return clampedTotal }
+        let duration = max(victoryScoreCountMilliseconds, 1)
+        let progress = min(1, max(0, Double(elapsedMilliseconds) / Double(duration)))
+        return Int((Double(clampedTotal) * progress).rounded())
+    }
+
+    // MARK: - Defeat sequence
+
+    static let defeatBoardFadeMilliseconds = 500
+    static let defeatBoardSaturation: Double = 0.28
+    static let defeatBoardBrightness: Double = -0.08
+    static let defeatOverlayDelayMilliseconds = 180
+    static let defeatButtonsDelayMilliseconds = 520
+    static let defeatFadeMilliseconds = 200
+
+    static func allowsDefeatDesaturation(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func defeatBoardSaturation(active: Bool, reduceMotion: Bool) -> Double {
+        guard active, allowsDefeatDesaturation(reduceMotion: reduceMotion) else { return 1 }
+        return defeatBoardSaturation
+    }
+
+    static func defeatBoardBrightness(active: Bool, reduceMotion: Bool) -> Double {
+        guard active, allowsDefeatDesaturation(reduceMotion: reduceMotion) else { return 0 }
+        return defeatBoardBrightness
+    }
+
+    static func defeatFadeAnimation(reduceMotion: Bool) -> Animation {
+        .easeInOut(duration: Double(reduceMotion ? defeatFadeMilliseconds : defeatBoardFadeMilliseconds) / 1_000)
+    }
+
+    static func defeatSequenceDurationMilliseconds(reduceMotion: Bool) -> Int {
+        if reduceMotion { return defeatFadeMilliseconds * 2 }
+        return defeatButtonsDelayMilliseconds + defeatFadeMilliseconds
     }
 }
 

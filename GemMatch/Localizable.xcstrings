@@ -2674,6 +2674,40 @@
         }
       }
     },
+    "game.remaining_gems": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d %@ gems short"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mancavano %d gemme %@"
+          }
+        }
+      }
+    },
+    "game.remaining_points": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d points short"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mancavano %d punti"
+          }
+        }
+      }
+    },
     "game.replay": {
       "extractionState": "manual",
       "localizations": {

@@ -579,6 +579,66 @@ final class Match3GameTests: XCTestCase {
         XCTAssertEqual(game.lastCascadeToken, 0)
     }
 
+    func testStartLevelAndRestartAdvanceTheEntranceToken() {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        XCTAssertEqual(game.boardEntranceToken, 1)
+        XCTAssertEqual(game.boardEntranceKind, .full)
+        XCTAssertTrue(game.awaitsBoardEntrance)
+        XCTAssertNil(game.selected)
+        XCTAssertTrue(game.hintPositions.isEmpty)
+
+        game.completeBoardEntrance()
+        XCTAssertFalse(game.awaitsBoardEntrance)
+
+        game.installBoardForTesting(fillerBoard())
+        XCTAssertEqual(game.boardEntranceKind, .none)
+        XCTAssertFalse(game.awaitsBoardEntrance)
+        XCTAssertEqual(game.boardEntranceToken, 1)
+
+        game.startLevel(LevelCatalog.level(id: 2)!)
+        XCTAssertEqual(game.boardEntranceToken, 2)
+        XCTAssertEqual(game.boardEntranceKind, .full)
+        XCTAssertTrue(game.awaitsBoardEntrance)
+
+        game.restart()
+        XCTAssertEqual(game.boardEntranceToken, 3)
+        XCTAssertEqual(game.boardEntranceKind, .abbreviated)
+        XCTAssertTrue(game.awaitsBoardEntrance)
+        XCTAssertEqual(game.tiles.count, 64)
+    }
+
+    func testTapDuringEntranceDoesNotSelectOrSpendMoves() {
+        let game = Match3Game(level: LevelCatalog.level(id: 1)!)
+        let startMoves = game.movesLeft
+        let position = GridPosition(row: 0, col: 0)
+
+        game.tap(at: position)
+        XCTAssertNil(game.selected)
+        XCTAssertEqual(game.movesLeft, startMoves)
+
+        game.completeBoardEntrance()
+        game.tap(at: position)
+        XCTAssertEqual(game.selected, position)
+        XCTAssertEqual(game.movesLeft, startMoves)
+    }
+
+    func testRemainingObjectiveUsesExistingScoreAndCollectValues() {
+        let scoreGame = Match3Game(level: LevelCatalog.level(id: 1)!)
+        XCTAssertEqual(scoreGame.remainingObjectiveCount, 1_200)
+        XCTAssertEqual(scoreGame.remainingObjectiveText, L10n.trf("game.remaining_points", 1_200))
+
+        let collectGame = Match3Game(level: LevelCatalog.level(id: 2)!)
+        XCTAssertEqual(collectGame.remainingObjectiveCount, 18)
+        XCTAssertEqual(
+            collectGame.remainingObjectiveText,
+            L10n.trf("game.remaining_gems", 18, GemKind.ruby.displayName.lowercased())
+        )
+
+        scoreGame.debugForceLoss()
+        XCTAssertEqual(scoreGame.remainingObjectiveCount, 1_200)
+        XCTAssertTrue(scoreGame.isLost)
+    }
+
     private func matchFourSwapBoard() -> [[GemKind]] {
         var kinds = fillerBoard()
         kinds[0][0] = .ruby

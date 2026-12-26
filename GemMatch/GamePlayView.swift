@@ -15,6 +15,18 @@ struct GamePlayView: View {
     @State private var showQuitConfirm = false
     @State private var showVictoryActions = false
     @State private var victoryCeremonyCompleted = false
+    @State private var victoryOverlayVisible = false
+    @State private var victoryBoardGlow = false
+    @State private var victoryStarsFinished = false
+    @State private var displayedVictoryScore = 0
+    @State private var victorySequenceGeneration = 0
+    @State private var victoryChromeHoldScheduled = false
+    @State private var lossOverlayVisible = false
+    @State private var lossBoardDimmed = false
+    @State private var lossActionsVisible = false
+    @State private var lossSequenceCompleted = false
+    @State private var lossSequenceGeneration = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var usedRewardedContinue = false
     @State private var isShowingRewardedAd = false
     @State private var isShowingInterstitial = false
@@ -30,8 +42,22 @@ struct GamePlayView: View {
                     .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             }
 
-            if game.isWon || game.isLost {
+            if (game.isWon && victoryOverlayVisible) || (game.isLost && lossOverlayVisible) {
                 endOverlay
+            }
+
+            if game.isWon, !victoryCeremonyCompleted {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .onTapGesture(perform: skipVictorySequence)
+            }
+
+            if game.isLost, !lossSequenceCompleted, !lossOverlayVisible {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .onTapGesture(perform: skipLossSequence)
             }
 
             if showColorPicker {
@@ -110,6 +136,8 @@ struct GamePlayView: View {
             didConsumeLifeForCurrentLoss = false
             showVictoryActions = false
             victoryCeremonyCompleted = false
+            resetVictoryPresentation()
+            resetLossPresentation()
             usedRewardedContinue = false
             pendingReviewPrompt = false
             showReviewPrompt = false
@@ -122,6 +150,9 @@ struct GamePlayView: View {
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("-gmWin") {
                     victoryCeremonyCompleted = true
+                    victoryOverlayVisible = true
+                    victoryStarsFinished = true
+                    displayedVictoryScore = game.score
                     showVictoryActions = true
                     return
                 }
@@ -131,9 +162,11 @@ struct GamePlayView: View {
                 pendingReviewPrompt = AppReviewPromptStore.shared.registerWinAndShouldPrompt()
                 onCleared(game.level.id, game.earnedStars)
                 pendingATTPrompt = AdTrackingPromptStore.shouldOfferAfterWin(progress: progress)
+                startVictoryPresentation()
             } else {
                 showVictoryActions = false
                 victoryCeremonyCompleted = false
+                resetVictoryPresentation()
             }
         }
         .onChange(of: showVictoryActions) { _, show in
@@ -153,8 +186,20 @@ struct GamePlayView: View {
             }
         }
         .onChange(of: game.isLost) { _, lost in
-            if !lost {
+            if lost {
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("-gmLose") {
+                    lossBoardDimmed = !reduceMotion
+                    lossOverlayVisible = true
+                    lossActionsVisible = true
+                    lossSequenceCompleted = true
+                    return
+                }
+                #endif
+                startLossPresentation()
+            } else {
                 didConsumeLifeForCurrentLoss = false
+                resetLossPresentation()
             }
         }
         .alert(L10n.tr("alert.restart.title"), isPresented: $showRestartConfirm) {
@@ -194,7 +239,7 @@ struct GamePlayView: View {
     @available(iOS 27.1, *)
     private func foldSplitPlay(safeTrailing: CGFloat) -> some View {
         ArrangementView {
-            GameBoardView(game: game)
+            GameBoardView(game: game, celebratesWin: victoryBoardGlow, mournsLoss: lossBoardDimmed)
                 .padding(6)
                 .splitArrangementLayoutRatio(
                     minHorizontal: 0.46,
@@ -215,7 +260,7 @@ struct GamePlayView: View {
     private func horizontalFoldPlay(fold: DuoFoldPanes, geo: GeometryProxy) -> some View {
         let boardSide = max(120, min(fold.first.width - 28, fold.first.height - 16))
         return DuoPaneSplit(fold: fold) {
-            GameBoardView(game: game)
+            GameBoardView(game: game, celebratesWin: victoryBoardGlow, mournsLoss: lossBoardDimmed)
                 .frame(width: boardSide, height: boardSide)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } second: {
@@ -238,7 +283,7 @@ struct GamePlayView: View {
         let boardSide = max(120, min(geo.size.height - 16, geo.size.width - chrome - 28))
         return HStack(spacing: 12) {
             Spacer(minLength: 0)
-            GameBoardView(game: game)
+            GameBoardView(game: game, celebratesWin: victoryBoardGlow, mournsLoss: lossBoardDimmed)
                 .frame(width: boardSide, height: boardSide)
             sideChrome(safeTrailing: geo.safeAreaInsets.trailing)
                 .frame(width: chrome)
@@ -255,7 +300,7 @@ struct GamePlayView: View {
             if !compact || game.lastMessage != nil {
                 comboBannerSlot
             }
-            GameBoardView(game: game)
+            GameBoardView(game: game, celebratesWin: victoryBoardGlow, mournsLoss: lossBoardDimmed)
                 .layoutPriority(1)
             boosterBar(compact: compact)
         }
@@ -546,8 +591,8 @@ struct GamePlayView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
-                .disabled(game.isBusy || game.isWon || progress.boosterCount(kind) == 0)
-                .opacity(progress.boosterCount(kind) == 0 || game.isWon ? 0.4 : 1)
+                .disabled(game.isBusy || game.isWon || game.awaitsBoardEntrance || progress.boosterCount(kind) == 0)
+                .opacity(progress.boosterCount(kind) == 0 || game.isWon || game.awaitsBoardEntrance ? 0.4 : 1)
             }
         }
         .padding(compact ? 8 : 12)
@@ -627,30 +672,42 @@ struct GamePlayView: View {
                 if game.isWon {
                     VictoryStarsView(
                         earned: game.earnedStars,
-                        playCeremony: !victoryCeremonyCompleted
+                        playCeremony: !victoryCeremonyCompleted,
+                        showsTitle: showVictoryActions
                     ) {
-                        victoryCeremonyCompleted = true
-                        withAnimation(.easeOut(duration: 0.25)) {
-                            showVictoryActions = true
-                        }
+                        victoryStarsFinished = true
+                        presentVictoryChromeIfReady()
                     }
 
                     Text(starCaption)
                         .font(.system(size: 14, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.75))
                         .opacity(showVictoryActions ? 1 : 0)
+                        .scaleEffect(
+                            MotionPolicy.victoryChromeScale(
+                                visible: showVictoryActions,
+                                reduceMotion: reduceMotion
+                            )
+                        )
 
                     Text(overlaySubtitle)
                         .font(.system(size: 15, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.8))
                         .multilineTextAlignment(.center)
-                        .opacity(showVictoryActions ? 1 : 0)
+                        .monospacedDigit()
+                        .opacity(victoryOverlayVisible ? 1 : 0)
 
                     if showVictoryActions {
                         victoryActions
-                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                            .transition(.opacity)
                             .disabled(isShowingInterstitial)
                             .opacity(isShowingInterstitial ? 0.55 : 1)
+                            .scaleEffect(
+                                MotionPolicy.victoryChromeScale(
+                                    visible: showVictoryActions,
+                                    reduceMotion: reduceMotion
+                                )
+                            )
                     }
                 } else {
                     Text(L10n.tr("game.out_of_moves"))
@@ -662,31 +719,6 @@ struct GamePlayView: View {
                         .foregroundStyle(.white.opacity(0.85))
                         .multilineTextAlignment(.center)
 
-                    Button {
-                        watchAdForExtraMoves()
-                    } label: {
-                        HStack(spacing: 8) {
-                            if isShowingRewardedAd {
-                                ProgressView()
-                                    .tint(.white)
-                            } else {
-                                Image(systemName: "play.rectangle.fill")
-                            }
-                            Text(L10n.tr("ads.extra_moves.watch"))
-                                .font(.system(size: 16, weight: .bold, design: .rounded))
-                        }
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(
-                            LinearGradient(colors: [.indigo, .cyan], startPoint: .leading, endPoint: .trailing),
-                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        )
-                    }
-                    .buttonStyle(PressedButtonStyle())
-                    .disabled(isShowingRewardedAd || usedRewardedContinue)
-                    .opacity(usedRewardedContinue ? 0.45 : 1)
-
                     HStack(spacing: 6) {
                         Image(systemName: "heart.fill")
                             .foregroundStyle(.pink)
@@ -695,19 +727,72 @@ struct GamePlayView: View {
                             .foregroundStyle(.white.opacity(0.75))
                     }
 
+                    if let remaining = game.remainingObjectiveText {
+                        Text(remaining)
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                            .monospacedDigit()
+                    }
+
                     Text(overlaySubtitle)
                         .font(.system(size: 15, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.8))
                         .multilineTextAlignment(.center)
 
-                    lossActions
+                    if lossActionsVisible {
+                        lossButtons
+                            .transition(.opacity)
+                    }
                 }
             }
             .padding(24)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             }
         }
-        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
+        .overlay {
+            if game.isWon, !victoryCeremonyCompleted {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: skipVictorySequence)
+            }
+            if game.isLost, !lossSequenceCompleted {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: skipLossSequence)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var lossButtons: some View {
+        Button {
+            watchAdForExtraMoves()
+        } label: {
+            HStack(spacing: 8) {
+                if isShowingRewardedAd {
+                    ProgressView()
+                        .tint(.white)
+                } else {
+                    Image(systemName: "play.rectangle.fill")
+                }
+                Text(L10n.tr("ads.extra_moves.watch"))
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(
+                LinearGradient(colors: [.indigo, .cyan], startPoint: .leading, endPoint: .trailing),
+                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            )
+        }
+        .buttonStyle(PressedButtonStyle())
+        .disabled(isShowingRewardedAd || usedRewardedContinue)
+        .opacity(usedRewardedContinue ? 0.45 : 1)
+
+        lossActions
     }
 
     @ViewBuilder
@@ -819,7 +904,7 @@ struct GamePlayView: View {
 
     private var overlaySubtitle: String {
         if game.isWon {
-            return L10n.trf("game.win_subtitle", game.level.goal.detail, game.score)
+            return L10n.trf("game.win_subtitle", game.level.goal.detail, displayedVictoryScore)
         }
         return L10n.trf("game.objective_prefix", game.objectiveValueText)
     }
@@ -891,6 +976,8 @@ struct GamePlayView: View {
         didConsumeLifeForCurrentLoss = false
         showVictoryActions = false
         victoryCeremonyCompleted = false
+        resetVictoryPresentation()
+        resetLossPresentation()
         usedRewardedContinue = false
     }
 
@@ -936,6 +1023,8 @@ struct GamePlayView: View {
         didConsumeLifeForCurrentLoss = false
         showVictoryActions = false
         victoryCeremonyCompleted = false
+        resetVictoryPresentation()
+        resetLossPresentation()
         usedRewardedContinue = false
     }
 
@@ -952,6 +1041,8 @@ struct GamePlayView: View {
         didConsumeLifeForCurrentLoss = false
         showVictoryActions = false
         victoryCeremonyCompleted = false
+        resetVictoryPresentation()
+        resetLossPresentation()
         usedRewardedContinue = false
     }
 
@@ -1030,6 +1121,136 @@ struct GamePlayView: View {
         }
     }
 
+    private func resetVictoryPresentation() {
+        victorySequenceGeneration += 1
+        victoryOverlayVisible = false
+        victoryBoardGlow = false
+        victoryStarsFinished = false
+        displayedVictoryScore = 0
+        victoryChromeHoldScheduled = false
+    }
+
+    private func startVictoryPresentation() {
+        victorySequenceGeneration += 1
+        let generation = victorySequenceGeneration
+        victoryOverlayVisible = false
+        victoryBoardGlow = true
+        victoryStarsFinished = false
+        displayedVictoryScore = reduceMotion ? game.score : 0
+        showVictoryActions = false
+        victoryCeremonyCompleted = false
+        victoryChromeHoldScheduled = false
+
+        let glow = reduceMotion
+            ? MotionPolicy.victoryReduceMotionFadeMilliseconds
+            : MotionPolicy.victoryBoardGlowMilliseconds
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(glow) / 1_000) {
+            guard generation == victorySequenceGeneration, game.isWon else { return }
+            victoryBoardGlow = false
+            withAnimation(MotionPolicy.victoryChromeAnimation(reduceMotion: reduceMotion)) {
+                victoryOverlayVisible = true
+            }
+            startVictoryScoreCount(generation: generation)
+        }
+    }
+
+    private func startVictoryScoreCount(generation: Int) {
+        if reduceMotion {
+            displayedVictoryScore = game.score
+            return
+        }
+        let total = game.score
+        let duration = MotionPolicy.victoryScoreCountMilliseconds
+        let steps = 20
+        for step in 0...steps {
+            let elapsed = duration * step / steps
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(elapsed) / 1_000) {
+                guard generation == victorySequenceGeneration, !victoryCeremonyCompleted else { return }
+                displayedVictoryScore = MotionPolicy.victoryDisplayedScore(
+                    elapsedMilliseconds: elapsed,
+                    total: total,
+                    reduceMotion: false
+                )
+                if step == steps {
+                    presentVictoryChromeIfReady()
+                }
+            }
+        }
+    }
+
+    private func presentVictoryChromeIfReady() {
+        guard game.isWon, victoryOverlayVisible, victoryStarsFinished else { return }
+        guard displayedVictoryScore == game.score || reduceMotion else { return }
+        guard !victoryChromeHoldScheduled else { return }
+        victoryChromeHoldScheduled = true
+        let generation = victorySequenceGeneration
+        let hold = reduceMotion ? 0 : MotionPolicy.victoryChromeHoldMilliseconds
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(hold) / 1_000) {
+            guard generation == victorySequenceGeneration, game.isWon, !victoryCeremonyCompleted else { return }
+            victoryCeremonyCompleted = true
+            withAnimation(MotionPolicy.victoryChromeAnimation(reduceMotion: reduceMotion)) {
+                showVictoryActions = true
+            }
+        }
+    }
+
+    private func resetLossPresentation() {
+        lossSequenceGeneration += 1
+        lossOverlayVisible = false
+        lossBoardDimmed = false
+        lossActionsVisible = false
+        lossSequenceCompleted = false
+    }
+
+    private func startLossPresentation() {
+        lossSequenceGeneration += 1
+        let generation = lossSequenceGeneration
+        lossOverlayVisible = false
+        lossActionsVisible = false
+        lossSequenceCompleted = false
+        lossBoardDimmed = true
+
+        let overlayDelay = reduceMotion ? 0 : MotionPolicy.defeatOverlayDelayMilliseconds
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(overlayDelay) / 1_000) {
+            guard generation == lossSequenceGeneration, game.isLost else { return }
+            withAnimation(MotionPolicy.defeatFadeAnimation(reduceMotion: reduceMotion)) {
+                lossOverlayVisible = true
+            }
+        }
+
+        let buttonsDelay = reduceMotion
+            ? MotionPolicy.defeatFadeMilliseconds
+            : MotionPolicy.defeatButtonsDelayMilliseconds
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(buttonsDelay) / 1_000) {
+            guard generation == lossSequenceGeneration, game.isLost else { return }
+            withAnimation(.easeInOut(duration: Double(MotionPolicy.defeatFadeMilliseconds) / 1_000)) {
+                lossActionsVisible = true
+                lossSequenceCompleted = true
+            }
+        }
+    }
+
+    private func skipLossSequence() {
+        guard game.isLost, !lossSequenceCompleted else { return }
+        lossSequenceGeneration += 1
+        lossBoardDimmed = true
+        lossOverlayVisible = true
+        lossActionsVisible = true
+        lossSequenceCompleted = true
+    }
+
+    private func skipVictorySequence() {
+        guard game.isWon, !victoryCeremonyCompleted else { return }
+        victorySequenceGeneration += 1
+        victoryBoardGlow = false
+        victoryOverlayVisible = true
+        victoryStarsFinished = true
+        displayedVictoryScore = game.score
+        victoryCeremonyCompleted = true
+        victoryChromeHoldScheduled = false
+        showVictoryActions = true
+    }
+
     /// Local simulator capture only. Not used in Release.
     private func applyDebugLaunchOverlay() {
         #if DEBUG
@@ -1042,11 +1263,18 @@ struct GamePlayView: View {
             activeObstacleTip = nil
             game.debugForceWin()
             victoryCeremonyCompleted = true
+            victoryOverlayVisible = true
+            victoryStarsFinished = true
+            displayedVictoryScore = game.score
             showVictoryActions = true
         }
         if args.contains("-gmLose") {
             activeObstacleTip = nil
             game.debugForceLoss()
+            lossBoardDimmed = !reduceMotion
+            lossOverlayVisible = true
+            lossActionsVisible = true
+            lossSequenceCompleted = true
         }
         #endif
     }

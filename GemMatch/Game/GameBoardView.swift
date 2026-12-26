@@ -2,6 +2,8 @@ import SwiftUI
 
 struct GameBoardView: View {
     @Bindable var game: Match3Game
+    var celebratesWin: Bool = false
+    var mournsLoss: Bool = false
     @Environment(\.boardTheme) private var boardTheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var bursts: [MatchBurstEvent] = []
@@ -21,6 +23,14 @@ struct GameBoardView: View {
     @State private var cascadePointsCombo = 1
     @State private var cascadeFeedbackToken = 0
     @State private var cascadeFeedbackGeneration = 0
+    @State private var entranceSettledColumns: Set<Int> = []
+    @State private var entranceGeneration = 0
+    @State private var completedEntranceToken = 0
+    @State private var entranceSessionToken = 0
+    @State private var entranceFallsStarted = false
+    @State private var boardLayoutStep: CGFloat = 0
+    @State private var objectiveBannerVisible = false
+    @State private var objectiveBannerGeneration = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -46,12 +56,20 @@ struct GameBoardView: View {
 
                 ForEach(stonePositions, id: \.self) { position in
                     if case .stone(let remaining) = game.obstacle(at: position) {
+                        let stoneVisible = isEntranceColumnSettled(position.col)
                         StoneCellView(remaining: remaining, theme: boardTheme)
                             .frame(width: layout.cell, height: layout.cell)
                             .modifier(
                                 ObstacleHitShakeModifier(
                                     event: obstacleHitEffects.first { $0.position == position && $0.kind == .stone },
                                     token: game.lastObstacleHitToken,
+                                    reduceMotion: reduceMotion
+                                )
+                            )
+                            .opacity(stoneVisible ? 1 : 0)
+                            .scaleEffect(
+                                MotionPolicy.levelEntranceStoneScale(
+                                    visible: stoneVisible,
                                     reduceMotion: reduceMotion
                                 )
                             )
@@ -66,7 +84,7 @@ struct GameBoardView: View {
                         special: tile.special,
                         obstacle: game.obstacle(at: tile.position),
                         isSelected: game.selected == tile.position || isDragLifted,
-                        isHinted: !game.isReshuffling && game.hintPositions.contains(tile.position),
+                        isHinted: !game.isReshuffling && !isBoardEntering && game.hintPositions.contains(tile.position),
                         isClearing: game.clearingIDs.contains(tile.id) && !birthingSpecialIDs.contains(tile.id),
                         isRejected: game.rejectedPositions.contains(tile.position),
                         rejectionToken: game.rejectionToken,
@@ -77,9 +95,12 @@ struct GameBoardView: View {
                     .frame(width: layout.cell, height: layout.cell)
                     .position(layout.center(for: tile.position))
                     .offset(dragOffset(for: tile, cell: layout.cell, step: layout.step))
+                    .offset(y: entranceFallOffset(for: tile, step: layout.step))
+                    .opacity(entranceGemOpacity(for: tile, step: layout.step))
                     .zIndex(gemZIndex(for: tile, isDragLifted: isDragLifted))
-                    .transition(gemInsertionTransition(for: tile, step: layout.step))
+                    .transition(isBoardEntering ? .identity : gemInsertionTransition(for: tile, step: layout.step))
                     .gesture(tileGesture(for: tile, cell: layout.cell, step: layout.step))
+                    .allowsHitTesting(!isBoardEntering)
                 }
 
                 ForEach(obstacleHitEffects) { event in
@@ -129,6 +150,23 @@ struct GameBoardView: View {
                         .padding(layout.inset)
                         .transition(.opacity.combined(with: .scale(scale: 0.94)))
                 }
+
+                if objectiveBannerVisible {
+                    objectiveBanner
+                        .padding(.horizontal, layout.inset + 8)
+                        .padding(.top, layout.inset + 6)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                        .zIndex(12)
+                }
+
+                if isBoardEntering {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: skipBoardEntrance)
+                        .zIndex(20)
+                }
             }
             .coordinateSpace(name: "board")
             .clipped()
@@ -164,14 +202,54 @@ struct GameBoardView: View {
                     clearDragSession()
                 }
             }
+            .onAppear {
+                noteBoardLayout(step: layout.step)
+                beginBoardEntranceIfNeeded()
+            }
+            .onChange(of: layout.step) { _, step in
+                noteBoardLayout(step: step)
+            }
+            .onChange(of: game.boardEntranceToken) { _, _ in
+                beginBoardEntranceIfNeeded()
+            }
+            .onChange(of: game.awaitsBoardEntrance) { _, awaiting in
+                if !awaiting, isBoardEntering {
+                    snapBoardEntranceSettled()
+                }
+            }
             .animation(suppressBoardPositionAnimation ? nil : MotionPolicy.boardPositionAnimation, value: positionsSignature)
             .animation(MotionPolicy.selectionAnimation(reduceMotion: reduceMotion), value: game.selected)
             .animation(.easeInOut(duration: 0.25), value: game.hintPositions)
             .animation(.easeInOut(duration: 0.3), value: game.isReshuffling)
             .animation(.easeInOut(duration: 0.25), value: kindsSignature)
+            .brightness(
+                MotionPolicy.victoryBoardGlowBrightness(
+                    active: celebratesWin,
+                    reduceMotion: reduceMotion
+                )
+            )
+            .animation(
+                .easeInOut(
+                    duration: Double(
+                        reduceMotion
+                            ? MotionPolicy.victoryReduceMotionFadeMilliseconds
+                            : MotionPolicy.victoryBoardGlowMilliseconds
+                    ) / 1_000
+                ),
+                value: celebratesWin
+            )
+            .saturation(MotionPolicy.defeatBoardSaturation(active: mournsLoss, reduceMotion: reduceMotion))
+            .brightness(MotionPolicy.defeatBoardBrightness(active: mournsLoss, reduceMotion: reduceMotion))
+            .animation(MotionPolicy.defeatFadeAnimation(reduceMotion: reduceMotion), value: mournsLoss)
         }
         .aspectRatio(1, contentMode: .fit)
         .allowsHitTesting(!game.isReshuffling)
+        .animation(
+            isBoardEntering
+                ? MotionPolicy.levelEntranceAnimation(kind: game.boardEntranceKind, reduceMotion: reduceMotion)
+                : nil,
+            value: entranceSettledColumns
+        )
     }
 
     @ViewBuilder
@@ -391,7 +469,185 @@ struct GameBoardView: View {
     }
 
     private var canBeginDrag: Bool {
-        !game.isBusy && !game.isWon && !game.isLost && !game.isReshuffling
+        !game.isBusy && !game.isWon && !game.isLost && !game.isReshuffling && !isBoardEntering
+    }
+
+    private var isBoardEntering: Bool {
+        game.awaitsBoardEntrance && game.boardEntranceToken != completedEntranceToken
+    }
+
+    private var objectiveBanner: some View {
+        Text(game.level.goal.detail)
+            .font(.system(size: 14, weight: .bold, design: .rounded))
+            .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.75)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .background(.black.opacity(0.62), in: Capsule())
+            .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+            .accessibilityAddTraits(.isStaticText)
+    }
+
+    private func isEntranceColumnSettled(_ column: Int) -> Bool {
+        MotionPolicy.isLevelEntranceColumnSettled(
+            isEntering: isBoardEntering,
+            column: column,
+            sessionToken: entranceSessionToken,
+            entranceToken: game.boardEntranceToken,
+            settledColumns: entranceSettledColumns
+        )
+    }
+
+    private func stoneRows(in column: Int) -> Set<Int> {
+        var rows: Set<Int> = []
+        for row in 0..<game.rows {
+            if game.obstacle(at: GridPosition(row: row, col: column)).isStone {
+                rows.insert(row)
+            }
+        }
+        return rows
+    }
+
+    private func entranceFallOffset(for tile: GemTile, step: CGFloat) -> CGFloat {
+        guard isBoardEntering, !isEntranceColumnSettled(tile.position.col) else { return 0 }
+        guard MotionPolicy.canStartLevelEntranceFalls(step: step) else { return 0 }
+        let cells = MotionPolicy.levelEntranceFallCells(
+            row: tile.position.row,
+            rows: game.rows,
+            stoneRows: stoneRows(in: tile.position.col),
+            reduceMotion: reduceMotion
+        )
+        return MotionPolicy.spawnFallOffset(cells: cells, step: step, reduceMotion: reduceMotion)
+    }
+
+    private func entranceGemOpacity(for tile: GemTile, step: CGFloat) -> Double {
+        guard isBoardEntering, !isEntranceColumnSettled(tile.position.col) else { return 1 }
+        // Hide the deal until the board has a real step, so a zero-size first layout
+        // cannot flash every gem already in its cell.
+        guard MotionPolicy.canStartLevelEntranceFalls(step: step) else { return 0 }
+        if MotionPolicy.levelEntranceFadesIn(
+            row: tile.position.row,
+            stoneRows: stoneRows(in: tile.position.col),
+            reduceMotion: reduceMotion
+        ) {
+            return 0
+        }
+        return 1
+    }
+
+    private func noteBoardLayout(step: CGFloat) {
+        boardLayoutStep = step
+        scheduleEntranceFallsIfNeeded()
+    }
+
+    private func beginBoardEntranceIfNeeded() {
+        guard game.awaitsBoardEntrance, game.boardEntranceKind != .none else {
+            snapBoardEntranceSettled()
+            return
+        }
+        guard game.boardEntranceToken != completedEntranceToken else { return }
+        guard entranceSessionToken != game.boardEntranceToken else { return }
+
+        entranceSessionToken = game.boardEntranceToken
+        entranceGeneration += 1
+        entranceSettledColumns = []
+        entranceFallsStarted = false
+        presentObjectiveBannerIfNeeded()
+        scheduleEntranceFallsIfNeeded()
+    }
+
+    /// Keep every column above the board until layout is real and the raised pose
+    /// has been committed for a turn. Column 0 used to settle on delay 0 from
+    /// `onAppear`, often before that first raised frame.
+    private func scheduleEntranceFallsIfNeeded() {
+        guard isBoardEntering, entranceSessionToken == game.boardEntranceToken else { return }
+        guard !entranceFallsStarted else { return }
+        guard MotionPolicy.canStartLevelEntranceFalls(step: boardLayoutStep) else { return }
+
+        let generation = entranceGeneration
+        DispatchQueue.main.async {
+            guard generation == entranceGeneration, isBoardEntering else { return }
+            guard !entranceFallsStarted else { return }
+            guard MotionPolicy.canStartLevelEntranceFalls(step: boardLayoutStep) else { return }
+            entranceFallsStarted = true
+            runEntranceFalls(generation: generation)
+        }
+    }
+
+    private func runEntranceFalls(generation: Int) {
+        let kind = game.boardEntranceKind
+        let columnDelay = MotionPolicy.levelEntranceColumnDelayMilliseconds(
+            kind: kind,
+            reduceMotion: reduceMotion
+        )
+        if reduceMotion {
+            withAnimation(MotionPolicy.levelEntranceAnimation(kind: kind, reduceMotion: true)) {
+                entranceSettledColumns = Set(0..<game.cols)
+            }
+        } else {
+            for column in 0..<game.cols {
+                let delay = Double(column * columnDelay) / 1_000
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    guard generation == entranceGeneration, isBoardEntering else { return }
+                    withAnimation(MotionPolicy.levelEntranceAnimation(kind: kind, reduceMotion: false)) {
+                        _ = entranceSettledColumns.insert(column)
+                    }
+                }
+            }
+        }
+
+        let unlock = MotionPolicy.levelEntranceInputUnlockMilliseconds(
+            columns: game.cols,
+            kind: kind,
+            reduceMotion: reduceMotion
+        )
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(unlock) / 1_000) {
+            guard generation == entranceGeneration else { return }
+            finishBoardEntrance()
+        }
+    }
+
+    private func skipBoardEntrance() {
+        guard isBoardEntering else { return }
+        finishBoardEntrance()
+    }
+
+    private func finishBoardEntrance() {
+        entranceGeneration += 1
+        snapBoardEntranceSettled()
+        completedEntranceToken = game.boardEntranceToken
+        game.completeBoardEntrance()
+    }
+
+    private func snapBoardEntranceSettled() {
+        entranceFallsStarted = true
+        entranceSettledColumns = Set(0..<game.cols)
+        entranceSessionToken = game.boardEntranceToken
+    }
+
+    private func presentObjectiveBannerIfNeeded() {
+        objectiveBannerGeneration += 1
+        let generation = objectiveBannerGeneration
+        guard MotionPolicy.showsObjectiveBanner(kind: game.boardEntranceKind) else {
+            objectiveBannerVisible = false
+            return
+        }
+        withAnimation(MotionPolicy.objectiveBannerAnimation()) {
+            objectiveBannerVisible = true
+        }
+        let visible = max(
+            0,
+            MotionPolicy.objectiveBannerMilliseconds - MotionPolicy.objectiveBannerFadeMilliseconds
+        )
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(visible) / 1_000) {
+            guard generation == objectiveBannerGeneration else { return }
+            withAnimation(MotionPolicy.objectiveBannerAnimation()) {
+                objectiveBannerVisible = false
+            }
+        }
     }
 
     private func handleDragChanged(tile: GemTile, translation: CGSize, cell: CGFloat, step: CGFloat) {
