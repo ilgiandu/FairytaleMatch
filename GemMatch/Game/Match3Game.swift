@@ -105,6 +105,29 @@ final class Match3Game {
         return nil
     }
 
+    /// How far the current attempt still is from the goal. Nil when the goal is already met.
+    var remainingObjectiveCount: Int? {
+        switch level.goal {
+        case .reachScore(let target):
+            let remaining = target - score
+            return remaining > 0 ? remaining : nil
+        case .collect(_, let count):
+            let remaining = count - collectedCount
+            return remaining > 0 ? remaining : nil
+        }
+    }
+
+    /// Localized remainder for the loss screen. Nil when a remainder would not be meaningful.
+    var remainingObjectiveText: String? {
+        guard let remaining = remainingObjectiveCount else { return nil }
+        switch level.goal {
+        case .reachScore:
+            return L10n.trf("game.remaining_points", remaining)
+        case .collect(let kind, _):
+            return L10n.trf("game.remaining_gems", remaining, kind.displayName.lowercased())
+        }
+    }
+
     init(level: LevelDefinition) {
         self.level = level
         startLevel(level)

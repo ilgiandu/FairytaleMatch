@@ -622,6 +622,23 @@ final class Match3GameTests: XCTestCase {
         XCTAssertEqual(game.movesLeft, startMoves)
     }
 
+    func testRemainingObjectiveUsesExistingScoreAndCollectValues() {
+        let scoreGame = Match3Game(level: LevelCatalog.level(id: 1)!)
+        XCTAssertEqual(scoreGame.remainingObjectiveCount, 1_200)
+        XCTAssertEqual(scoreGame.remainingObjectiveText, L10n.trf("game.remaining_points", 1_200))
+
+        let collectGame = Match3Game(level: LevelCatalog.level(id: 2)!)
+        XCTAssertEqual(collectGame.remainingObjectiveCount, 18)
+        XCTAssertEqual(
+            collectGame.remainingObjectiveText,
+            L10n.trf("game.remaining_gems", 18, GemKind.ruby.displayName.lowercased())
+        )
+
+        scoreGame.debugForceLoss()
+        XCTAssertEqual(scoreGame.remainingObjectiveCount, 1_200)
+        XCTAssertTrue(scoreGame.isLost)
+    }
+
     private func matchFourSwapBoard() -> [[GemKind]] {
         var kinds = fillerBoard()
         kinds[0][0] = .ruby

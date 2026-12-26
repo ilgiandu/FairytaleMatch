@@ -939,4 +939,31 @@ final class MotionPolicyTests: XCTestCase {
             2_000
         )
     }
+
+    func testDefeatSequenceDesaturatesTheBoardThenShowsButtons() {
+        XCTAssertEqual(MotionPolicy.defeatBoardFadeMilliseconds, 500)
+        XCTAssertTrue(MotionPolicy.allowsDefeatDesaturation(reduceMotion: false))
+        XCTAssertEqual(
+            MotionPolicy.defeatBoardSaturation(active: true, reduceMotion: false),
+            MotionPolicy.defeatBoardSaturation
+        )
+        XCTAssertEqual(
+            MotionPolicy.defeatBoardBrightness(active: true, reduceMotion: false),
+            MotionPolicy.defeatBoardBrightness
+        )
+        XCTAssertEqual(
+            MotionPolicy.defeatSequenceDurationMilliseconds(reduceMotion: false),
+            MotionPolicy.defeatButtonsDelayMilliseconds + MotionPolicy.defeatFadeMilliseconds
+        )
+    }
+
+    func testReduceMotionFadesDefeatWithoutAnimatedDesaturation() {
+        XCTAssertFalse(MotionPolicy.allowsDefeatDesaturation(reduceMotion: true))
+        XCTAssertEqual(MotionPolicy.defeatBoardSaturation(active: true, reduceMotion: true), 1)
+        XCTAssertEqual(MotionPolicy.defeatBoardBrightness(active: true, reduceMotion: true), 0)
+        XCTAssertEqual(
+            MotionPolicy.defeatSequenceDurationMilliseconds(reduceMotion: true),
+            MotionPolicy.defeatFadeMilliseconds * 2
+        )
+    }
 }

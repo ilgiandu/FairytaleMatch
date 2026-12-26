@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, obstacle hits, cascade combo feedback, level entrance, and the victory reward sequence.
+/// Central motion values and Reduce Motion decisions for board selection, idle hint, match punch, button press, invalid-swap reject, gem drag, cascade refill, cascade pauses, special-gem birth, special activation, obstacle hits, cascade combo feedback, level entrance, the victory reward sequence, and the defeat sequence.
 enum MotionPolicy {
     /// Shared board spring for gem position changes, including cascade falls and refill drops.
     static let boardPositionSpringResponse: Double = 0.32
@@ -889,6 +889,38 @@ enum MotionPolicy {
         let duration = max(victoryScoreCountMilliseconds, 1)
         let progress = min(1, max(0, Double(elapsedMilliseconds) / Double(duration)))
         return Int((Double(clampedTotal) * progress).rounded())
+    }
+
+    // MARK: - Defeat sequence
+
+    static let defeatBoardFadeMilliseconds = 500
+    static let defeatBoardSaturation: Double = 0.28
+    static let defeatBoardBrightness: Double = -0.08
+    static let defeatOverlayDelayMilliseconds = 180
+    static let defeatButtonsDelayMilliseconds = 520
+    static let defeatFadeMilliseconds = 200
+
+    static func allowsDefeatDesaturation(reduceMotion: Bool) -> Bool {
+        !reduceMotion
+    }
+
+    static func defeatBoardSaturation(active: Bool, reduceMotion: Bool) -> Double {
+        guard active, allowsDefeatDesaturation(reduceMotion: reduceMotion) else { return 1 }
+        return defeatBoardSaturation
+    }
+
+    static func defeatBoardBrightness(active: Bool, reduceMotion: Bool) -> Double {
+        guard active, allowsDefeatDesaturation(reduceMotion: reduceMotion) else { return 0 }
+        return defeatBoardBrightness
+    }
+
+    static func defeatFadeAnimation(reduceMotion: Bool) -> Animation {
+        .easeInOut(duration: Double(reduceMotion ? defeatFadeMilliseconds : defeatBoardFadeMilliseconds) / 1_000)
+    }
+
+    static func defeatSequenceDurationMilliseconds(reduceMotion: Bool) -> Int {
+        if reduceMotion { return defeatFadeMilliseconds * 2 }
+        return defeatButtonsDelayMilliseconds + defeatFadeMilliseconds
     }
 }
 
