@@ -69,4 +69,16 @@ final class StoreKitApplyTests: XCTestCase {
         XCTAssertTrue(store.applyIfNeeded(transactionID: 42, productID: .boosterBombs, to: progress))
         XCTAssertEqual(progress.boosterCount(.bombPack), start + IAPProductID.boosterPackCount * 2)
     }
+
+    func testShopPriceLabelUsesStoreKitDisplayPrice() {
+        XCTAssertEqual(ShopPurchasePrice.label(displayPrice: "€1,99"), "€1,99")
+        XCTAssertEqual(ShopPurchasePrice.label(displayPrice: "$2.99"), "$2.99")
+    }
+
+    func testShopPriceLabelFallsBackToUnavailableCopy() {
+        XCTAssertEqual(ShopPurchasePrice.label(displayPrice: nil), L10n.tr("shop.unavailable"))
+        XCTAssertEqual(ShopPurchasePrice.label(displayPrice: "   "), L10n.tr("shop.unavailable"))
+        XCTAssertNotEqual(ShopPurchasePrice.label(displayPrice: nil), "0.99")
+        XCTAssertNotEqual(ShopPurchasePrice.label(displayPrice: nil), "2.99")
+    }
 }

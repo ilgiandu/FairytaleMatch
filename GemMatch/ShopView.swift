@@ -160,76 +160,69 @@ struct ShopView: View {
     private func iapCard(for productID: IAPProductID) -> some View {
         let loadedPrice = store.displayPrice(for: productID)
         let isAvailable = loadedPrice != nil
-        let price = loadedPrice ?? L10n.tr("shop.unavailable")
+        let price = ShopPurchasePrice.label(displayPrice: loadedPrice)
         let busy = store.purchaseInFlightID == productID.rawValue
 
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(.white.opacity(0.1))
-                        .frame(width: 64, height: 64)
-                    Image(productID.shopArtworkName)
-                        .renderingMode(.original)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 64, height: 64)
+        return StorybookPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(.white.opacity(0.1))
+                            .frame(width: 64, height: 64)
+                        Image(productID.shopArtworkName)
+                            .renderingMode(.original)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 64, height: 64)
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L10n.tr("iap.\(productID.rawValue).title"))
+                            .font(.system(.headline, design: .rounded).weight(.heavy))
+                            .foregroundStyle(.white)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(L10n.tr("iap.\(productID.rawValue).detail"))
+                            .font(.system(.subheadline, design: .rounded).weight(.medium))
+                            .foregroundStyle(.white.opacity(0.65))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer(minLength: 8)
                 }
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.tr("iap.\(productID.rawValue).title"))
-                        .font(.system(size: 18, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
-                    Text(L10n.tr("iap.\(productID.rawValue).detail"))
-                        .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.65))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: 8)
-            }
-
-            Button {
-                Task {
-                    let ok = await store.purchase(productID, progress: progress)
-                    if ok {
-                        showToast(L10n.tr("iap.success"))
-                        GameFeedback.win()
-                    } else if store.lastErrorMessage != nil {
-                        showToast(store.lastErrorMessage ?? L10n.tr("iap.error.generic"))
-                        GameFeedback.invalidMove()
+                StorybookPrimaryButton {
+                    Task {
+                        let ok = await store.purchase(productID, progress: progress)
+                        if ok {
+                            showToast(L10n.tr("iap.success"))
+                            GameFeedback.win()
+                        } else if store.lastErrorMessage != nil {
+                            showToast(store.lastErrorMessage ?? L10n.tr("iap.error.generic"))
+                            GameFeedback.invalidMove()
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        if busy {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Text(L10n.tr("shop.buy"))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.78)
+                        }
+                        Spacer(minLength: 8)
+                        Text(price)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.78)
+                            .monospacedDigit()
                     }
                 }
-            } label: {
-                HStack {
-                    if busy {
-                        ProgressView()
-                            .tint(.white)
-                    } else {
-                        Text(L10n.tr("shop.buy"))
-                            .font(.system(size: 15, weight: .bold, design: .rounded))
-                    }
-                    Spacer()
-                    Text(price)
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .background(
-                    LinearGradient(colors: [.yellow.opacity(0.85), .orange], startPoint: .leading, endPoint: .trailing),
-                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                )
+                .disabled(!isAvailable || busy || store.purchaseInFlightID != nil)
+                .opacity(isAvailable ? 1 : 0.45)
+                .accessibilityLabel("\(L10n.tr("shop.buy")), \(price)")
             }
-            .buttonStyle(.plain)
-            .disabled(!isAvailable || busy || store.purchaseInFlightID != nil)
-            .opacity(isAvailable ? 1 : 0.45)
-        }
-        .padding(16)
-        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(.yellow.opacity(0.2), lineWidth: 1)
         }
     }
 
@@ -242,5 +235,14 @@ struct ShopView: View {
                 if toast == text { toast = nil }
             }
         }
+    }
+}
+
+/// StoreKit localized price, or the unavailable copy. Never a baked amount.
+enum ShopPurchasePrice {
+    static func label(displayPrice: String?) -> String {
+        guard let displayPrice else { return L10n.tr("shop.unavailable") }
+        let trimmed = displayPrice.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? L10n.tr("shop.unavailable") : trimmed
     }
 }

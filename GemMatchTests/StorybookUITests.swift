@@ -10,6 +10,11 @@ final class StorybookUITests: XCTestCase {
         XCTAssertNotNil(UIImage(named: StorybookCapInsets.panelAsset))
     }
 
+    func testPrimaryAndSecondaryButtonsKeepAFortyFourPointTouchFloor() {
+        XCTAssertGreaterThanOrEqual(StorybookNineSlice.buttonImage(kind: .primary, height: 20)?.size.height ?? 0, 44)
+        XCTAssertGreaterThanOrEqual(StorybookNineSlice.buttonImage(kind: .secondary, height: 20)?.size.height ?? 0, 44)
+    }
+
     func testCapInsetsLeaveAStretchableCenterOnEachAsset() {
         assertStretchableCenter(
             imageName: StorybookCapInsets.buttonPrimaryAsset,

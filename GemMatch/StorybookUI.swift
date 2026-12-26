@@ -170,15 +170,40 @@ struct StorybookPanelBackground: View {
 
 /// Content card using UIPanel as the stretchable book plate.
 struct StorybookPanel<Content: View>: View {
+    var fillsWidth: Bool = true
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         content()
+            .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
             .padding(.horizontal, 34)
             .padding(.vertical, 32)
             .background {
                 StorybookPanelBackground()
             }
+    }
+}
+
+/// Native title, with an optional second line for progress or status.
+struct StorybookButtonTitle: View {
+    var title: String
+    var subtitle: String? = nil
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Text(title)
+                .lineLimit(2)
+                .minimumScaleFactor(0.78)
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.system(.caption, design: .rounded).weight(.semibold))
+                    .opacity(0.92)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -214,6 +239,13 @@ extension StorybookPrimaryButton where Label == Text {
     init(_ title: String, action: @escaping () -> Void) {
         self.action = action
         self.label = { Text(title) }
+    }
+}
+
+extension StorybookPrimaryButton where Label == StorybookButtonTitle {
+    init(_ title: String, subtitle: String, action: @escaping () -> Void) {
+        self.action = action
+        self.label = { StorybookButtonTitle(title: title, subtitle: subtitle) }
     }
 }
 

@@ -206,46 +206,15 @@ struct HomeMenuView: View {
     }
 
     private var primaryCTA: some View {
-        Button {
+        StorybookPrimaryButton(continueTitle, subtitle: continueSubtitle) {
             progress.refreshLives()
             if progress.canPlay {
                 onContinue()
             } else {
                 onNoLives?()
             }
-        } label: {
-            VStack(spacing: 4) {
-                Text(continueTitle)
-                    .font(.system(size: 22, weight: .black, design: .rounded))
-                Text(continueSubtitle)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .opacity(0.88)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                    .multilineTextAlignment(.center)
-            }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 18)
-            .padding(.horizontal, 16)
-            .background(
-                LinearGradient(
-                    colors: [
-                        Color(red: 1.0, green: 0.72, blue: 0.28),
-                        Color(red: 0.95, green: 0.35, blue: 0.4)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Color.white.opacity(0.28), lineWidth: 1)
-            }
-            .shadow(color: Color.orange.opacity(0.4), radius: 16, y: 8)
         }
-        .buttonStyle(PressedButtonStyle())
+        .accessibilityLabel("\(continueTitle), \(continueSubtitle)")
     }
 
     private var dock: some View {

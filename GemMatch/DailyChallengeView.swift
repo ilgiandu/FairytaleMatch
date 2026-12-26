@@ -440,7 +440,7 @@ struct DailyChallengeView: View {
     }
 
     private func playButton(compact: Bool) -> some View {
-        Button {
+        StorybookPrimaryButton {
             progress.refreshLives()
             guard progress.canPlay else {
                 onNoLives?()
@@ -450,32 +450,12 @@ struct DailyChallengeView: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: isCleared ? "arrow.clockwise" : "play.fill")
-                    .font(.system(size: 16, weight: .bold))
                 Text(isCleared ? L10n.tr("daily.replay") : L10n.tr("daily.play"))
-                    .font(.system(size: 18, weight: .black, design: .rounded))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.78)
             }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, compact ? 14 : 18)
-            .background(
-                LinearGradient(
-                    colors: [
-                        Color(red: 1.0, green: 0.72, blue: 0.28),
-                        Color(red: 0.95, green: 0.35, blue: 0.4)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Color.white.opacity(0.28), lineWidth: 1)
-            }
-            .shadow(color: Color.orange.opacity(0.4), radius: 16, y: 8)
         }
-        .buttonStyle(PressedButtonStyle())
-        .padding(.top, 2)
+        .padding(.top, compact ? 0 : 2)
     }
 
     /// Today's streak gem: the one to earn before a clear, the one just earned after.

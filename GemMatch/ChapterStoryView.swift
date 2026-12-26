@@ -406,26 +406,10 @@ struct ChapterStoryView: View {
 
     private func footerActions(compact: Bool) -> some View {
         VStack(spacing: compact ? 8 : 12) {
-            Button(action: onContinue) {
-                Text(mode == .intro ? L10n.tr("story.start_chapter") : L10n.tr("story.continue"))
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, compact ? 13 : 15)
-                    .background(
-                        LinearGradient(
-                            colors: [
-                                Color(red: 0.95, green: 0.45, blue: 0.35),
-                                Color(red: 1.0, green: 0.62, blue: 0.28)
-                            ],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        ),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    )
-                    .shadow(color: Color.orange.opacity(0.35), radius: 10, y: 4)
-            }
-            .buttonStyle(PressedButtonStyle())
+            StorybookPrimaryButton(
+                mode == .intro ? L10n.tr("story.start_chapter") : L10n.tr("story.continue"),
+                action: onContinue
+            )
 
             if let onSkipToMap {
                 Button(action: onSkipToMap) {
