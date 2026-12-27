@@ -10,31 +10,16 @@ struct DailyChallengeView: View {
 
     private var level: LevelDefinition { DailyChallenge.level() }
     private var isCleared: Bool { progress.isDailyCleared() }
-    private let corner: CGFloat = 24
 
     var body: some View {
         GeometryReader { geo in
             let canvas = DuoCanvas.resolve(in: geo)
+            let metrics = DailyLayout.metrics(for: canvas.size)
             Group {
                 if let fold = canvas.fold {
-                    foldBody(fold: fold, canvas: canvas)
+                    foldBody(fold: fold, metrics: metrics)
                 } else {
-                    VStack(spacing: 0) {
-                        header(compact: canvas.isShort)
-                            .padding(.leading, canvas.isRegularWidth ? 28 : 20)
-                            .padding(.trailing, canvas.isRegularWidth ? 36 : 28)
-                            .padding(.top, canvas.isShort ? 4 : 8)
-                            .padding(.bottom, canvas.isShort ? 8 : 12)
-
-                        if canvas.usesSplitHub {
-                            landscapeBody
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        } else if canvas.isShort {
-                            compactBody
-                        } else {
-                            stackedBody
-                        }
-                    }
+                    poseBody(metrics: metrics)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -44,59 +29,120 @@ struct DailyChallengeView: View {
         }
     }
 
-    private var stackedBody: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                heroCard(compact: false)
-                stampCard(compact: false)
-                detailsCard(compact: false)
-                playButton(compact: false)
-            }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 28)
+    @ViewBuilder
+    private func poseBody(metrics: DailyPoseMetrics) -> some View {
+        switch metrics.family {
+        case .compactPortrait, .compactLandscape:
+            compactStack(metrics: metrics)
+        case .largePortrait:
+            largePortraitBody(metrics: metrics)
+        case .largeLandscape:
+            largeLandscapeBody(metrics: metrics)
         }
     }
 
-    private var compactBody: some View {
+    private func compactStack(metrics: DailyPoseMetrics) -> some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 8) {
-                    heroCard(compact: true)
-                    stampCard(compact: true)
-                    detailsCard(compact: true)
-                }
-                .padding(.horizontal, 20)
+            header(metrics: metrics)
+                .padding(.horizontal, metrics.contentPadding)
+                .padding(.top, metrics.family == .compactLandscape ? 2 : 6)
                 .padding(.bottom, 8)
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: metrics.stackSpacing) {
+                    heroCard(metrics: metrics)
+                    stampCard(metrics: metrics)
+                    detailsCard(metrics: metrics)
+                }
+                .padding(.horizontal, metrics.contentPadding)
+                .padding(.bottom, metrics.scrollBottomInset)
             }
 
-            playButton(compact: true)
-                .padding(.horizontal, 20)
+            playButton(metrics: metrics)
+                .padding(.horizontal, metrics.contentPadding)
                 .padding(.top, 6)
-                .padding(.bottom, 10)
+                .padding(.bottom, metrics.family == .compactLandscape ? 8 : 10)
         }
     }
 
-    private func foldBody(fold: DuoFoldPanes, canvas: DuoCanvas) -> some View {
+    private func largePortraitBody(metrics: DailyPoseMetrics) -> some View {
+        VStack(spacing: 0) {
+            header(metrics: metrics)
+                .padding(.horizontal, metrics.contentPadding)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+
+            GeometryReader { inner in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: metrics.stackSpacing) {
+                        heroCard(metrics: metrics)
+                        stampCard(metrics: metrics)
+                        detailsCard(metrics: metrics)
+                        Spacer(minLength: metrics.stackSpacing)
+                        playButton(metrics: metrics)
+                    }
+                    .frame(maxWidth: metrics.columnMaxWidth)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: inner.size.height, alignment: .top)
+                    .padding(.horizontal, metrics.contentPadding)
+                    .padding(.bottom, 20)
+                }
+            }
+        }
+    }
+
+    private func largeLandscapeBody(metrics: DailyPoseMetrics) -> some View {
+        VStack(spacing: 0) {
+            header(metrics: metrics)
+                .padding(.horizontal, metrics.contentPadding)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+
+            HStack(alignment: .top, spacing: DailyLayout.largeLandscapeColumnGap) {
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: metrics.stackSpacing) {
+                        heroCard(metrics: metrics)
+                        stampCard(metrics: metrics)
+                    }
+                    .padding(.bottom, metrics.scrollBottomInset)
+                }
+                .frame(maxWidth: .infinity, alignment: .top)
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: metrics.stackSpacing) {
+                        detailsCard(metrics: metrics)
+                        playButton(metrics: metrics)
+                    }
+                    .padding(.bottom, metrics.scrollBottomInset)
+                }
+                .frame(maxWidth: .infinity, alignment: .top)
+            }
+            .padding(.horizontal, metrics.contentPadding)
+            .padding(.bottom, 20)
+        }
+    }
+
+    private func foldBody(fold: DuoFoldPanes, metrics: DailyPoseMetrics) -> some View {
         DuoPaneSplit(fold: fold) {
             VStack(spacing: 0) {
-                header(compact: true)
+                header(metrics: metrics)
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
                     .padding(.bottom, 8)
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 10) {
-                        heroCard(compact: true)
-                        stampCard(compact: true)
+                        heroCard(metrics: metrics)
+                        stampCard(metrics: metrics)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, metrics.scrollBottomInset)
                 }
             }
         } second: {
             VStack(spacing: 12) {
-                detailsCard(compact: fold.axis == .horizontal || canvas.isShort)
+                detailsCard(metrics: metrics)
+                playButton(metrics: metrics)
                 Spacer(minLength: 0)
-                playButton(compact: true)
             }
             .padding(.top, fold.axis == .vertical ? 16 : 8)
             .padding(.horizontal, 16)
@@ -104,336 +150,200 @@ struct DailyChallengeView: View {
         }
     }
 
-    private var landscapeBody: some View {
-        HStack(alignment: .top, spacing: 20) {
-            VStack(spacing: 16) {
-                heroCard(compact: false, fillsHeight: true)
-                stampCard(compact: false, fillsHeight: true)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            VStack(spacing: 16) {
-                detailsCard(compact: false, fillsHeight: true)
-                playButton(compact: false)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .padding(.horizontal, 28)
-        .padding(.bottom, 20)
-    }
-
-    private func header(compact: Bool) -> some View {
+    private func header(metrics: DailyPoseMetrics) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            Button(action: onBack) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(.black.opacity(0.35), in: Circle())
-            }
-            .buttonStyle(PressedButtonStyle())
-            .accessibilityLabel(L10n.tr("a11y.back_menu"))
+            DailyBackButton(action: onBack, accessibilityLabel: L10n.tr("a11y.back_menu"))
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: metrics.compactChrome ? 2 : 4) {
                 Text(L10n.tr("daily.title"))
-                    .font(.system(size: compact ? 26 : 30, weight: .black, design: .serif))
+                    .font(.system(size: metrics.headerTitleSize, weight: .black, design: .serif))
                     .foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(L10n.tr("daily.subtitle"))
-                    .font(.system(size: 14, weight: .medium, design: .serif))
+                    .font(.system(size: metrics.compactChrome ? 13 : 14, weight: .medium, design: .serif))
                     .foregroundStyle(.white.opacity(0.7))
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            Spacer()
+            Spacer(minLength: 8)
 
             LivesBadge(progress: progress, compact: true)
         }
     }
 
-    private func heroCard(compact: Bool, fillsHeight: Bool = false) -> some View {
-        HStack(alignment: fillsHeight ? .center : .top, spacing: compact ? 12 : 16) {
-            ZStack {
-                Circle()
-                    .fill(.black.opacity(0.25))
-                    .overlay {
-                        Circle()
-                            .strokeBorder(
-                                LinearGradient(
-                                    colors: [
-                                        Color(red: 1.0, green: 0.86, blue: 0.45).opacity(0.7),
-                                        Color.orange.opacity(0.35)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1.5
-                            )
-                    }
-                    .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
-
+    private func heroCard(metrics: DailyPoseMetrics) -> some View {
+        StorybookPanel(compact: metrics.compactChrome, contentInsets: metrics.panelInsets) {
+            HStack(alignment: .top, spacing: metrics.compactChrome ? 12 : 16) {
                 Image(heroGem.assetName)
                     .resizable()
                     .scaledToFit()
-                    .padding(compact ? 10 : 14)
-            }
-            .frame(width: compact ? 64 : (fillsHeight ? 108 : 84), height: compact ? 64 : (fillsHeight ? 108 : 84))
+                    .frame(width: metrics.heroGem, height: metrics.heroGem)
 
-            VStack(alignment: .leading, spacing: compact ? 5 : 8) {
-                HStack(spacing: 8) {
-                    Text(formattedDate)
-                        .font(.system(size: 12, weight: .bold, design: .serif))
-                        .monospacedDigit()
-                        .foregroundStyle(Color(red: 1.0, green: 0.86, blue: 0.45).opacity(0.95))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(.black.opacity(0.35), in: Capsule())
-
-                    if isCleared {
-                        Label(L10n.tr("daily.completed"), systemImage: "checkmark.seal.fill")
+                VStack(alignment: .leading, spacing: metrics.compactChrome ? 5 : 8) {
+                    HStack(spacing: 8) {
+                        Text(formattedDate)
                             .font(.system(size: 12, weight: .bold, design: .serif))
-                            .foregroundStyle(.green)
+                            .monospacedDigit()
+                            .foregroundStyle(Color(red: 1.0, green: 0.86, blue: 0.45))
                             .padding(.horizontal, 9)
                             .padding(.vertical, 4)
-                            .background(.black.opacity(0.35), in: Capsule())
+                            .background(.black.opacity(0.28), in: Capsule())
+
+                        if isCleared {
+                            HStack(spacing: 5) {
+                                StorybookIcon(name: StorybookIconAsset.sealCheck, size: metrics.prizeSeal)
+                                Text(L10n.tr("daily.completed"))
+                                    .font(.system(size: 12, weight: .bold, design: .serif))
+                                    .foregroundStyle(Color(red: 1.0, green: 0.86, blue: 0.45))
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(.black.opacity(0.28), in: Capsule())
+                        }
+                    }
+
+                    Text(level.title)
+                        .font(.system(size: metrics.compactChrome ? 18 : 22, weight: .heavy, design: .serif))
+                        .foregroundStyle(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text(level.hint)
+                        .font(.system(size: metrics.compactChrome ? 12 : 14, weight: .semibold, design: .serif))
+                        .foregroundStyle(.white.opacity(0.82))
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if isCleared {
+                        HStack(spacing: 6) {
+                            Text(L10n.tr("daily.best_stars"))
+                                .font(.system(size: 12, weight: .bold, design: .serif))
+                                .foregroundStyle(.white.opacity(0.7))
+                            DailyStarsRow(filled: progress.dailyStars(), size: metrics.compactChrome ? 16 : 20)
+                        }
                     }
                 }
 
-                Text(level.title)
-                    .font(.system(size: compact ? 18 : (fillsHeight ? 24 : 20), weight: .heavy, design: .serif))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-
-                Text(level.hint)
-                    .font(.system(size: compact ? 12 : (fillsHeight ? 15 : 13), weight: .semibold, design: .serif))
-                    .foregroundStyle(.white.opacity(0.78))
-                    .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                if isCleared {
-                    HStack(spacing: 6) {
-                        Text(L10n.tr("daily.best_stars"))
-                            .font(.system(size: 12, weight: .bold, design: .serif))
-                            .foregroundStyle(.white.opacity(0.7))
-                        StarsView(filled: progress.dailyStars(), size: 13, spacing: 3)
-                    }
-                }
+                Spacer(minLength: 0)
             }
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, compact ? 12 : 16)
-        .padding(.vertical, compact ? 10 : (fillsHeight ? 22 : 15))
-        .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: fillsHeight ? .leading : .topLeading)
-        .background { heroBackdrop }
-        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .strokeBorder(heroBorder, lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
-    }
-
-    private var heroBackdrop: some View {
-        ZStack {
-            Image("PlayScenePrimordial")
-                .resizable()
-                .scaledToFill()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-                .overlay {
-                    LinearGradient(
-                        colors: [
-                            Color.black.opacity(0.48),
-                            Color.black.opacity(0.32),
-                            Color.orange.opacity(0.22)
-                        ],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                }
-                .allowsHitTesting(false)
         }
     }
 
-    private var heroBorder: LinearGradient {
-        LinearGradient(
-            colors: [
-                Color.white.opacity(0.28),
-                Color.orange.opacity(0.35),
-                Color.white.opacity(0.12)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
-    private func stampCard(compact: Bool, fillsHeight: Bool = false) -> some View {
+    private func stampCard(metrics: DailyPoseMetrics) -> some View {
         let previewGem = DailyStreakGem.at(slot: max(1, min(progress.displayedDailyStampCount, LevelProgressStore.dailyStampSlots)))
             ?? .ruby
         return Button {
             onOpenStamps?()
         } label: {
-            Group {
-                if fillsHeight {
-                    VStack(alignment: .leading, spacing: 16) {
-                        HStack(spacing: 16) {
-                            stampPreview(gem: previewGem, compact: false, large: true)
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(L10n.tr("daily.stamp.title"))
-                                    .font(.system(size: 20, weight: .heavy, design: .serif))
-                                    .foregroundStyle(.white)
-                                    .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
-                                Text(L10n.trf("daily.stamp.progress", progress.displayedDailyStampCount, LevelProgressStore.dailyStampSlots))
-                                    .font(.system(size: 14, weight: .semibold, design: .serif))
-                                    .foregroundStyle(.white.opacity(0.78))
-                                    .monospacedDigit()
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.5))
-                        }
+            StorybookPanel(compact: metrics.compactChrome, contentInsets: metrics.panelInsets) {
+                VStack(alignment: .leading, spacing: metrics.compactChrome ? 10 : 14) {
+                    HStack(spacing: metrics.compactChrome ? 12 : 16) {
+                        stampPreview(gem: previewGem, metrics: metrics)
 
-                        Spacer(minLength: 8)
-
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 12) {
-                            ForEach(DailyStreakGem.allCases) { gem in
-                                Image(gem.assetName)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(height: 36)
-                                    .opacity(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.22)
-                                    .saturation(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.2)
-                            }
-                        }
-
-                        Spacer(minLength: 4)
-                    }
-                } else {
-                    HStack(spacing: compact ? 12 : 16) {
-                        stampPreview(gem: previewGem, compact: compact, large: false)
-
-                        VStack(alignment: .leading, spacing: compact ? 4 : 6) {
+                        VStack(alignment: .leading, spacing: metrics.compactChrome ? 4 : 6) {
                             Text(L10n.tr("daily.stamp.title"))
-                                .font(.system(size: compact ? 16 : 18, weight: .heavy, design: .serif))
+                                .font(.system(size: metrics.compactChrome ? 16 : 18, weight: .heavy, design: .serif))
                                 .foregroundStyle(.white)
-                                .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
+                                .fixedSize(horizontal: false, vertical: true)
 
                             Text(L10n.trf("daily.stamp.progress", progress.displayedDailyStampCount, LevelProgressStore.dailyStampSlots))
                                 .font(.system(size: 13, weight: .semibold, design: .serif))
                                 .foregroundStyle(.white.opacity(0.78))
                                 .monospacedDigit()
-
-                            if !compact {
-                                HStack(spacing: 4) {
-                                    ForEach(DailyStreakGem.allCases) { gem in
-                                        Image(gem.assetName)
-                                            .resizable()
-                                            .scaledToFit()
-                                            .frame(height: 14)
-                                            .opacity(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.22)
-                                            .saturation(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.2)
-                                    }
-                                }
-                                .padding(.top, 2)
-                            }
                         }
 
                         Spacer(minLength: 0)
 
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.5))
+                        DailyChevronIcon(size: 28, mirrored: true)
                     }
+
+                    collectionPreview(metrics: metrics)
+                        .padding(.top, 4)
+                        .padding(.bottom, 6)
                 }
             }
-            .padding(.horizontal, compact ? 12 : 16)
-            .padding(.vertical, compact ? 10 : (fillsHeight ? 20 : 15))
-            .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .fill(.black.opacity(0.38))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: corner, style: .continuous)
-                            .strokeBorder(
-                                LinearGradient(
-                                    colors: [
-                                        Color(red: 1.0, green: 0.86, blue: 0.45).opacity(0.35),
-                                        Color.white.opacity(0.1)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1
-                            )
-                    }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-            .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
         }
         .buttonStyle(PressedButtonStyle())
     }
 
-    private func detailsCard(compact: Bool, fillsHeight: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: compact ? 8 : 14) {
-            if !compact {
-                Text(L10n.tr("daily.details_section"))
-                    .font(.system(size: 13, weight: .bold, design: .serif))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .padding(.horizontal, 4)
-            }
-
-            VStack(alignment: .leading, spacing: compact ? 8 : 14) {
-                detailRow(icon: "flag.checkered", title: L10n.tr("daily.objective"), value: level.goal.detail, large: fillsHeight)
-                if fillsHeight { Spacer(minLength: 8) }
-                detailRow(icon: "arrow.left.arrow.right", title: L10n.tr("daily.moves"), value: "\(level.moves)", large: fillsHeight)
-                if fillsHeight { Spacer(minLength: 8) }
-                detailRow(icon: "gift.fill", title: L10n.tr("daily.reward"), value: L10n.tr("daily.reward_detail"), large: fillsHeight)
-            }
-            .padding(compact ? 12 : (fillsHeight ? 22 : 16))
-            .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
-            .background {
-                RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .fill(.black.opacity(0.38))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: corner, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-                    }
+    private func detailsCard(metrics: DailyPoseMetrics) -> some View {
+        StorybookPanel(compact: metrics.compactChrome, contentInsets: metrics.panelInsets) {
+            VStack(alignment: .leading, spacing: metrics.compactChrome ? 12 : 16) {
+                detailRow(
+                    icon: StorybookIconAsset.dailyFlag,
+                    title: L10n.tr("daily.objective"),
+                    value: level.goal.detail,
+                    metrics: metrics
+                )
+                detailRow(
+                    icon: StorybookIconAsset.dailySwap,
+                    title: L10n.tr("daily.moves"),
+                    value: "\(level.moves)",
+                    metrics: metrics
+                )
+                detailRow(
+                    icon: StorybookIconAsset.dailyGift,
+                    title: L10n.tr("daily.reward"),
+                    value: L10n.tr("daily.reward_detail"),
+                    metrics: metrics
+                )
             }
         }
-        .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
     }
 
-    private func stampPreview(gem: DailyStreakGem, compact: Bool, large: Bool) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(.black.opacity(0.28))
-                .frame(width: compact ? 46 : (large ? 72 : 58), height: compact ? 46 : (large ? 72 : 58))
+    @ViewBuilder
+    private func collectionPreview(metrics: DailyPoseMetrics) -> some View {
+        let gems = Array(DailyStreakGem.allCases)
+        if metrics.family == .compactPortrait {
+            VStack(spacing: 8) {
+                previewGemRow(Array(gems.prefix(5)), metrics: metrics)
+                previewGemRow(Array(gems.suffix(5)), metrics: metrics)
+            }
+        } else {
+            previewGemRow(gems, metrics: metrics)
+        }
+    }
+
+    private func previewGemRow(_ gems: [DailyStreakGem], metrics: DailyPoseMetrics) -> some View {
+        HStack(spacing: metrics.family == .largePortrait ? 8 : 6) {
+            ForEach(gems) { gem in
+                Image(gem.assetName)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: metrics.collectionPreviewGem, height: metrics.collectionPreviewGem)
+                    .opacity(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.22)
+                    .saturation(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.2)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func stampPreview(gem: DailyStreakGem, metrics: DailyPoseMetrics) -> some View {
+        let side: CGFloat = metrics.compactChrome ? 52 : (metrics.family == .largePortrait ? 88 : 64)
+        return ZStack {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(red: 0.08, green: 0.11, blue: 0.24))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color(red: 0.86, green: 0.70, blue: 0.32).opacity(0.85), lineWidth: 1.5)
+                }
+                .frame(width: side, height: side)
             Image(gem.assetName)
                 .resizable()
                 .scaledToFit()
-                .frame(width: compact ? 32 : (large ? 52 : 42), height: compact ? 32 : (large ? 52 : 42))
+                .frame(width: side * 0.72, height: side * 0.72)
                 .opacity(progress.displayedDailyStampCount > 0 ? 1 : 0.45)
         }
     }
 
-    private func detailRow(icon: String, title: String, value: String, large: Bool = false) -> some View {
+    private func detailRow(icon: String, title: String, value: String, metrics: DailyPoseMetrics) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: large ? 20 : 15, weight: .bold))
-                .foregroundStyle(Color(red: 1.0, green: 0.78, blue: 0.35))
-                .frame(width: large ? 28 : 24, height: large ? 28 : 24)
+            StorybookIcon(name: icon, size: metrics.detailIcon)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: large ? 13 : 12, weight: .bold, design: .serif))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .font(.system(size: metrics.compactChrome ? 12 : 13, weight: .bold, design: .serif))
+                    .foregroundStyle(.white.opacity(0.55))
                 Text(value)
-                    .font(.system(size: large ? 20 : 15, weight: .semibold, design: .serif))
+                    .font(.system(size: metrics.compactChrome ? 15 : 17, weight: .semibold, design: .serif))
                     .foregroundStyle(.white)
                     .monospacedDigit()
                     .fixedSize(horizontal: false, vertical: true)
@@ -443,7 +353,7 @@ struct DailyChallengeView: View {
         }
     }
 
-    private func playButton(compact: Bool) -> some View {
+    private func playButton(metrics: DailyPoseMetrics) -> some View {
         StorybookPrimaryButton {
             progress.refreshLives()
             guard progress.canPlay else {
@@ -453,13 +363,14 @@ struct DailyChallengeView: View {
             onPlay(level)
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: isCleared ? "arrow.clockwise" : "play.fill")
+                StorybookIcon(
+                    name: isCleared ? StorybookIconAsset.restart : StorybookIconAsset.play,
+                    size: metrics.playButtonIcon
+                )
                 Text(isCleared ? L10n.tr("daily.replay") : L10n.tr("daily.play"))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.78)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.top, compact ? 0 : 2)
     }
 
     /// Today's streak gem: the one to earn before a clear, the one just earned after.

@@ -26,13 +26,12 @@ struct DailyStampCardView: View {
     var body: some View {
         GeometryReader { geo in
             let canvas = DuoCanvas.resolve(in: geo)
+            let metrics = DailyLayout.metrics(for: canvas.size)
             Group {
                 if let fold = canvas.fold {
-                    foldBody(fold: fold, canvas: canvas)
-                } else if canvas.usesSplitHub {
-                    landscapeBody
+                    foldBody(fold: fold, metrics: metrics)
                 } else {
-                    stackedBody(compact: canvas.isShort)
+                    poseBody(metrics: metrics)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -59,102 +58,128 @@ struct DailyStampCardView: View {
         }
     }
 
-    private func stackedBody(compact: Bool) -> some View {
+    @ViewBuilder
+    private func poseBody(metrics: DailyPoseMetrics) -> some View {
+        switch metrics.family {
+        case .compactPortrait, .compactLandscape:
+            stackedBody(metrics: metrics)
+        case .largePortrait:
+            largePortraitBody(metrics: metrics)
+        case .largeLandscape:
+            largeLandscapeBody(metrics: metrics)
+        }
+    }
+
+    private func stackedBody(metrics: DailyPoseMetrics) -> some View {
         VStack(spacing: 0) {
-            header(compact: compact)
-            ScrollView {
-                VStack(spacing: compact ? 14 : 22) {
-                    titleBlock
-                    gemGrid(compact: compact)
-                    milestonesCard
+            header(metrics: metrics)
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: metrics.stackSpacing + 4) {
+                    progressLabel
+                    gemGrid(metrics: metrics)
+                    milestonesCard(metrics: metrics)
                 }
-                .padding(.horizontal, compact ? 16 : 20)
-                .padding(.bottom, compact ? 18 : 28)
+                .padding(.horizontal, metrics.contentPadding)
+                .padding(.bottom, metrics.scrollBottomInset + 8)
             }
         }
     }
 
-    private var landscapeBody: some View {
+    private func largePortraitBody(metrics: DailyPoseMetrics) -> some View {
         VStack(spacing: 0) {
-            header(compact: false)
-            HStack(alignment: .top, spacing: 20) {
-                VStack(spacing: 14) {
-                    titleBlock
-                    gemGrid(compact: false)
-                    Spacer(minLength: 0)
+            header(metrics: metrics)
+            GeometryReader { inner in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 22) {
+                        progressLabel
+                        gemGrid(metrics: metrics)
+                        Spacer(minLength: 18)
+                        milestonesCard(metrics: metrics)
+                    }
+                    .frame(maxWidth: metrics.columnMaxWidth)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: inner.size.height, alignment: .top)
+                    .padding(.horizontal, metrics.contentPadding)
+                    .padding(.bottom, 20)
                 }
-                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func largeLandscapeBody(metrics: DailyPoseMetrics) -> some View {
+        VStack(spacing: 0) {
+            header(metrics: metrics)
+            HStack(alignment: .top, spacing: DailyLayout.largeLandscapeColumnGap) {
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 14) {
+                        progressLabel
+                        gemGrid(metrics: metrics)
+                    }
+                    .padding(.bottom, metrics.scrollBottomInset)
+                }
+                .frame(maxWidth: .infinity, alignment: .top)
 
                 ScrollView(showsIndicators: false) {
-                    milestonesCard
-                        .padding(.bottom, 16)
+                    milestonesCard(metrics: metrics)
+                        .padding(.bottom, metrics.scrollBottomInset)
                 }
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, alignment: .top)
             }
-            .padding(.horizontal, 28)
+            .padding(.horizontal, metrics.contentPadding)
             .padding(.bottom, 16)
         }
     }
 
-    private func foldBody(fold: DuoFoldPanes, canvas: DuoCanvas) -> some View {
+    private func foldBody(fold: DuoFoldPanes, metrics: DailyPoseMetrics) -> some View {
         DuoPaneSplit(fold: fold) {
             VStack(spacing: 0) {
-                header(compact: true)
+                header(metrics: metrics)
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 12) {
-                        titleBlock
-                        gemGrid(compact: fold.axis == .horizontal || canvas.isShort)
+                        progressLabel
+                        gemGrid(metrics: metrics)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, metrics.scrollBottomInset)
                 }
             }
         } second: {
             ScrollView(showsIndicators: false) {
-                milestonesCard
+                milestonesCard(metrics: metrics)
                     .padding(.horizontal, 16)
                     .padding(.top, fold.axis == .vertical ? 18 : 8)
-                    .padding(.bottom, 16)
+                    .padding(.bottom, metrics.scrollBottomInset + 8)
             }
         }
     }
 
-    private func header(compact: Bool) -> some View {
+    private func header(metrics: DailyPoseMetrics) -> some View {
         HStack(alignment: .center, spacing: 12) {
             if celebration == nil {
-                Button(action: onDone) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .background(.black.opacity(0.35), in: Circle())
-                }
-                .buttonStyle(PressedButtonStyle())
-                .accessibilityLabel(L10n.tr("a11y.back_menu"))
+                DailyBackButton(action: onDone, accessibilityLabel: L10n.tr("a11y.back_menu"))
             } else {
-                Color.clear.frame(width: 44, height: 44)
+                Color.clear.frame(width: DailyLayout.touchTarget, height: DailyLayout.touchTarget)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: metrics.compactChrome ? 2 : 4) {
                 Text(L10n.tr("daily.stamp.title"))
-                    .font(.system(size: compact ? 24 : 28, weight: .black, design: .serif))
+                    .font(.system(size: metrics.headerTitleSize, weight: .black, design: .serif))
                     .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(L10n.tr("daily.stamp.subtitle"))
-                    .font(.system(size: 13, weight: .medium, design: .serif))
+                    .font(.system(size: metrics.compactChrome ? 13 : 14, weight: .medium, design: .serif))
                     .foregroundStyle(.white.opacity(0.7))
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, compact ? 16 : 20)
-        .padding(.top, compact ? 4 : 8)
-        .padding(.bottom, compact ? 8 : 12)
+        .padding(.horizontal, metrics.contentPadding)
+        .padding(.top, metrics.compactChrome ? 4 : 8)
+        .padding(.bottom, metrics.compactChrome ? 8 : 12)
     }
 
-    private var titleBlock: some View {
+    private var progressLabel: some View {
         Text(L10n.trf("daily.stamp.progress", filledCount, LevelProgressStore.dailyStampSlots))
             .font(.system(size: 15, weight: .bold, design: .serif))
             .monospacedDigit()
@@ -173,72 +198,67 @@ struct DailyStampCardView: View {
         return revealedCount
     }
 
-    private func gemGrid(compact: Bool) -> some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: compact ? 8 : 10), count: 5)
-        return LazyVGrid(columns: columns, spacing: compact ? 10 : 14) {
-            ForEach(DailyStreakGem.allCases) { gem in
-                gemCell(gem, compact: compact)
-            }
-        }
-        .padding(compact ? 12 : 16)
-        .background {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(.black.opacity(0.38))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+    private func gemGrid(metrics: DailyPoseMetrics) -> some View {
+        let spacing = DailyLayout.collectionSpacing(family: metrics.family)
+        let columns = Array(
+            repeating: GridItem(.flexible(), spacing: spacing),
+            count: metrics.collectionColumns
+        )
+        return StorybookPanel(compact: metrics.compactChrome, contentInsets: metrics.panelInsets) {
+            LazyVGrid(columns: columns, spacing: spacing + 6) {
+                ForEach(DailyStreakGem.allCases) { gem in
+                    gemCell(gem, metrics: metrics)
                 }
+            }
+            .padding(.top, 2)
+            .padding(.bottom, 2)
         }
     }
 
-    private func gemCell(_ gem: DailyStreakGem, compact: Bool) -> some View {
+    private func gemCell(_ gem: DailyStreakGem, metrics: DailyPoseMetrics) -> some View {
         let filled = gem.rawValue <= filledCount
         let isMilestone = LevelProgressStore.dailyStampMilestones[gem.rawValue] != nil
         let isNewest = celebration != nil && gem.rawValue == celebration?.stampCount && filled
-        let isCrystal = gem == .primordialCrystal
+        let side = metrics.collectionCellSide
+        let bookmarkSize = metrics.prizeBookmark
 
         return VStack(spacing: 6) {
-            ZStack {
-                RoundedRectangle(cornerRadius: isCrystal ? 16 : 14, style: .continuous)
-                    .stroke(
-                        filled
-                            ? Color(red: 1.0, green: 0.86, blue: 0.45).opacity(0.55)
-                            : Color.white.opacity(0.14),
-                        style: StrokeStyle(lineWidth: filled ? 1.5 : 1, dash: filled ? [] : [4, 3])
-                    )
-                    .background {
-                        RoundedRectangle(cornerRadius: isCrystal ? 16 : 14, style: .continuous)
-                            .fill(Color.black.opacity(filled ? 0.45 : 0.22))
+            ZStack(alignment: .topTrailing) {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color(red: 0.08, green: 0.11, blue: 0.24).opacity(filled ? 1 : 0.72))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(
+                                Color(red: 0.86, green: 0.70, blue: 0.32).opacity(filled ? 0.95 : 0.45),
+                                lineWidth: filled ? 1.8 : 1.2
+                            )
                     }
 
                 Image(gem.assetName)
                     .resizable()
                     .scaledToFit()
-                    .padding(isCrystal ? 4 : 6)
+                    .padding(side * 0.12)
                     .opacity(filled ? 1 : 0.22)
                     .saturation(filled ? 1 : 0.15)
                     .scaleEffect(isNewest ? 1.06 : 1)
+                    .frame(width: side, height: side)
 
                 if isMilestone {
-                    Circle()
-                        .fill(.yellow)
-                        .frame(width: 9, height: 9)
-                        .overlay {
-                            Circle().stroke(.black.opacity(0.25), lineWidth: 0.5)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                        .padding(5)
+                    StorybookIcon(
+                        name: filled ? StorybookIconAsset.sealCheck : StorybookIconAsset.stars,
+                        size: filled ? metrics.prizeSeal : bookmarkSize
+                    )
+                    .offset(x: 5, y: -5)
                 }
             }
-            .frame(height: compact ? (isCrystal ? 52 : 46) : (isCrystal ? 64 : 56))
-            .shadow(color: filled ? Color.orange.opacity(0.28) : .clear, radius: 8, y: 2)
+            .frame(width: side, height: side)
+            .frame(maxWidth: .infinity)
 
             Text(L10n.trf("daily.stamp.day_label", gem.rawValue))
-                .font(.system(size: 9, weight: .bold, design: .serif))
+                .font(.system(size: metrics.compactChrome ? 10 : 12, weight: .bold, design: .serif))
                 .monospacedDigit()
-                .foregroundStyle(filled ? .white.opacity(0.85) : .white.opacity(0.35))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .foregroundStyle(filled ? .white.opacity(0.9) : .white.opacity(0.4))
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityLabel(
             filled
@@ -247,66 +267,52 @@ struct DailyStampCardView: View {
         )
     }
 
-    private var milestonesCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(L10n.tr("daily.stamp.rewards_title"))
-                .font(.system(size: 13, weight: .bold, design: .serif))
-                .foregroundStyle(.white.opacity(0.55))
-                .padding(.horizontal, 4)
-
+    private func milestonesCard(metrics: DailyPoseMetrics) -> some View {
+        StorybookPanel(compact: metrics.compactChrome, contentInsets: metrics.panelInsets) {
             VStack(alignment: .leading, spacing: 12) {
-                milestoneRow(slot: 3, text: L10n.tr("daily.stamp.reward_3"))
-                milestoneRow(slot: 5, text: L10n.tr("daily.stamp.reward_5"))
-                milestoneRow(slot: 7, text: L10n.tr("daily.stamp.reward_7"))
-                milestoneRow(slot: 10, text: L10n.tr("daily.stamp.reward_10"))
+                Text(L10n.tr("daily.stamp.rewards_title"))
+                    .font(.system(size: 13, weight: .bold, design: .serif))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .fixedSize(horizontal: false, vertical: true)
+
+                milestoneRow(slot: 3, text: L10n.tr("daily.stamp.reward_3"), metrics: metrics)
+                milestoneRow(slot: 5, text: L10n.tr("daily.stamp.reward_5"), metrics: metrics)
+                milestoneRow(slot: 7, text: L10n.tr("daily.stamp.reward_7"), metrics: metrics)
+                milestoneRow(slot: 10, text: L10n.tr("daily.stamp.reward_10"), metrics: metrics)
 
                 Text(L10n.tr("daily.stamp.reset_hint"))
                     .font(.system(size: 12, weight: .medium, design: .serif))
                     .foregroundStyle(.white.opacity(0.45))
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(.black.opacity(0.38))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-                    }
             }
         }
     }
 
-    private func milestoneRow(slot: Int, text: String) -> some View {
+    private func milestoneRow(slot: Int, text: String, metrics: DailyPoseMetrics) -> some View {
         let reached = filledCount >= slot
         let gem = DailyStreakGem.at(slot: slot)
-        return HStack(spacing: 10) {
+        return HStack(alignment: .top, spacing: 10) {
             if let gem {
                 Image(gem.assetName)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 28, height: 28)
+                    .frame(width: 32, height: 32)
                     .opacity(reached ? 1 : 0.35)
-            } else {
-                Image(systemName: reached ? "gift.fill" : "gift")
-                    .foregroundStyle(reached ? .orange : .white.opacity(0.4))
             }
             Text(L10n.trf("daily.stamp.day_label", slot))
                 .font(.system(size: 13, weight: .bold, design: .serif))
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.55))
-                .frame(width: 72, alignment: .leading)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .frame(minWidth: 72, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
             Text(text)
                 .font(.system(size: 14, weight: .semibold, design: .serif))
                 .foregroundStyle(reached ? .white : .white.opacity(0.55))
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if reached {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                StorybookIcon(name: StorybookIconAsset.sealCheck, size: metrics.prizeSeal)
             }
         }
     }
