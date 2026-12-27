@@ -266,12 +266,8 @@ struct GamePlayView: View {
         } second: {
             VStack(spacing: 8) {
                 header(stackedTitle: true)
-                objectivePanel(compact: true)
-                .overlay(alignment: .bottom) {
-                    comboMessageOverlay
-                        .offset(y: 28)
-                }
-                Spacer(minLength: 4)
+                hudScoreCard(style: .stacked, compact: true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 boosterBar(compact: true)
             }
             .padding(.horizontal, 12)
@@ -299,13 +295,11 @@ struct GamePlayView: View {
         VStack(spacing: compact ? 4 : 8) {
             header
                 .padding(.trailing, safeTrailing > 20 ? 6 : 0)
-            objectivePanel(compact: compact)
+            hudScoreCard(style: .medallions, compact: compact)
+                .frame(maxWidth: .infinity)
+                .frame(maxHeight: PlayHUDLayout.portraitCardMaxHeight)
             GameBoardView(game: game, celebratesWin: victoryBoardGlow, mournsLoss: lossBoardDimmed)
                 .layoutPriority(1)
-                .overlay(alignment: .top) {
-                    comboMessageOverlay
-                        .offset(y: compact ? -18 : -20)
-                }
             boosterBar(compact: compact)
         }
         .padding(.horizontal, 10)
@@ -315,15 +309,11 @@ struct GamePlayView: View {
     }
 
     private func sideChrome(safeTrailing: CGFloat) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             header(stackedTitle: true)
-            objectivePanel()
-                .overlay(alignment: .bottom) {
-                    comboMessageOverlay
-                        .offset(y: 32)
-                }
-            Spacer(minLength: 8)
-            boosterBar()
+            hudScoreCard(style: .stacked)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            boosterBar(compact: true)
         }
         .padding(.top, 8)
         .padding(.bottom, 12)
@@ -420,148 +410,8 @@ struct GamePlayView: View {
         }
     }
 
-    private func objectivePanel(compact: Bool = false) -> some View {
-        VStack(spacing: compact ? 8 : 12) {
-            HStack(alignment: .center, spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: objectiveAccentColors,
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 44, height: 44)
-
-                    if let kind = game.collectGemKind {
-                        Image(kind.tokenAssetName(theme: BoardThemeContext.current))
-                            .renderingMode(.original)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 28, height: 28)
-                    } else {
-                        Image(systemName: "flag.checkered")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(.white)
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(L10n.tr("game.objective_label"))
-                        .font(.system(size: 11, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.orange)
-                        .tracking(0.6)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-
-                    Text(game.level.goal.detail)
-                        .font(.system(size: 17, weight: .black, design: .rounded))
-                        .foregroundStyle(.white)
-                        .lineLimit(3)
-                        .minimumScaleFactor(0.8)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: 8)
-
-                Text(game.objectiveValueText)
-                    .font(.system(size: 20, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .layoutPriority(1)
-                    .contentTransition(.numericText())
-            }
-
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(.white.opacity(0.12))
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: objectiveAccentColors,
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: max(10, geo.size.width * game.progress))
-                        .animation(.easeOut(duration: 0.35), value: game.progress)
-                }
-            }
-            .frame(height: 8)
-
-            HStack(spacing: 10) {
-                StatusMetric(
-                    title: L10n.tr("game.moves"),
-                    value: "\(game.movesLeft)",
-                    systemImage: "arrow.triangle.2.circlepath"
-                )
-
-                if !game.isScoreGoal {
-                    StatusMetric(
-                        title: L10n.tr("game.score"),
-                        value: "\(game.score)",
-                        systemImage: "star.circle.fill"
-                    )
-                }
-            }
-        }
-        .padding(compact ? 10 : 14)
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(.white.opacity(0.08))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [.white.opacity(0.18), .white.opacity(0.05)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
-                }
-        )
-    }
-
-    /// Drawn above existing chrome so combo points never take a row in the play stack.
-    private var comboMessageOverlay: some View {
-        ZStack {
-            if let message = game.lastMessage {
-                comboBanner(message)
-                    .transition(.opacity)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .animation(.easeInOut(duration: 0.18), value: game.lastMessage)
-        .allowsHitTesting(false)
-    }
-
-    private func comboBanner(_ message: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.orange)
-            Text(message)
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 7)
-        .background(.black.opacity(0.62), in: Capsule())
-        .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
-    }
-
-    private var objectiveAccentColors: [Color] {
-        if let kind = game.collectGemKind {
-            return [kind.swatchColor, kind.swatchColor.opacity(0.65)]
-        }
-        return [.pink, .orange]
+    private func hudScoreCard(style: HUDScoreCardStyle, compact: Bool = false) -> some View {
+        HUDScoreCard(game: game, style: style, compact: compact)
     }
 
     private func boosterBar(compact: Bool = false) -> some View {
@@ -1528,34 +1378,3 @@ struct StatChip: View {
     }
 }
 
-private struct StatusMetric: View {
-    let title: String
-    let value: String
-    let systemImage: String
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: systemImage)
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(.white.opacity(0.55))
-                .frame(width: 28, height: 28)
-                .background(.white.opacity(0.08), in: Circle())
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title.uppercased())
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.45))
-                Text(value)
-                    .font(.system(size: 18, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity)
-        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-}
