@@ -3,6 +3,17 @@ import UIKit
 
 // MARK: - Shelf
 
+enum LibraryShelfLayout {
+    static func horizontalPadding(regularWidth: Bool) -> CGFloat {
+        regularWidth ? 28 : 20
+    }
+
+    static func splitColumnWidth(canvasWidth: CGFloat, regularWidth: Bool, spacing: CGFloat = 20) -> CGFloat {
+        let inner = max(0, canvasWidth - horizontalPadding(regularWidth: regularWidth) * 2)
+        return max(0, (inner - spacing) / 2)
+    }
+}
+
 struct StoryLibraryView: View {
     @Bindable var progress: LevelProgressStore
     let onBack: () -> Void
@@ -21,7 +32,7 @@ struct StoryLibraryView: View {
                 } else {
                     VStack(spacing: 0) {
                         header
-                            .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
+                            .padding(.horizontal, LibraryShelfLayout.horizontalPadding(regularWidth: canvas.isRegularWidth))
                             .padding(.top, 8)
                             .padding(.bottom, 12)
 
@@ -34,9 +45,11 @@ struct StoryLibraryView: View {
 
                                 shelf(wide: canvas.isRegularWidth, split: canvas.usesSplitHub)
                             }
-                            .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
+                            .padding(.horizontal, LibraryShelfLayout.horizontalPadding(regularWidth: canvas.isRegularWidth))
                             .padding(.bottom, 36)
+                            .frame(width: canvas.size.width, alignment: .topLeading)
                         }
+                        .frame(width: canvas.size.width)
                     }
                 }
             }
@@ -111,9 +124,9 @@ struct StoryLibraryView: View {
             if split, let topRow, let bottomRow {
                 HStack(alignment: .top, spacing: 20) {
                     topRow
-                        .frame(maxWidth: .infinity)
+                        .frame(minWidth: 0, maxWidth: .infinity)
                     bottomRow
-                        .frame(maxWidth: .infinity)
+                        .frame(minWidth: 0, maxWidth: .infinity)
                 }
             } else {
                 if let topRow { topRow }
@@ -173,7 +186,7 @@ private struct FantasyShelfRow: View {
                 Image(shelfAsset)
                     .resizable()
                     .scaledToFill()
-                    .frame(maxWidth: .infinity)
+                    .frame(minWidth: 0, maxWidth: .infinity)
                     .frame(height: stageHeight)
                     .clipped()
                     .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -211,6 +224,7 @@ private struct FantasyShelfRow: View {
                 .padding(.horizontal, wide ? 28 : 16)
                 .padding(.bottom, shelfPaddingBottom)
             }
+            .frame(minWidth: 0, maxWidth: .infinity)
             .frame(height: stageHeight)
 
             HStack(alignment: .top, spacing: 12) {

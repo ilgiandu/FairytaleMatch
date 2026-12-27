@@ -242,9 +242,14 @@ struct GamePlayView: View {
 
     @available(iOS 27.1, *)
     private func foldSplitPlay(geo: GeometryProxy) -> some View {
-        ArrangementView {
+        let boardInsets = PlayHUDLayout.splitBoardInsets(
+            canvas: geo.size,
+            safeLeading: geo.safeAreaInsets.leading,
+            safeTop: geo.safeAreaInsets.top
+        )
+        return ArrangementView {
             GameBoardView(game: game, celebratesWin: victoryBoardGlow, mournsLoss: lossBoardDimmed)
-                .padding(6)
+                .padding(boardInsets)
                 .splitArrangementLayoutRatio(
                     minHorizontal: 0.46,
                     idealHorizontal: 0.56,

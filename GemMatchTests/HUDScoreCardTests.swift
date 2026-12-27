@@ -165,6 +165,32 @@ final class HUDScoreCardTests: XCTestCase {
         XCTAssertEqual(PlayHUDLayout.landscapeBoardSide(canvas: canvas), 365, accuracy: 0.5)
     }
 
+    func testDuoOpenLandscapeInsetsTheSplitBoardOffTheDisplayCorner() {
+        let canvas = CGSize(width: 867, height: 635)
+        XCTAssertTrue(PlayHUDLayout.isDuoOpenLandscapeCanvas(canvas))
+        let insets = PlayHUDLayout.splitBoardInsets(canvas: canvas, safeLeading: 0, safeTop: 0)
+        XCTAssertEqual(insets.leading, 18, accuracy: 0.01)
+        XCTAssertEqual(insets.top, 18, accuracy: 0.01)
+        XCTAssertEqual(insets.trailing, 6, accuracy: 0.01)
+        XCTAssertEqual(insets.bottom, 6, accuracy: 0.01)
+        XCTAssertEqual(PlayHUDLayout.splitBoardSide(slot: 507, insets: insets), 483, accuracy: 0.01)
+
+        let oppositeRail = PlayHUDLayout.splitBoardInsets(canvas: canvas, safeLeading: 84, safeTop: 0)
+        XCTAssertEqual(oppositeRail.leading, 6, accuracy: 0.01)
+        XCTAssertEqual(oppositeRail.top, 18, accuracy: 0.01)
+
+        let iPad = PlayHUDLayout.splitBoardInsets(
+            canvas: CGSize(width: 1376, height: 980),
+            safeLeading: 0,
+            safeTop: 32
+        )
+        XCTAssertEqual(iPad.leading, 6, accuracy: 0.01)
+        XCTAssertEqual(iPad.top, 6, accuracy: 0.01)
+        XCTAssertFalse(PlayHUDLayout.isDuoOpenLandscapeCanvas(CGSize(width: 1376, height: 980)))
+        XCTAssertFalse(PlayHUDLayout.isDuoOpenLandscapeCanvas(CGSize(width: 750, height: 382)))
+        XCTAssertFalse(PlayHUDLayout.isDuoOpenLandscapeCanvas(CGSize(width: 669, height: 835)))
+    }
+
     func testDuoOpenLandscapeKeepsTheExistingStackedCardSize() {
         let canvas = CGSize(width: 951, height: 553)
         XCTAssertFalse(PlayHUDLayout.usesCompactLandscapeChrome(forCanvas: canvas))
