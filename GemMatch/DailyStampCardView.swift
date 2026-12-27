@@ -7,8 +7,8 @@ struct DailyStampCardView: View {
     let onDone: () -> Void
 
     @State private var revealedCount: Int
-    @State private var showRewardAlert = false
-    @State private var showComeBackAlert = false
+    @State private var showRewardPopup = false
+    @State private var showComeBackPopup = false
     @State private var didRunCelebration = false
 
     init(progress: LevelProgressStore, celebration: DailyStampEvent?, onDone: @escaping () -> Void) {
@@ -27,11 +27,35 @@ struct DailyStampCardView: View {
         GeometryReader { geo in
             let canvas = DuoCanvas.resolve(in: geo)
             let metrics = DailyLayout.metrics(for: canvas.size)
-            Group {
-                if let fold = canvas.fold {
-                    foldBody(fold: fold, metrics: metrics)
-                } else {
-                    poseBody(metrics: metrics)
+            ZStack {
+                Group {
+                    if let fold = canvas.fold {
+                        foldBody(fold: fold, metrics: metrics)
+                    } else {
+                        poseBody(metrics: metrics)
+                    }
+                }
+
+                if showRewardPopup {
+                    DailyCelebrationPopup(
+                        title: rewardAlertTitle,
+                        message: rewardAlertMessage,
+                        artwork: rewardArtwork,
+                        buttonTitle: L10n.tr("daily.stamp.continue"),
+                        metrics: metrics
+                    ) {
+                        showRewardPopup = false
+                        showComeBackPopup = true
+                    }
+                } else if showComeBackPopup {
+                    DailyCelebrationPopup(
+                        title: L10n.tr("daily.stamp.tomorrow_title"),
+                        message: L10n.tr("daily.stamp.tomorrow_body"),
+                        artwork: .sealCheck,
+                        buttonTitle: L10n.tr("daily.stamp.ok"),
+                        metrics: metrics,
+                        onPrimary: onDone
+                    )
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -41,20 +65,6 @@ struct DailyStampCardView: View {
             guard !didRunCelebration, let celebration else { return }
             didRunCelebration = true
             runCelebration(celebration)
-        }
-        .alert(rewardAlertTitle, isPresented: $showRewardAlert) {
-            Button(L10n.tr("daily.stamp.continue"), role: .cancel) {
-                showComeBackAlert = true
-            }
-        } message: {
-            Text(rewardAlertMessage)
-        }
-        .alert(L10n.tr("daily.stamp.tomorrow_title"), isPresented: $showComeBackAlert) {
-            Button(L10n.tr("daily.stamp.ok"), role: .cancel) {
-                onDone()
-            }
-        } message: {
-            Text(L10n.tr("daily.stamp.tomorrow_body"))
         }
     }
 
@@ -317,6 +327,13 @@ struct DailyStampCardView: View {
         }
     }
 
+    private var rewardArtwork: DailyCelebrationArtwork {
+        if let slot = celebration?.stampCount, let gem = DailyStreakGem.at(slot: slot) {
+            return .unlockedGem(gem)
+        }
+        return .sealCheck
+    }
+
     private var rewardAlertTitle: String {
         guard let reward = celebration?.reward else { return "" }
         switch reward {
@@ -346,10 +363,73 @@ struct DailyStampCardView: View {
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
             if event.reward != nil {
-                showRewardAlert = true
+                showRewardPopup = true
             } else {
-                showComeBackAlert = true
+                showComeBackPopup = true
             }
+        }
+    }
+}
+
+enum DailyCelebrationArtwork: Equatable {
+    case sealCheck
+    case unlockedGem(DailyStreakGem)
+}
+
+/// Proprietary Daily completion card: night-blue storybook panel, gold frame, existing copy.
+struct DailyCelebrationPopup: View {
+    let title: String
+    let message: String
+    let artwork: DailyCelebrationArtwork
+    let buttonTitle: String
+    let metrics: DailyPoseMetrics
+    let onPrimary: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color(red: 0.04, green: 0.06, blue: 0.14).opacity(0.82)
+                .ignoresSafeArea()
+
+            DuoOverlayHost(maxWidth: metrics.popupMaxWidth) {
+                StorybookPanel(compact: metrics.compactChrome, contentInsets: metrics.panelInsets) {
+                    VStack(spacing: metrics.compactChrome ? 14 : 18) {
+                        artworkView
+                            .accessibilityHidden(true)
+
+                        Text(title)
+                            .font(.system(size: metrics.compactChrome ? 24 : 28, weight: .black, design: .serif))
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Text(message)
+                            .font(.system(size: metrics.compactChrome ? 15 : 16, weight: .medium, design: .serif))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        StorybookPrimaryButton(buttonTitle, action: onPrimary)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+        .accessibilityAddTraits(.isModal)
+    }
+
+    @ViewBuilder
+    private var artworkView: some View {
+        switch artwork {
+        case .sealCheck:
+            StorybookIcon(name: StorybookIconAsset.sealCheck, size: metrics.popupHero)
+        case .unlockedGem(let gem):
+            Image(gem.assetName)
+                .renderingMode(.original)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: metrics.popupHero, height: metrics.popupHero)
         }
     }
 }

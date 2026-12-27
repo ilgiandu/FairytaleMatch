@@ -31,6 +31,8 @@ struct DailyPoseMetrics: Equatable {
     var playButtonIcon: CGFloat
     var prizeSeal: CGFloat
     var prizeBookmark: CGFloat
+    var popupHero: CGFloat
+    var popupMaxWidth: CGFloat
     var scrollBottomInset: CGFloat
 
     var panelInsets: EdgeInsets {
@@ -68,6 +70,8 @@ enum DailyLayout {
     static let playButtonIcon: CGFloat = 36
     static let prizeSeal: CGFloat = 26
     static let prizeBookmark: CGFloat = 24
+    static let popupHeroFloor: CGFloat = 72
+    static let popupMaxWidthCap: CGFloat = 420
 
     static func family(for canvas: CGSize) -> DailyPoseFamily {
         let landscape = canvas.width > canvas.height + 24
@@ -120,6 +124,8 @@ enum DailyLayout {
             playButtonIcon: playButtonIcon,
             prizeSeal: prizeSeal,
             prizeBookmark: prizeBookmark,
+            popupHero: popupHero(family: family),
+            popupMaxWidth: popupMaxWidth(family: family, canvas: canvas, padding: padding),
             scrollBottomInset: family == .compactLandscape ? 16 : 12
         )
     }
@@ -212,6 +218,25 @@ enum DailyLayout {
             return 36
         case .largeLandscape:
             return 32
+        }
+    }
+
+    static func popupHero(family: DailyPoseFamily) -> CGFloat {
+        switch family {
+        case .compactPortrait, .compactLandscape:
+            return 80
+        case .largePortrait, .largeLandscape:
+            return 96
+        }
+    }
+
+    static func popupMaxWidth(family: DailyPoseFamily, canvas: CGSize, padding: CGFloat) -> CGFloat {
+        let inner = max(0, canvas.width - padding * 2)
+        switch family {
+        case .compactPortrait, .compactLandscape:
+            return min(380, inner)
+        case .largePortrait, .largeLandscape:
+            return min(popupMaxWidthCap, inner)
         }
     }
 
