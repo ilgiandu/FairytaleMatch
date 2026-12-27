@@ -171,13 +171,14 @@ struct StorybookPanelBackground: View {
 /// Content card using UIPanel as the stretchable book plate.
 struct StorybookPanel<Content: View>: View {
     var fillsWidth: Bool = true
+    var compact: Bool = false
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         content()
             .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
-            .padding(.horizontal, 34)
-            .padding(.vertical, 32)
+            .padding(.horizontal, compact ? 20 : 34)
+            .padding(.vertical, compact ? 16 : 32)
             .background {
                 StorybookPanelBackground()
             }
@@ -295,9 +296,20 @@ enum StorybookIconAsset {
     static let lives = "IconLives"
     static let stars = "IconStars"
     static let ads = "IconAds"
+    static let chevron = "IconChevron"
+    static let play = "IconPlay"
+    static let restart = "IconRestart"
+    static let dailyFlag = "IconDailyFlag"
+    static let dailySwap = "IconDailySwap"
+    static let dailyGift = "IconDailyGift"
+    static let sealCheck = "IconSealCheck"
 
     static let all: [String] = [
         daily, adventures, shop, guide, settings, gameCenter, lives, stars, ads
+    ]
+
+    static let dailyScreen: [String] = [
+        chevron, play, restart, dailyFlag, dailySwap, dailyGift, sealCheck, stars
     ]
 }
 
