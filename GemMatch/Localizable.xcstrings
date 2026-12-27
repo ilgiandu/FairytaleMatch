@@ -7679,13 +7679,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drag a gem onto a neighbor. Match 3 or more of the same color to clear them."
+            "value": "Drag a gem onto a neighbor and match 3 or more of the same color. Every level has a goal: reach it before you run out of moves."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trascina una gemma verso una vicina. Allinea 3 o più dello stesso colore per eliminarle."
+            "value": "Trascina una gemma verso una vicina e allinea 3 o più dello stesso colore. Ogni livello ha un obiettivo: raggiungilo prima di finire le mosse."
           }
         }
       }
@@ -7713,13 +7713,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "4 in a row = arrow (row/column). 5 = bomb. Two arrows together = cross. Two bombs = clear the whole board."
+            "value": "Match 4 to create an arrow, 5 for a bomb. Swap specials together for even bigger effects."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "4 in fila = freccia (riga/colonna). 5 = bomba. Due frecce insieme = croce. Due bombe = svuota tutto il tabellone."
+            "value": "4 in fila crea una freccia, 5 una bomba. Scambiale tra loro per effetti ancora più grandi."
           }
         }
       }
@@ -7730,13 +7730,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create power-ups"
+            "value": "Create specials"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crea power-up"
+            "value": "Crea le speciali"
           }
         }
       }
@@ -7747,13 +7747,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Each chapter reveals part of Lira’s adventure. Clear 10 levels to unlock the next. Ice, stone, and chains appear along the way."
+            "value": "Ice, chains and sea obstacles block the board: break them by matching next to them. The helpers below the board save you when you are stuck."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ogni capitolo svela un pezzo dell’avventura di Lira. Completa 10 livelli per sbloccare il successivo. Ghiaccio, pietra e catene arriveranno lungo il cammino."
+            "value": "Ghiaccio, catene e gli ostacoli del mare bloccano la board: rompili abbinando vicino a loro. Gli aiuti sotto la board ti salvano quando sei in difficoltà."
           }
         }
       }
@@ -7764,13 +7764,47 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A story in 5 chapters"
+            "value": "Obstacles and helpers"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una storia in 5 capitoli"
+            "value": "Ostacoli e aiuti"
+          }
+        }
+      }
+    },
+    "tutorial.p4.text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Complete Lira's chapters to unlock Giandu's sea adventure. Every new obstacle will be introduced when it appears."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completa i capitoli di Lira per sbloccare l'avventura in mare di Giandu. Ogni ostacolo nuovo ti verrà presentato quando compare."
+          }
+        }
+      }
+    },
+    "tutorial.p4.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two stories to live"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Due storie da vivere"
           }
         }
       }
