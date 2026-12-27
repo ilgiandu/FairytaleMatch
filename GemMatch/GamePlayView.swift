@@ -228,16 +228,20 @@ struct GamePlayView: View {
         if #available(iOS 27.1, *), let fold = DuoFoldPanes.resolve(in: geo), fold.axis == .horizontal {
             horizontalFoldPlay(fold: fold, geo: geo)
         } else if #available(iOS 27.1, *), wide || DuoPlaySpace.hasActiveDivision(geo) {
-            foldSplitPlay(safeTrailing: geo.safeAreaInsets.trailing)
+            foldSplitPlay(geo: geo)
         } else if wide {
             widePlay(in: geo)
         } else {
-            tallPlay(compact: geo.size.height < 720, safeTrailing: geo.safeAreaInsets.trailing)
+            tallPlay(
+                compact: geo.size.height < 720,
+                safeTrailing: geo.safeAreaInsets.trailing,
+                canvas: geo.size
+            )
         }
     }
 
     @available(iOS 27.1, *)
-    private func foldSplitPlay(safeTrailing: CGFloat) -> some View {
+    private func foldSplitPlay(geo: GeometryProxy) -> some View {
         ArrangementView {
             GameBoardView(game: game, celebratesWin: victoryBoardGlow, mournsLoss: lossBoardDimmed)
                 .padding(6)
@@ -250,7 +254,7 @@ struct GamePlayView: View {
                     maxVertical: 0.74
                 )
         } secondary: {
-            sideChrome(safeTrailing: safeTrailing)
+            sideChrome(safeTrailing: geo.safeAreaInsets.trailing, canvas: geo.size)
                 .splitArrangementLayoutSize(minWidth: 280, idealWidth: 360, maxWidth: 440)
         }
         .arrangementViewStyle(.split)
@@ -278,7 +282,7 @@ struct GamePlayView: View {
     }
 
     private func widePlay(in geo: GeometryProxy) -> some View {
-        let chrome = PlayHUDLayout.landscapeChromeWidth(canvasWidth: geo.size.width)
+        let chrome = PlayHUDLayout.landscapeChromeWidth(canvas: geo.size)
         let boardSide = PlayHUDLayout.landscapeBoardSide(canvas: geo.size)
         return HStack(spacing: 12) {
             Spacer(minLength: 0)
@@ -291,13 +295,19 @@ struct GamePlayView: View {
         .padding(.vertical, 8)
     }
 
-    private func tallPlay(compact: Bool, safeTrailing: CGFloat) -> some View {
-        VStack(spacing: compact ? 4 : 8) {
+    private func tallPlay(compact: Bool, safeTrailing: CGFloat, canvas: CGSize) -> some View {
+        let card = PlayHUDLayout.portraitCardSize(
+            canvas: canvas,
+            compact: compact,
+            headerHeight: compact ? 48 : 52,
+            boosterHeight: compact ? 78 : 92
+        )
+        return VStack(spacing: compact ? 4 : 8) {
             header
                 .padding(.trailing, safeTrailing > 20 ? 6 : 0)
             hudScoreCard(style: .medallions, compact: compact)
+                .frame(width: card.width, height: card.height)
                 .frame(maxWidth: .infinity)
-                .frame(maxHeight: PlayHUDLayout.portraitCardMaxHeight)
             GameBoardView(game: game, celebratesWin: victoryBoardGlow, mournsLoss: lossBoardDimmed)
                 .layoutPriority(1)
             boosterBar(compact: compact)
@@ -308,17 +318,19 @@ struct GamePlayView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    private func sideChrome(safeTrailing: CGFloat, canvas: CGSize? = nil) -> some View {
-        let compactChrome = canvas.map { PlayHUDLayout.usesCompactLandscapeChrome(forCanvas: $0) } ?? false
+    private func sideChrome(safeTrailing: CGFloat, canvas: CGSize) -> some View {
+        let compactChrome = PlayHUDLayout.usesCompactLandscapeChrome(forCanvas: canvas)
         let pad = PlayHUDLayout.landscapeChromePadding(compact: compactChrome)
+        let style = PlayHUDLayout.style(forCanvas: canvas)
         return VStack(spacing: pad.spacing) {
             header(stackedTitle: !compactChrome, titleLineLimit: compactChrome ? 1 : 2)
             GeometryReader { slot in
                 let card = PlayHUDLayout.landscapeCardSize(
+                    canvas: canvas,
                     chromeWidth: slot.size.width + 16,
                     availableHeight: slot.size.height
                 )
-                hudScoreCard(style: .stacked)
+                hudScoreCard(style: style, compact: compactChrome)
                     .frame(width: card.width, height: card.height)
                     .frame(width: slot.size.width, height: slot.size.height)
             }

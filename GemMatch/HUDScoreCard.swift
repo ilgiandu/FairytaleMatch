@@ -1,15 +1,19 @@
 import SwiftUI
 
-/// Score card chrome for play: medallions in portrait, stacked wells in landscape.
+/// Score card chrome for play: medallions in portrait, a wide banner on compact landscape,
+/// and stacked wells on large landscape.
 enum HUDScoreCardStyle: Equatable {
     /// HUDCardC: combo ribbon, side medallions, central objective.
     case medallions
+    /// HUDCardA: combo ribbon, large objective, moves and points beside it.
+    case banner
     /// HUDCardB: combo ribbon, large objective, moves and points below.
     case stacked
 
     var assetName: String {
         switch self {
         case .medallions: return HUDScoreCardAsset.cardC
+        case .banner: return HUDScoreCardAsset.cardA
         case .stacked: return HUDScoreCardAsset.cardB
         }
     }
@@ -17,6 +21,7 @@ enum HUDScoreCardStyle: Equatable {
     var sourceSize: CGSize {
         switch self {
         case .medallions: return HUDScoreCardAsset.cardCSize
+        case .banner: return HUDScoreCardAsset.cardASize
         case .stacked: return HUDScoreCardAsset.cardBSize
         }
     }
@@ -27,16 +32,18 @@ enum HUDScoreCardStyle: Equatable {
 }
 
 enum HUDScoreCardAsset {
+    static let cardA = "HUDCardA"
     static let cardC = "HUDCardC"
     static let cardB = "HUDCardB"
     static let iconObjective = "IconObjective"
     static let iconMoves = "IconMoves"
     static let iconPoints = "IconPoints"
 
+    static let cardASize = CGSize(width: 1994, height: 619)
     static let cardCSize = CGSize(width: 2150, height: 647)
     static let cardBSize = CGSize(width: 926, height: 1797)
 
-    static let allCards: [String] = [cardC, cardB]
+    static let allCards: [String] = [cardA, cardC, cardB]
     static let allIcons: [String] = [iconObjective, iconMoves, iconPoints]
 
     /// Visible glyph fill inside the 1024² icon canvases.
@@ -51,7 +58,7 @@ enum HUDScoreCardAsset {
 }
 
 /// Normalized wells measured on the source PNGs, origin top-leading.
-/// Medallion and objective wells stay inside the painted safe areas.
+/// Content stays inside the painted safe areas and above the decorative waves.
 enum HUDScoreCardWells {
     struct Layout: Equatable {
         var ribbon: CGRect
@@ -67,6 +74,13 @@ enum HUDScoreCardWells {
         points: CGRect(x: 0.812, y: 0.338, width: 0.142, height: 0.452)
     )
 
+    static let banner = Layout(
+        ribbon: CGRect(x: 0.338, y: 0.028, width: 0.324, height: 0.148),
+        objective: CGRect(x: 0.100, y: 0.318, width: 0.338, height: 0.392),
+        moves: CGRect(x: 0.488, y: 0.328, width: 0.176, height: 0.400),
+        points: CGRect(x: 0.710, y: 0.328, width: 0.188, height: 0.380)
+    )
+
     static let stacked = Layout(
         ribbon: CGRect(x: 0.198, y: 0.012, width: 0.604, height: 0.062),
         objective: CGRect(x: 0.092, y: 0.112, width: 0.816, height: 0.492),
@@ -77,6 +91,7 @@ enum HUDScoreCardWells {
     static func layout(for style: HUDScoreCardStyle) -> Layout {
         switch style {
         case .medallions: return medallions
+        case .banner: return banner
         case .stacked: return stacked
         }
     }
@@ -85,31 +100,43 @@ enum HUDScoreCardWells {
 /// Play chrome sizes. Combo text never participates in these measurements.
 enum PlayHUDLayout {
     static let portraitHorizontalPadding: CGFloat = 10
-    static let portraitCardMaxHeight: CGFloat = 136
     static let landscapeChromeMin: CGFloat = 260
     static let landscapeChromeMax: CGFloat = 380
     static let landscapeChromeFraction: CGFloat = 0.36
-    static let landscapeClassicMaxHeight: CGFloat = 480
-    static let landscapeClassicMaxWidth: CGFloat = 900
+    static let landscapeCompactChromeFraction: CGFloat = 0.48
+    static let landscapeClassicMaxHeight: CGFloat = 500
+    static let landscapeClassicMaxWidth: CGFloat = 1000
     static let landscapeHeaderStackedHeight: CGFloat = 92
     static let landscapeHeaderInlineHeight: CGFloat = 48
     static let landscapeBoosterHeight: CGFloat = 78
     static let landscapePlayVerticalPadding: CGFloat = 16
 
     static func style(forCanvas size: CGSize) -> HUDScoreCardStyle {
-        size.width > size.height + 24 ? .stacked : .medallions
+        if size.width > size.height + 24 {
+            return usesCompactLandscapeChrome(forCanvas: size) ? .banner : .stacked
+        }
+        return .medallions
     }
 
     /// Short, relatively narrow landscape canvases are classic iPhone play.
-    /// Duo open landscape stays on the existing chrome metrics.
+    /// Duo open landscape and iPad stay on the existing stacked card.
     static func usesCompactLandscapeChrome(forCanvas size: CGSize) -> Bool {
-        style(forCanvas: size) == .stacked
+        size.width > size.height + 24
             && size.height < landscapeClassicMaxHeight
             && size.width < landscapeClassicMaxWidth
     }
 
     static func landscapeChromeWidth(canvasWidth: CGFloat) -> CGFloat {
         min(landscapeChromeMax, max(landscapeChromeMin, canvasWidth * landscapeChromeFraction))
+    }
+
+    static func landscapeChromeWidth(canvas: CGSize) -> CGFloat {
+        let base = landscapeChromeWidth(canvasWidth: canvas.width)
+        guard usesCompactLandscapeChrome(forCanvas: canvas) else { return base }
+        let heightLimitedBoard = canvas.height - landscapePlayVerticalPadding
+        let maxChromeKeepingBoard = canvas.width - heightLimitedBoard - 28
+        let widened = max(base, canvas.width * landscapeCompactChromeFraction)
+        return min(widened, max(base, maxChromeKeepingBoard))
     }
 
     static func landscapeChromePadding(compact: Bool) -> (top: CGFloat, bottom: CGFloat, spacing: CGFloat) {
@@ -132,19 +159,62 @@ enum PlayHUDLayout {
         return max(96, canvas.height - used)
     }
 
-    static func portraitCardSize(canvasWidth: CGFloat) -> CGSize {
+    /// HUDCardC follows the portrait canvas and the board: full usable width on
+    /// compact phones, and never the old 136 pt height cap that shrank wide canvases.
+    static func portraitCardSize(
+        canvas: CGSize,
+        compact: Bool,
+        headerHeight: CGFloat,
+        boosterHeight: CGFloat
+    ) -> CGSize {
         let aspect = HUDScoreCardStyle.medallions.aspectRatio
-        var width = max(120, canvasWidth - portraitHorizontalPadding * 2)
+        let maxWidth = max(120, canvas.width - portraitHorizontalPadding * 2)
+        var cardWidth = maxWidth
+        for _ in 0..<8 {
+            let cardHeight = cardWidth / aspect
+            let board = portraitBoardSide(
+                canvas: canvas,
+                compact: compact,
+                headerHeight: headerHeight,
+                boosterHeight: boosterHeight,
+                cardHeight: cardHeight
+            )
+            let target = min(maxWidth, max(board, maxWidth * 0.72))
+            if abs(target - cardWidth) < 0.4 {
+                cardWidth = target
+                break
+            }
+            cardWidth = target
+        }
+        cardWidth = min(maxWidth, max(120, cardWidth))
+        return CGSize(width: cardWidth, height: cardWidth / aspect)
+    }
+
+    static func portraitCardSize(canvasWidth: CGFloat) -> CGSize {
+        portraitCardSize(
+            canvas: CGSize(width: canvasWidth, height: 10_000),
+            compact: canvasWidth < 420,
+            headerHeight: canvasWidth < 420 ? 48 : 52,
+            boosterHeight: canvasWidth < 420 ? 78 : 92
+        )
+    }
+
+    /// Fits HUDCardA across the compact landscape chrome slot.
+    static func bannerCardSize(chromeWidth: CGFloat, availableHeight: CGFloat) -> CGSize {
+        let maxWidth = max(72, chromeWidth - 16)
+        let maxHeight = max(72, availableHeight)
+        let aspect = HUDScoreCardStyle.banner.aspectRatio
+        var width = maxWidth
         var height = width / aspect
-        if height > portraitCardMaxHeight {
-            height = portraitCardMaxHeight
+        if height > maxHeight {
+            height = maxHeight
             width = height * aspect
         }
         return CGSize(width: width, height: height)
     }
 
     /// Fits HUDCardB in the landscape chrome slot under the header and above the boosters.
-    static func landscapeCardSize(chromeWidth: CGFloat, availableHeight: CGFloat) -> CGSize {
+    static func stackedCardSize(chromeWidth: CGFloat, availableHeight: CGFloat) -> CGSize {
         let maxWidth = max(72, chromeWidth - 16)
         let maxHeight = max(96, availableHeight)
         let aspect = HUDScoreCardStyle.stacked.aspectRatio
@@ -157,9 +227,25 @@ enum PlayHUDLayout {
         return CGSize(width: width, height: height)
     }
 
+    static func landscapeCardSize(chromeWidth: CGFloat, availableHeight: CGFloat) -> CGSize {
+        stackedCardSize(chromeWidth: chromeWidth, availableHeight: availableHeight)
+    }
+
+    static func landscapeCardSize(
+        canvas: CGSize,
+        chromeWidth: CGFloat,
+        availableHeight: CGFloat
+    ) -> CGSize {
+        if style(forCanvas: canvas) == .banner {
+            return bannerCardSize(chromeWidth: chromeWidth, availableHeight: availableHeight)
+        }
+        return stackedCardSize(chromeWidth: chromeWidth, availableHeight: availableHeight)
+    }
+
     static func landscapeCardSize(canvas: CGSize) -> CGSize {
         landscapeCardSize(
-            chromeWidth: landscapeChromeWidth(canvasWidth: canvas.width),
+            canvas: canvas,
+            chromeWidth: landscapeChromeWidth(canvas: canvas),
             availableHeight: landscapeAvailableCardHeight(canvas: canvas)
         )
     }
@@ -170,18 +256,39 @@ enum PlayHUDLayout {
         headerHeight: CGFloat,
         boosterHeight: CGFloat
     ) -> CGFloat {
-        let card = portraitCardSize(canvasWidth: canvas.width)
+        let card = portraitCardSize(
+            canvas: canvas,
+            compact: compact,
+            headerHeight: headerHeight,
+            boosterHeight: boosterHeight
+        )
+        return portraitBoardSide(
+            canvas: canvas,
+            compact: compact,
+            headerHeight: headerHeight,
+            boosterHeight: boosterHeight,
+            cardHeight: card.height
+        )
+    }
+
+    private static func portraitBoardSide(
+        canvas: CGSize,
+        compact: Bool,
+        headerHeight: CGFloat,
+        boosterHeight: CGFloat,
+        cardHeight: CGFloat
+    ) -> CGFloat {
         let spacing: CGFloat = compact ? 4 : 8
         let top: CGFloat = compact ? 2 : 6
         let bottom: CGFloat = compact ? 4 : 8
-        let chrome = top + bottom + headerHeight + card.height + boosterHeight + spacing * 3
+        let chrome = top + bottom + headerHeight + cardHeight + boosterHeight + spacing * 3
         let remaining = canvas.height - chrome
         let widthLimit = canvas.width - portraitHorizontalPadding * 2
         return max(120, min(widthLimit, remaining))
     }
 
     static func landscapeBoardSide(canvas: CGSize) -> CGFloat {
-        let chrome = landscapeChromeWidth(canvasWidth: canvas.width)
+        let chrome = landscapeChromeWidth(canvas: canvas)
         return max(120, min(canvas.height - 16, canvas.width - chrome - 28))
     }
 
@@ -194,7 +301,7 @@ enum PlayHUDLayout {
         comboVisible: Bool
     ) -> CGFloat {
         _ = comboVisible
-        if style(forCanvas: canvas) == .stacked {
+        if style(forCanvas: canvas) != .medallions {
             return landscapeBoardSide(canvas: canvas)
         }
         return portraitBoardSide(
@@ -216,8 +323,15 @@ enum PlayHUDLayout {
         return base
     }
 
-    static func medallionShowsIcon(wellSide: CGFloat) -> Bool {
-        wellSide >= 44
+    static func metricShowsIcon(wellSize: CGSize, circular: Bool) -> Bool {
+        if circular {
+            return min(wellSize.width, wellSize.height) >= 46
+        }
+        return wellSize.height >= 50 && wellSize.width >= 56
+    }
+
+    static func objectiveShowsIcon(wellSize: CGSize) -> Bool {
+        wellSize.width >= 110 && wellSize.height >= 40
     }
 }
 
@@ -331,10 +445,10 @@ private struct HUDScoreCardContents: View {
 
     private var objectiveWell: some View {
         Group {
-            if style == .medallions {
-                medallionObjective
-            } else {
+            if style == .stacked {
                 stackedObjective
+            } else {
+                centeredObjective
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -342,36 +456,41 @@ private struct HUDScoreCardContents: View {
         .accessibilityLabel(objectiveAccessibilityLabel)
     }
 
-    private var medallionObjective: some View {
-        HStack(alignment: .center, spacing: compact ? 6 : 8) {
-            objectiveGlyph(side: objectiveIconSide)
-            VStack(alignment: .leading, spacing: 3) {
+    /// Icon, copy and counter stay centered in the well. The counter sits under the
+    /// title so a long value such as 0/1200 cannot push the copy off-axis.
+    private var centeredObjective: some View {
+        let well = wellSize(HUDScoreCardWells.layout(for: style).objective)
+        let showsIcon = PlayHUDLayout.objectiveShowsIcon(wellSize: well)
+        return HStack(alignment: .center, spacing: compact ? 6 : 8) {
+            if showsIcon {
+                objectiveGlyph(side: objectiveIconSide)
+            }
+            VStack(spacing: compact || style == .banner ? 1 : 2) {
                 Text(L10n.tr("game.objective_label"))
                     .font(.system(size: max(8, labelFont - 1), weight: .heavy, design: .rounded))
                     .foregroundStyle(Color(red: 0.96, green: 0.78, blue: 0.38))
                     .tracking(0.4)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.85)
+                    .multilineTextAlignment(.center)
 
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(game.level.goal.detail)
-                        .font(.system(size: objectiveFont, weight: .black, design: .rounded))
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.45), radius: 1, y: 1)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.74)
-                        .fixedSize(horizontal: false, vertical: true)
+                Text(game.level.goal.detail)
+                    .font(.system(size: objectiveFont, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.45), radius: 1, y: 1)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.74)
+                    .fixedSize(horizontal: false, vertical: true)
 
-                    objectiveValue
-                }
-
+                objectiveValue
                 progressTrack
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, compact ? 6 : 8)
-        .padding(.vertical, 3)
+        .padding(.horizontal, compact || style == .banner ? 5 : 8)
+        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var stackedObjective: some View {
@@ -417,9 +536,9 @@ private struct HUDScoreCardContents: View {
             .shadow(color: .black.opacity(0.45), radius: 1, y: 1)
             .monospacedDigit()
             .lineLimit(1)
-            .minimumScaleFactor(0.55)
+            .minimumScaleFactor(0.7)
+            .multilineTextAlignment(.center)
             .contentTransition(.numericText())
-            .layoutPriority(1)
     }
 
     private var progressTrack: some View {
@@ -433,7 +552,7 @@ private struct HUDScoreCardContents: View {
                     .animation(.easeOut(duration: 0.35), value: game.progress)
             }
         }
-        .frame(height: style == .medallions ? 6 : (compact ? 5 : 6))
+        .frame(height: style == .stacked ? (compact ? 5 : 6) : (style == .banner ? 5 : 7))
         .accessibilityHidden(true)
     }
 
@@ -458,30 +577,54 @@ private struct HUDScoreCardContents: View {
     }
 
     private var ribbonFont: CGFloat {
-        let base = style == .medallions ? size.width * 0.032 : size.width * 0.055
+        let base: CGFloat
+        switch style {
+        case .medallions: base = size.width * 0.032
+        case .banner: base = size.width * 0.034
+        case .stacked: base = size.width * 0.055
+        }
         return min(15, max(10, base)) * typeScale
     }
 
     private var labelFont: CGFloat {
-        let base = style == .medallions ? size.width * 0.026 : size.width * 0.042
+        let base: CGFloat
+        switch style {
+        case .medallions: base = size.width * 0.026
+        case .banner: base = size.width * 0.028
+        case .stacked: base = size.width * 0.042
+        }
         return min(12, max(8, base)) * typeScale
     }
 
     private var objectiveFont: CGFloat {
-        let base = style == .medallions ? size.width * 0.036 : size.width * 0.062
+        let base: CGFloat
+        switch style {
+        case .medallions: base = size.width * 0.036
+        case .banner: base = size.width * 0.038
+        case .stacked: base = size.width * 0.062
+        }
         return min(16, max(11, base)) * typeScale
     }
 
     private var objectiveValueFont: CGFloat {
-        let base = style == .medallions ? size.width * 0.040 : size.width * 0.07
+        let base: CGFloat
+        switch style {
+        case .medallions: base = size.width * 0.040
+        case .banner: base = size.width * 0.042
+        case .stacked: base = size.width * 0.07
+        }
         return min(18, max(12, base)) * typeScale
     }
 
     private var objectiveIconSide: CGFloat {
-        if style == .medallions {
-            return min(40, max(28, size.height * 0.34))
+        switch style {
+        case .medallions:
+            return min(40, max(26, size.height * 0.28))
+        case .banner:
+            return min(34, max(22, size.height * 0.26))
+        case .stacked:
+            return min(56, max(28, size.width * 0.18))
         }
-        return min(56, max(28, size.width * 0.18))
     }
 }
 
@@ -506,14 +649,15 @@ private struct HUDScoreMetricWell: View {
                 .shadow(color: .black.opacity(0.5), radius: 1, y: 1)
                 .monospacedDigit()
                 .lineLimit(1)
-                .minimumScaleFactor(0.45)
+                .minimumScaleFactor(0.55)
                 .contentTransition(.numericText())
             Text(title.uppercased())
-                .font(.system(size: max(8, labelSize - (circular ? 0 : 1)), weight: .bold, design: .rounded))
+                .font(.system(size: max(8, labelSize), weight: .bold, design: .rounded))
                 .foregroundStyle(.white.opacity(0.92))
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .allowsTightening(true)
+                .minimumScaleFactor(0.82)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(circular ? 2 : 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -522,15 +666,8 @@ private struct HUDScoreMetricWell: View {
         .accessibilityLabel("\(title), \(value)")
     }
 
-    private var wellSide: CGFloat {
-        min(wellSize.width, wellSize.height)
-    }
-
     private var showsIcon: Bool {
-        if circular {
-            return PlayHUDLayout.medallionShowsIcon(wellSide: wellSide)
-        }
-        return true
+        PlayHUDLayout.metricShowsIcon(wellSize: wellSize, circular: circular)
     }
 
     private var digits: Int {
@@ -550,9 +687,9 @@ private struct HUDScoreMetricWell: View {
 
     private var iconSide: CGFloat {
         if circular {
-            return min(wellSide * 0.30, 18)
+            return min(min(wellSize.width, wellSize.height) * 0.36, 22)
         }
-        return min(cardSize.width * 0.16, cardSize.height * 0.07)
+        return min(wellSize.width * 0.34, wellSize.height * 0.30, 24)
     }
 }
 
