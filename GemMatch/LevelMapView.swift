@@ -49,8 +49,7 @@ struct LevelMapView: View {
                         .foregroundStyle(.white.opacity(0.75))
 
                     HStack(spacing: 4) {
-                        Image(systemName: "star.fill")
-                            .foregroundStyle(.yellow)
+                        StorybookIcon(name: StorybookIconAsset.stars, size: StorybookIconMetrics.stars)
                         Text("\(progress.stars(forChapter: chapter.id))/\(progress.maxStars(forChapter: chapter.id))")
                             .font(.system(size: 12, weight: .bold, design: .rounded))
                             .foregroundStyle(.white)

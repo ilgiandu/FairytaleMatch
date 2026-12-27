@@ -17,8 +17,11 @@ struct LivesBadge: View {
 
     var body: some View {
         HStack(spacing: compact ? 5 : 8) {
-            Image(systemName: heartIcon)
-                .foregroundStyle(heartColor)
+            StorybookIcon(
+                name: StorybookIconAsset.lives,
+                size: compact ? StorybookIconMetrics.livesCompact : StorybookIconMetrics.livesRegular
+            )
+            .opacity(livesIconOpacity)
 
             Text(livesLabel)
                 .font(.system(size: compact ? 13 : 14, weight: .bold, design: .rounded))
@@ -72,14 +75,9 @@ struct LivesBadge: View {
         .padding(.leading, 2)
     }
 
-    private var heartIcon: String {
-        if progress.hasInfiniteLives { return "heart.fill" }
-        return progress.lives > 0 ? "heart.fill" : "heart.slash.fill"
-    }
-
-    private var heartColor: Color {
-        if progress.hasInfiniteLives { return .yellow }
-        return progress.lives > 0 ? Color.pink : Color.white.opacity(0.45)
+    private var livesIconOpacity: Double {
+        if progress.hasInfiniteLives { return 1 }
+        return progress.lives > 0 ? 1 : 0.45
     }
 
     private var livesLabel: String {

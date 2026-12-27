@@ -443,7 +443,7 @@ struct SettingsView: View {
                 }
             } label: {
                 HStack {
-                    Image(systemName: "gamecontroller.fill")
+                    StorybookIcon(name: StorybookIconAsset.gameCenter, size: StorybookIconMetrics.settingsRow)
                     Text(gameCenter.isAuthenticated ? L10n.tr("settings.game_center.open") : L10n.tr("settings.game_center.signin"))
                         .font(.system(size: 16, weight: .bold, design: .rounded))
                     Spacer()

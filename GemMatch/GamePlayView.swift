@@ -267,7 +267,10 @@ struct GamePlayView: View {
             VStack(spacing: 8) {
                 header(stackedTitle: true)
                 objectivePanel(compact: true)
-                comboBannerSlot
+                .overlay(alignment: .bottom) {
+                    comboMessageOverlay
+                        .offset(y: 28)
+                }
                 Spacer(minLength: 4)
                 boosterBar(compact: true)
             }
@@ -297,11 +300,12 @@ struct GamePlayView: View {
             header
                 .padding(.trailing, safeTrailing > 20 ? 6 : 0)
             objectivePanel(compact: compact)
-            if !compact || game.lastMessage != nil {
-                comboBannerSlot
-            }
             GameBoardView(game: game, celebratesWin: victoryBoardGlow, mournsLoss: lossBoardDimmed)
                 .layoutPriority(1)
+                .overlay(alignment: .top) {
+                    comboMessageOverlay
+                        .offset(y: compact ? -18 : -20)
+                }
             boosterBar(compact: compact)
         }
         .padding(.horizontal, 10)
@@ -314,7 +318,10 @@ struct GamePlayView: View {
         VStack(spacing: 10) {
             header(stackedTitle: true)
             objectivePanel()
-            comboBannerSlot
+                .overlay(alignment: .bottom) {
+                    comboMessageOverlay
+                        .offset(y: 32)
+                }
             Spacer(minLength: 8)
             boosterBar()
         }
@@ -520,14 +527,14 @@ struct GamePlayView: View {
         )
     }
 
-    private var comboBannerSlot: some View {
+    /// Drawn above existing chrome so combo points never take a row in the play stack.
+    private var comboMessageOverlay: some View {
         ZStack {
             if let message = game.lastMessage {
                 comboBanner(message)
                     .transition(.opacity)
             }
         }
-        .frame(height: 34)
         .frame(maxWidth: .infinity)
         .animation(.easeInOut(duration: 0.18), value: game.lastMessage)
         .allowsHitTesting(false)
@@ -669,86 +676,85 @@ struct GamePlayView: View {
                 .ignoresSafeArea()
 
             DuoOverlayHost(maxWidth: 380) {
-            VStack(spacing: 16) {
-                if game.isWon {
-                    VictoryStarsView(
-                        earned: game.earnedStars,
-                        playCeremony: !victoryCeremonyCompleted,
-                        showsTitle: showVictoryActions
-                    ) {
-                        victoryStarsFinished = true
-                        presentVictoryChromeIfReady()
-                    }
+            StorybookPanel {
+                VStack(spacing: 16) {
+                    if game.isWon {
+                        VictoryStarsView(
+                            earned: game.earnedStars,
+                            playCeremony: !victoryCeremonyCompleted,
+                            showsTitle: showVictoryActions
+                        ) {
+                            victoryStarsFinished = true
+                            presentVictoryChromeIfReady()
+                        }
 
-                    Text(starCaption)
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.75))
-                        .opacity(showVictoryActions ? 1 : 0)
-                        .scaleEffect(
-                            MotionPolicy.victoryChromeScale(
-                                visible: showVictoryActions,
-                                reduceMotion: reduceMotion
-                            )
-                        )
-
-                    Text(overlaySubtitle)
-                        .font(.system(size: 15, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.8))
-                        .multilineTextAlignment(.center)
-                        .monospacedDigit()
-                        .opacity(victoryOverlayVisible ? 1 : 0)
-
-                    if showVictoryActions {
-                        victoryActions
-                            .transition(.opacity)
-                            .disabled(isShowingInterstitial)
-                            .opacity(isShowingInterstitial ? 0.55 : 1)
+                        Text(starCaption)
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.75))
+                            .opacity(showVictoryActions ? 1 : 0)
                             .scaleEffect(
                                 MotionPolicy.victoryChromeScale(
                                     visible: showVictoryActions,
                                     reduceMotion: reduceMotion
                                 )
                             )
-                    }
-                } else {
-                    Text(L10n.tr("game.out_of_moves"))
-                        .font(.system(size: 30, weight: .black, design: .rounded))
-                        .foregroundStyle(.white)
 
-                    Text(L10n.tr("ads.extra_moves.body"))
-                        .font(.system(size: 15, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .multilineTextAlignment(.center)
-
-                    HStack(spacing: 6) {
-                        Image(systemName: "heart.fill")
-                            .foregroundStyle(.pink)
-                        Text(L10n.trf("game.life_at_risk", progress.lives, LevelProgressStore.maxLives))
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.75))
-                    }
-
-                    if let remaining = game.remainingObjectiveText {
-                        Text(remaining)
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
+                        Text(overlaySubtitle)
+                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.8))
                             .multilineTextAlignment(.center)
                             .monospacedDigit()
-                    }
+                            .opacity(victoryOverlayVisible ? 1 : 0)
 
-                    Text(overlaySubtitle)
-                        .font(.system(size: 15, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.8))
-                        .multilineTextAlignment(.center)
+                        if showVictoryActions {
+                            victoryActions
+                                .transition(.opacity)
+                                .disabled(isShowingInterstitial)
+                                .opacity(isShowingInterstitial ? 0.55 : 1)
+                                .scaleEffect(
+                                    MotionPolicy.victoryChromeScale(
+                                        visible: showVictoryActions,
+                                        reduceMotion: reduceMotion
+                                    )
+                                )
+                        }
+                    } else {
+                        Text(L10n.tr("game.out_of_moves"))
+                            .font(.system(size: 30, weight: .black, design: .rounded))
+                            .foregroundStyle(.white)
 
-                    if lossActionsVisible {
-                        lossButtons
-                            .transition(.opacity)
+                        Text(L10n.tr("ads.extra_moves.body"))
+                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .multilineTextAlignment(.center)
+
+                        HStack(spacing: 6) {
+                            StorybookIcon(name: StorybookIconAsset.lives, size: StorybookIconMetrics.defeatLives)
+                            Text(L10n.trf("game.life_at_risk", progress.lives, LevelProgressStore.maxLives))
+                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.75))
+                        }
+
+                        if let remaining = game.remainingObjectiveText {
+                            Text(remaining)
+                                .font(.system(size: 16, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .multilineTextAlignment(.center)
+                                .monospacedDigit()
+                        }
+
+                        Text(overlaySubtitle)
+                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.8))
+                            .multilineTextAlignment(.center)
+
+                        if lossActionsVisible {
+                            lossButtons
+                                .transition(.opacity)
+                        }
                     }
                 }
             }
-            .padding(24)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             }
         }
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
@@ -768,7 +774,7 @@ struct GamePlayView: View {
 
     @ViewBuilder
     private var lossButtons: some View {
-        Button {
+        StorybookPrimaryButton {
             watchAdForExtraMoves()
         } label: {
             HStack(spacing: 8) {
@@ -779,17 +785,8 @@ struct GamePlayView: View {
                     Image(systemName: "play.rectangle.fill")
                 }
                 Text(L10n.tr("ads.extra_moves.watch"))
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
             }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .background(
-                LinearGradient(colors: [.indigo, .cyan], startPoint: .leading, endPoint: .trailing),
-                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-            )
         }
-        .buttonStyle(PressedButtonStyle())
         .disabled(isShowingRewardedAd || usedRewardedContinue)
         .opacity(usedRewardedContinue ? 0.45 : 1)
 
@@ -800,33 +797,16 @@ struct GamePlayView: View {
     private var victoryActions: some View {
         if let next = LevelCatalog.level(id: game.level.id + 1, adventureID: game.level.adventureId),
            next.chapterId == game.level.chapterId {
-            Button {
+            StorybookPrimaryButton(L10n.trf("game.next_level", next.indexInChapter)) {
                 continueAfterVictory { startNextLevel(next) }
-            } label: {
-                Text(L10n.trf("game.next_level", next.indexInChapter))
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(
-                        LinearGradient(colors: [.pink, .orange], startPoint: .leading, endPoint: .trailing),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    )
             }
-            .buttonStyle(PressedButtonStyle())
         }
 
-        Button {
+        StorybookSecondaryButton(
+            game.earnedStars < 3 ? L10n.tr("game.replay_stars") : L10n.tr("game.replay")
+        ) {
             continueAfterVictory { restartLevel() }
-        } label: {
-            Text(game.earnedStars < 3 ? L10n.tr("game.replay_stars") : L10n.tr("game.replay"))
-                .font(.system(size: 16, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 13)
-                .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(PressedButtonStyle())
 
         Button {
             continueAfterVictory {
@@ -845,20 +825,9 @@ struct GamePlayView: View {
     @ViewBuilder
     private var lossActions: some View {
         if progress.boosterCount(.extraMoves) > 0 {
-            Button {
+            StorybookPrimaryButton(L10n.trf("game.use_extra_moves", progress.boosterCount(.extraMoves))) {
                 useBooster(.extraMoves)
-            } label: {
-                Text(L10n.trf("game.use_extra_moves", progress.boosterCount(.extraMoves)))
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(
-                        LinearGradient(colors: [.pink, .orange], startPoint: .leading, endPoint: .trailing),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    )
             }
-            .buttonStyle(PressedButtonStyle())
         }
 
         if !progress.canPlay {
@@ -867,17 +836,9 @@ struct GamePlayView: View {
                 .foregroundStyle(.pink.opacity(0.9))
                 .multilineTextAlignment(.center)
         } else {
-            Button {
+            StorybookSecondaryButton(L10n.tr("game.replay")) {
                 restartLevel()
-            } label: {
-                Text(L10n.tr("game.replay"))
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 13)
-                    .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            .buttonStyle(PressedButtonStyle())
         }
 
         Button(action: requestQuit) {

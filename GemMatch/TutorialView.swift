@@ -97,7 +97,9 @@ struct TutorialView: View {
                 }
             }
 
-            Button {
+            StorybookPrimaryButton(
+                page < pages.count - 1 ? L10n.tr("tutorial.next") : L10n.tr("tutorial.start")
+            ) {
                 if page < pages.count - 1 {
                     withAnimation(.easeInOut(duration: 0.25)) {
                         page += 1
@@ -105,18 +107,8 @@ struct TutorialView: View {
                 } else {
                     finish()
                 }
-            } label: {
-                Text(page < pages.count - 1 ? L10n.tr("tutorial.next") : L10n.tr("tutorial.start"))
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: canvas.isRegularWidth ? 420 : .infinity)
-                    .padding(.vertical, 15)
-                    .background(
-                        LinearGradient(colors: [.pink, .orange], startPoint: .leading, endPoint: .trailing),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    )
             }
-            .buttonStyle(PressedButtonStyle())
+            .frame(maxWidth: canvas.isRegularWidth ? 420 : .infinity)
         }
         .padding(.horizontal, canvas.isRegularWidth ? 32 : 24)
         .padding(.bottom, canvas.isShort ? 16 : 28)
