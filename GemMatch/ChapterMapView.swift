@@ -46,7 +46,7 @@ struct ChapterMapView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(adventureTitle)
-                    .font(.system(size: 26, weight: .black, design: .rounded))
+                    .font(.system(size: 26, weight: .black, design: .serif))
                     .foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.5), radius: 6, y: 2)
                     .lineLimit(2)
@@ -61,8 +61,9 @@ struct ChapterMapView: View {
                     HStack(spacing: 5) {
                         StorybookIcon(name: StorybookIconAsset.stars, size: StorybookIconMetrics.stars)
                         Text("\(progress.totalStars)/\(progress.maxStars)")
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .font(.system(size: 13, weight: .bold, design: .serif))
                             .foregroundStyle(.white)
+                            .monospacedDigit()
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
@@ -185,11 +186,11 @@ struct ChapterMapView: View {
                 .background(.black.opacity(0.35), in: Circle())
 
             Text(title)
-                .font(.system(size: 22, weight: .black, design: .rounded))
+                .font(.system(size: 22, weight: .black, design: .serif))
                 .foregroundStyle(.white)
 
             Text(subtitle)
-                .font(.system(size: 14, weight: .medium, design: .rounded))
+                .font(.system(size: 14, weight: .medium, design: .serif))
                 .foregroundStyle(.white.opacity(0.65))
                 .multilineTextAlignment(.center)
         }
@@ -266,8 +267,9 @@ private struct ChapterPathNode: View {
                 HStack(spacing: 4) {
                     StorybookIcon(name: StorybookIconAsset.stars, size: StorybookIconMetrics.stars)
                     Text("\(stars)/\(maxStars)")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .font(.system(size: 12, weight: .bold, design: .serif))
                         .foregroundStyle(.white.opacity(0.9))
+                        .monospacedDigit()
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 3)
@@ -334,8 +336,9 @@ private struct ChapterPathNode: View {
             }
 
             Text("\(chapter.id)")
-                .font(.system(size: 12, weight: .black, design: .rounded))
+                .font(.system(size: 12, weight: .black, design: .serif))
                 .foregroundStyle(.white)
+                .monospacedDigit()
                 .padding(.horizontal, 7)
                 .padding(.vertical, 2)
                 .background(

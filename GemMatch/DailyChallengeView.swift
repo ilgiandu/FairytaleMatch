@@ -136,10 +136,10 @@ struct DailyChallengeView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(L10n.tr("daily.title"))
-                    .font(.system(size: compact ? 26 : 30, weight: .black, design: .rounded))
+                    .font(.system(size: compact ? 26 : 30, weight: .black, design: .serif))
                     .foregroundStyle(.white)
                 Text(L10n.tr("daily.subtitle"))
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .font(.system(size: 14, weight: .medium, design: .serif))
                     .foregroundStyle(.white.opacity(0.7))
                     .lineLimit(2)
             }
@@ -181,7 +181,8 @@ struct DailyChallengeView: View {
             VStack(alignment: .leading, spacing: compact ? 5 : 8) {
                 HStack(spacing: 8) {
                     Text(formattedDate)
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .font(.system(size: 12, weight: .bold, design: .serif))
+                        .monospacedDigit()
                         .foregroundStyle(Color(red: 1.0, green: 0.86, blue: 0.45).opacity(0.95))
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
@@ -189,7 +190,7 @@ struct DailyChallengeView: View {
 
                     if isCleared {
                         Label(L10n.tr("daily.completed"), systemImage: "checkmark.seal.fill")
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .font(.system(size: 12, weight: .bold, design: .serif))
                             .foregroundStyle(.green)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 4)
@@ -198,14 +199,14 @@ struct DailyChallengeView: View {
                 }
 
                 Text(level.title)
-                    .font(.system(size: compact ? 18 : (fillsHeight ? 24 : 20), weight: .heavy, design: .rounded))
+                    .font(.system(size: compact ? 18 : (fillsHeight ? 24 : 20), weight: .heavy, design: .serif))
                     .foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
 
                 Text(level.hint)
-                    .font(.system(size: compact ? 12 : (fillsHeight ? 15 : 13), weight: .semibold, design: .rounded))
+                    .font(.system(size: compact ? 12 : (fillsHeight ? 15 : 13), weight: .semibold, design: .serif))
                     .foregroundStyle(.white.opacity(0.78))
                     .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
                     .fixedSize(horizontal: false, vertical: true)
@@ -213,7 +214,7 @@ struct DailyChallengeView: View {
                 if isCleared {
                     HStack(spacing: 6) {
                         Text(L10n.tr("daily.best_stars"))
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .font(.system(size: 12, weight: .bold, design: .serif))
                             .foregroundStyle(.white.opacity(0.7))
                         StarsView(filled: progress.dailyStars(), size: 13, spacing: 3)
                     }
@@ -282,12 +283,13 @@ struct DailyChallengeView: View {
                             stampPreview(gem: previewGem, compact: false, large: true)
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(L10n.tr("daily.stamp.title"))
-                                    .font(.system(size: 20, weight: .heavy, design: .rounded))
+                                    .font(.system(size: 20, weight: .heavy, design: .serif))
                                     .foregroundStyle(.white)
                                     .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                                 Text(L10n.trf("daily.stamp.progress", progress.displayedDailyStampCount, LevelProgressStore.dailyStampSlots))
-                                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                    .font(.system(size: 14, weight: .semibold, design: .serif))
                                     .foregroundStyle(.white.opacity(0.78))
+                                    .monospacedDigit()
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right")
@@ -316,13 +318,14 @@ struct DailyChallengeView: View {
 
                         VStack(alignment: .leading, spacing: compact ? 4 : 6) {
                             Text(L10n.tr("daily.stamp.title"))
-                                .font(.system(size: compact ? 16 : 18, weight: .heavy, design: .rounded))
+                                .font(.system(size: compact ? 16 : 18, weight: .heavy, design: .serif))
                                 .foregroundStyle(.white)
                                 .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
 
                             Text(L10n.trf("daily.stamp.progress", progress.displayedDailyStampCount, LevelProgressStore.dailyStampSlots))
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .font(.system(size: 13, weight: .semibold, design: .serif))
                                 .foregroundStyle(.white.opacity(0.78))
+                                .monospacedDigit()
 
                             if !compact {
                                 HStack(spacing: 4) {
@@ -379,7 +382,7 @@ struct DailyChallengeView: View {
         VStack(alignment: .leading, spacing: compact ? 8 : 14) {
             if !compact {
                 Text(L10n.tr("daily.details_section"))
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .font(.system(size: 13, weight: .bold, design: .serif))
                     .foregroundStyle(.white.opacity(0.55))
                     .padding(.horizontal, 4)
             }
@@ -427,11 +430,12 @@ struct DailyChallengeView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: large ? 13 : 12, weight: .bold, design: .rounded))
+                    .font(.system(size: large ? 13 : 12, weight: .bold, design: .serif))
                     .foregroundStyle(.white.opacity(0.5))
                 Text(value)
-                    .font(.system(size: large ? 20 : 15, weight: .semibold, design: .rounded))
+                    .font(.system(size: large ? 20 : 15, weight: .semibold, design: .serif))
                     .foregroundStyle(.white)
+                    .monospacedDigit()
                     .fixedSize(horizontal: false, vertical: true)
             }
 

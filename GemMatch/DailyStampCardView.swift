@@ -137,12 +137,12 @@ struct DailyStampCardView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(L10n.tr("daily.stamp.title"))
-                    .font(.system(size: compact ? 24 : 28, weight: .black, design: .rounded))
+                    .font(.system(size: compact ? 24 : 28, weight: .black, design: .serif))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Text(L10n.tr("daily.stamp.subtitle"))
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .font(.system(size: 13, weight: .medium, design: .serif))
                     .foregroundStyle(.white.opacity(0.7))
                     .lineLimit(2)
             }
@@ -156,7 +156,8 @@ struct DailyStampCardView: View {
 
     private var titleBlock: some View {
         Text(L10n.trf("daily.stamp.progress", filledCount, LevelProgressStore.dailyStampSlots))
-            .font(.system(size: 15, weight: .bold, design: .rounded))
+            .font(.system(size: 15, weight: .bold, design: .serif))
+            .monospacedDigit()
             .foregroundStyle(Color(red: 1.0, green: 0.78, blue: 0.35))
             .frame(maxWidth: .infinity)
             .padding(.top, 4)
@@ -233,7 +234,8 @@ struct DailyStampCardView: View {
             .shadow(color: filled ? Color.orange.opacity(0.28) : .clear, radius: 8, y: 2)
 
             Text(L10n.trf("daily.stamp.day_label", gem.rawValue))
-                .font(.system(size: 9, weight: .bold, design: .rounded))
+                .font(.system(size: 9, weight: .bold, design: .serif))
+                .monospacedDigit()
                 .foregroundStyle(filled ? .white.opacity(0.85) : .white.opacity(0.35))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -248,7 +250,7 @@ struct DailyStampCardView: View {
     private var milestonesCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.tr("daily.stamp.rewards_title"))
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(.system(size: 13, weight: .bold, design: .serif))
                 .foregroundStyle(.white.opacity(0.55))
                 .padding(.horizontal, 4)
 
@@ -259,7 +261,7 @@ struct DailyStampCardView: View {
                 milestoneRow(slot: 10, text: L10n.tr("daily.stamp.reward_10"))
 
                 Text(L10n.tr("daily.stamp.reset_hint"))
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .font(.system(size: 12, weight: .medium, design: .serif))
                     .foregroundStyle(.white.opacity(0.45))
                     .padding(.top, 2)
             }
@@ -291,13 +293,14 @@ struct DailyStampCardView: View {
                     .foregroundStyle(reached ? .orange : .white.opacity(0.4))
             }
             Text(L10n.trf("daily.stamp.day_label", slot))
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(.system(size: 13, weight: .bold, design: .serif))
+                .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.55))
                 .frame(width: 72, alignment: .leading)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
             Text(text)
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .font(.system(size: 14, weight: .semibold, design: .serif))
                 .foregroundStyle(reached ? .white : .white.opacity(0.55))
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)

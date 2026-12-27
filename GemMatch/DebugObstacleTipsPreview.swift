@@ -31,15 +31,15 @@ struct DebugObstacleTipsPreview: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("DEBUG · Tip ostacoli")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .font(.system(size: 12, weight: .bold, design: .serif))
                         .foregroundStyle(.white.opacity(0.7))
                     Text(pages[page].label)
-                        .font(.system(size: 16, weight: .black, design: .rounded))
+                        .font(.system(size: 16, weight: .black, design: .serif))
                         .foregroundStyle(.white)
                 }
                 Spacer()
                 Button("Chiudi") { dismiss() }
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(.system(size: 15, weight: .semibold, design: .serif))
                     .foregroundStyle(.white.opacity(0.85))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)

@@ -144,8 +144,9 @@ struct HomeMenuView: View {
             HStack(spacing: 5) {
                 StorybookIcon(name: StorybookIconAsset.stars, size: StorybookIconMetrics.stars)
                 Text("\(progress.totalStars)/\(progress.maxStars)")
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .font(.system(size: 13, weight: .bold, design: .serif))
                     .foregroundStyle(.white.opacity(0.9))
+                    .monospacedDigit()
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
@@ -209,7 +210,7 @@ struct HomeMenuView: View {
 
             if metrics.showsTagline {
                 Text(L10n.tr("home.tagline"))
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .font(.system(size: 15, weight: .medium, design: .serif))
                     .foregroundStyle(.white.opacity(0.78))
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
@@ -272,7 +273,7 @@ struct HomeMenuView: View {
                     }
                 }
                 Text(title)
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .font(.system(size: 9, weight: .bold, design: .serif))
                     .foregroundStyle(.white.opacity(0.75))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)

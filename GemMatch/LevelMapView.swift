@@ -38,21 +38,23 @@ struct LevelMapView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(chapter.title)
-                    .font(.system(size: 24, weight: .black, design: .rounded))
+                    .font(.system(size: 24, weight: .black, design: .serif))
                     .foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.5), radius: 6, y: 2)
                     .lineLimit(2)
 
                 HStack(spacing: 8) {
                     Text(L10n.trf("level.cap_label", chapter.id))
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .font(.system(size: 12, weight: .semibold, design: .serif))
                         .foregroundStyle(.white.opacity(0.75))
+                        .monospacedDigit()
 
                     HStack(spacing: 4) {
                         StorybookIcon(name: StorybookIconAsset.stars, size: StorybookIconMetrics.stars)
                         Text("\(progress.stars(forChapter: chapter.id))/\(progress.maxStars(forChapter: chapter.id))")
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .font(.system(size: 12, weight: .bold, design: .serif))
                             .foregroundStyle(.white)
+                            .monospacedDigit()
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
@@ -193,8 +195,9 @@ private struct LevelPathNode: View {
 
                     if isUnlocked {
                         Text("\(level.indexInChapter)")
-                            .font(.system(size: 24, weight: .black, design: .rounded))
+                            .font(.system(size: 24, weight: .black, design: .serif))
                             .foregroundStyle(.white)
+                            .monospacedDigit()
                             .shadow(color: .black.opacity(0.65), radius: 2, y: 1)
                     } else {
                         Image(systemName: "lock.fill")

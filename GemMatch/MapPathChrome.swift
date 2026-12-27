@@ -198,7 +198,7 @@ struct MapTitlePlaque: View {
     var body: some View {
         VStack(alignment: textAlignment, spacing: 4) {
             Text(title)
-                .font(.system(size: 15, weight: .heavy, design: .rounded))
+                .font(.system(size: 15, weight: .heavy, design: .serif))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(multiline)
                 .lineLimit(2)
@@ -207,7 +207,7 @@ struct MapTitlePlaque: View {
 
             if let subtitle {
                 Text(subtitle)
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .font(.system(size: 10, weight: .semibold, design: .serif))
                     .foregroundStyle(.white.opacity(0.7))
                     .multilineTextAlignment(multiline)
                     .lineLimit(2)

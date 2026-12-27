@@ -23,7 +23,7 @@ struct ShopView: View {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 22) {
                                 Text(L10n.tr("shop.intro"))
-                                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                                    .font(.system(size: 14, weight: .medium, design: .serif))
                                     .foregroundStyle(.white.opacity(0.65))
 
                                 iapSection(wide: canvas.isRegularWidth)
@@ -44,7 +44,7 @@ struct ShopView: View {
         .overlay(alignment: .bottom) {
             if let toast {
                 Text(toast)
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .font(.system(size: 14, weight: .bold, design: .serif))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
@@ -69,7 +69,7 @@ struct ShopView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         Text(L10n.tr("shop.intro"))
-                            .font(.system(size: 14, weight: .medium, design: .rounded))
+                            .font(.system(size: 14, weight: .medium, design: .serif))
                             .foregroundStyle(.white.opacity(0.65))
                         ForEach(firstProducts) { productID in
                             iapCard(for: productID)
@@ -87,7 +87,7 @@ struct ShopView: View {
                     }
                     if let error = store.lastErrorMessage, store.products.isEmpty {
                         Text(error)
-                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .font(.system(size: 12, weight: .medium, design: .serif))
                             .foregroundStyle(.orange.opacity(0.9))
                     }
                 }
@@ -111,10 +111,10 @@ struct ShopView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.tr("shop.title"))
-                    .font(.system(size: 28, weight: .black, design: .rounded))
+                    .font(.system(size: 28, weight: .black, design: .serif))
                     .foregroundStyle(.white)
                 Text(L10n.tr("shop.subtitle"))
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .font(.system(size: 13, weight: .medium, design: .serif))
                     .foregroundStyle(.white.opacity(0.6))
             }
 
@@ -125,7 +125,7 @@ struct ShopView: View {
     private func iapSection(wide: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.tr("shop.iap.section"))
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(.system(size: 13, weight: .bold, design: .serif))
                 .foregroundStyle(.white.opacity(0.55))
                 .padding(.horizontal, 4)
 
@@ -151,7 +151,7 @@ struct ShopView: View {
 
             if let error = store.lastErrorMessage, store.products.isEmpty {
                 Text(error)
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .font(.system(size: 12, weight: .medium, design: .serif))
                     .foregroundStyle(.orange.opacity(0.9))
             }
         }
@@ -179,11 +179,11 @@ struct ShopView: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L10n.tr("iap.\(productID.rawValue).title"))
-                            .font(.system(.headline, design: .rounded).weight(.heavy))
+                            .font(.system(.headline, design: .serif).weight(.heavy))
                             .foregroundStyle(.white)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(L10n.tr("iap.\(productID.rawValue).detail"))
-                            .font(.system(.subheadline, design: .rounded).weight(.medium))
+                            .font(.system(.subheadline, design: .serif).weight(.medium))
                             .foregroundStyle(.white.opacity(0.65))
                             .fixedSize(horizontal: false, vertical: true)
                     }

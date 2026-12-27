@@ -364,12 +364,12 @@ struct GameBoardView: View {
                 ReshuffleSpinner()
 
                 Text(L10n.tr("game.reshuffle.title"))
-                    .font(.system(size: 20, weight: .black, design: .rounded))
+                    .font(.system(size: 20, weight: .black, design: .serif))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
 
                 Text(L10n.tr("game.reshuffle.body"))
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .font(.system(size: 14, weight: .semibold, design: .serif))
                     .foregroundStyle(.white.opacity(0.78))
                     .multilineTextAlignment(.center)
             }
@@ -478,7 +478,7 @@ struct GameBoardView: View {
 
     private var objectiveBanner: some View {
         Text(game.level.goal.detail)
-            .font(.system(size: 14, weight: .bold, design: .rounded))
+            .font(.system(size: 14, weight: .bold, design: .serif))
             .foregroundStyle(.white)
             .multilineTextAlignment(.center)
             .lineLimit(2)
@@ -1514,8 +1514,9 @@ private struct ComboBadgeView: View {
 
     var body: some View {
         Text(L10n.trf("game.combo.badge", combo))
-            .font(.system(size: MotionPolicy.comboBadgeFontSize, weight: .black, design: .rounded))
+            .font(.system(size: MotionPolicy.comboBadgeFontSize, weight: .black, design: .serif))
             .foregroundStyle(.white)
+            .monospacedDigit()
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(
@@ -1583,10 +1584,11 @@ private struct CascadePointsView: View {
                 .system(
                     size: MotionPolicy.comboPointsFontSize(combo: combo, reduceMotion: reduceMotion),
                     weight: combo <= 1 ? .bold : .black,
-                    design: .rounded
+                    design: .serif
                 )
             )
             .foregroundStyle(.white.opacity(MotionPolicy.comboPointsOpacity(combo: combo)))
+            .monospacedDigit()
             .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
             .scaleEffect(MotionPolicy.comboPointsScale(combo: combo, reduceMotion: reduceMotion))
             .offset(y: exiting ? MotionPolicy.comboPointsExitOffset(reduceMotion: reduceMotion) : 0)
