@@ -59,8 +59,7 @@ struct ChapterMapView: View {
                 LivesBadge(progress: progress, compact: true)
                 if isAdventureAvailable {
                     HStack(spacing: 5) {
-                        Image(systemName: "star.fill")
-                            .foregroundStyle(.yellow)
+                        StorybookIcon(name: StorybookIconAsset.stars, size: StorybookIconMetrics.stars)
                         Text("\(progress.totalStars)/\(progress.maxStars)")
                             .font(.system(size: 13, weight: .bold, design: .rounded))
                             .foregroundStyle(.white)
@@ -265,9 +264,7 @@ private struct ChapterPathNode: View {
 
             if isUnlocked {
                 HStack(spacing: 4) {
-                    Image(systemName: "star.fill")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.yellow)
+                    StorybookIcon(name: StorybookIconAsset.stars, size: StorybookIconMetrics.stars)
                     Text("\(stars)/\(maxStars)")
                         .font(.system(size: 12, weight: .bold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.9))

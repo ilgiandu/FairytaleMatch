@@ -72,9 +72,17 @@ struct HomeMenuView: View {
                     HStack {
                         Spacer()
                         if let onGameCenter {
-                            hubIconButton(systemImage: "gamecontroller.fill", action: onGameCenter)
+                            hubIconButton(
+                                icon: StorybookIconAsset.gameCenter,
+                                accessibilityLabel: L10n.tr("home.game_center"),
+                                action: onGameCenter
+                            )
                         }
-                        hubIconButton(systemImage: "gearshape.fill", action: onSettings)
+                        hubIconButton(
+                            icon: StorybookIconAsset.settings,
+                            accessibilityLabel: L10n.tr("settings.title"),
+                            action: onSettings
+                        )
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 10)
@@ -141,8 +149,7 @@ struct HomeMenuView: View {
             LivesBadge(progress: progress, compact: true)
 
             HStack(spacing: 5) {
-                Image(systemName: "star.fill")
-                    .foregroundStyle(.yellow)
+                StorybookIcon(name: StorybookIconAsset.stars, size: StorybookIconMetrics.stars)
                 Text("\(progress.totalStars)/\(progress.maxStars)")
                     .font(.system(size: 13, weight: .bold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.9))
@@ -160,9 +167,17 @@ struct HomeMenuView: View {
             Spacer()
 
             if let onGameCenter {
-                hubIconButton(systemImage: "gamecontroller.fill", action: onGameCenter)
+                hubIconButton(
+                    icon: StorybookIconAsset.gameCenter,
+                    accessibilityLabel: L10n.tr("home.game_center"),
+                    action: onGameCenter
+                )
             }
-            hubIconButton(systemImage: "gearshape.fill", action: onSettings)
+            hubIconButton(
+                icon: StorybookIconAsset.settings,
+                accessibilityLabel: L10n.tr("settings.title"),
+                action: onSettings
+            )
         }
     }
 
@@ -221,13 +236,13 @@ struct HomeMenuView: View {
         HStack(spacing: 0) {
             dockItem(
                 title: L10n.tr("home.daily"),
-                systemImage: "sun.max.fill",
+                icon: StorybookIconAsset.daily,
                 badge: progress.isDailyCleared() ? nil : L10n.tr("home.daily_new"),
                 action: onDaily
             )
-            dockItem(title: L10n.tr("home.adventures"), systemImage: "map.fill", action: onLevels)
-            dockItem(title: L10n.tr("home.shop"), systemImage: "cart.fill", action: onShop)
-            dockItem(title: L10n.tr("home.how_to_play"), systemImage: "questionmark.circle.fill", action: onTutorial)
+            dockItem(title: L10n.tr("home.adventures"), icon: StorybookIconAsset.adventures, action: onLevels)
+            dockItem(title: L10n.tr("home.shop"), icon: StorybookIconAsset.shop, action: onShop)
+            dockItem(title: L10n.tr("home.how_to_play"), icon: StorybookIconAsset.guide, action: onTutorial)
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 4)
@@ -240,17 +255,14 @@ struct HomeMenuView: View {
 
     private func dockItem(
         title: String,
-        systemImage: String,
+        icon: String,
         badge: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             VStack(spacing: 2) {
                 ZStack(alignment: .topTrailing) {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 28, height: 24)
+                    StorybookIcon(name: icon, size: StorybookIconMetrics.dock)
 
                     if badge != nil {
                         Circle()
@@ -266,25 +278,28 @@ struct HomeMenuView: View {
                     .minimumScaleFactor(0.75)
                     .multilineTextAlignment(.center)
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, minHeight: StorybookIconMetrics.hudTouch)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressedButtonStyle())
         .accessibilityLabel(badge.map { "\(title), \($0)" } ?? title)
     }
 
-    private func hubIconButton(systemImage: String, action: @escaping () -> Void) -> some View {
+    private func hubIconButton(
+        icon: String,
+        accessibilityLabel: String,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 38, height: 38)
+            StorybookIcon(name: icon, size: StorybookIconMetrics.hudButton)
+                .frame(width: StorybookIconMetrics.hudTouch, height: StorybookIconMetrics.hudTouch)
                 .background(.black.opacity(0.35), in: Circle())
                 .overlay {
                     Circle().stroke(Color.white.opacity(0.12), lineWidth: 1)
                 }
         }
         .buttonStyle(PressedButtonStyle())
+        .accessibilityLabel(accessibilityLabel)
     }
 
     private var continueTitle: String {

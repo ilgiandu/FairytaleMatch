@@ -10,6 +10,27 @@ final class StorybookUITests: XCTestCase {
         XCTAssertNotNil(UIImage(named: StorybookCapInsets.panelAsset))
     }
 
+    func testMenuAndHUDIconsAreBundled() {
+        for name in StorybookIconAsset.all {
+            guard let image = UIImage(named: name), let cgImage = image.cgImage else {
+                return XCTFail("Missing icon \(name)")
+            }
+            XCTAssertEqual(cgImage.width, 1024, name)
+            XCTAssertEqual(cgImage.height, 1024, name)
+            XCTAssertNotEqual(cgImage.alphaInfo, .none, name)
+            XCTAssertNotEqual(cgImage.alphaInfo, .noneSkipLast, name)
+            XCTAssertNotEqual(cgImage.alphaInfo, .noneSkipFirst, name)
+        }
+    }
+
+    func testMenuAndHUDTouchTargetsStayAtLeastFortyFourPoints() {
+        XCTAssertGreaterThanOrEqual(StorybookIconMetrics.hudTouch, 44)
+        XCTAssertGreaterThanOrEqual(StorybookIconMetrics.dock, 28)
+        XCTAssertGreaterThanOrEqual(StorybookIconMetrics.hudButton, 24)
+        XCTAssertGreaterThanOrEqual(StorybookIconMetrics.livesCompact, 24)
+        XCTAssertGreaterThanOrEqual(StorybookIconMetrics.stars, 20)
+    }
+
     func testPrimaryAndSecondaryButtonsKeepAFortyFourPointTouchFloor() {
         XCTAssertGreaterThanOrEqual(StorybookNineSlice.buttonImage(kind: .primary, height: 20)?.size.height ?? 0, 44)
         XCTAssertGreaterThanOrEqual(StorybookNineSlice.buttonImage(kind: .secondary, height: 20)?.size.height ?? 0, 44)

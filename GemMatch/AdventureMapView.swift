@@ -244,9 +244,7 @@ private struct AdventurePathCard: View {
 
                     if let progressLabel {
                         HStack(spacing: 4) {
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(.yellow)
+                            StorybookIcon(name: StorybookIconAsset.stars, size: StorybookIconMetrics.stars)
                             Text(progressLabel)
                                 .font(.system(size: 12, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white.opacity(0.88))

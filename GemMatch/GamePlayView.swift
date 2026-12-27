@@ -729,8 +729,7 @@ struct GamePlayView: View {
                             .multilineTextAlignment(.center)
 
                         HStack(spacing: 6) {
-                            Image(systemName: "heart.fill")
-                                .foregroundStyle(.pink)
+                            StorybookIcon(name: StorybookIconAsset.lives, size: StorybookIconMetrics.defeatLives)
                             Text(L10n.trf("game.life_at_risk", progress.lives, LevelProgressStore.maxLives))
                                 .font(.system(size: 13, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white.opacity(0.75))

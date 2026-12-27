@@ -283,3 +283,46 @@ extension StorybookSecondaryButton where Label == Text {
         self.label = { Text(title) }
     }
 }
+
+/// Approved menu and HUD artwork. Full-color, original rendering.
+enum StorybookIconAsset {
+    static let daily = "IconDaily"
+    static let adventures = "IconAdventures"
+    static let shop = "IconShop"
+    static let guide = "IconGuide"
+    static let settings = "IconSettings"
+    static let gameCenter = "IconGameCenter"
+    static let lives = "IconLives"
+    static let stars = "IconStars"
+
+    static let all: [String] = [
+        daily, adventures, shop, guide, settings, gameCenter, lives, stars
+    ]
+}
+
+/// Display sizes chosen so the painted content stays readable on the 1024 canvas.
+enum StorybookIconMetrics {
+    static let dock: CGFloat = 40
+    static let hudButton: CGFloat = 30
+    static let hudTouch: CGFloat = 44
+    static let livesCompact: CGFloat = 28
+    static let livesRegular: CGFloat = 32
+    static let stars: CGFloat = 22
+    static let settingsRow: CGFloat = 22
+    static let defeatLives: CGFloat = 20
+}
+
+struct StorybookIcon: View {
+    let name: String
+    var size: CGFloat
+
+    var body: some View {
+        Image(name)
+            .renderingMode(.original)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
