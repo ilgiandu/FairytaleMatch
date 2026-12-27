@@ -8,19 +8,24 @@ struct TutorialView: View {
     private var pages: [TutorialPage] {
         [
             TutorialPage(
-                icon: "hand.draw.fill",
+                icon: "IconTutorialSwap",
                 title: L10n.tr("tutorial.p1.title"),
                 text: L10n.tr("tutorial.p1.text")
             ),
             TutorialPage(
-                icon: "bolt.fill",
+                icon: "IconTutorialSpecial",
                 title: L10n.tr("tutorial.p2.title"),
                 text: L10n.tr("tutorial.p2.text")
             ),
             TutorialPage(
-                icon: "book.fill",
+                icon: "IconTutorialObstacle",
                 title: L10n.tr("tutorial.p3.title"),
                 text: L10n.tr("tutorial.p3.text")
+            ),
+            TutorialPage(
+                icon: "IconTutorialStory",
+                title: L10n.tr("tutorial.p4.title"),
+                text: L10n.tr("tutorial.p4.text")
             )
         ]
     }
@@ -73,7 +78,7 @@ struct TutorialView: View {
             .buttonStyle(PressedButtonStyle())
         }
         .padding(.horizontal, canvas.isRegularWidth ? 32 : 20)
-        .padding(.top, 8)
+        .padding(.top, canvas.isShort ? 4 : 8)
     }
 
     private func tutorialPages(canvas: DuoCanvas) -> some View {
@@ -87,7 +92,7 @@ struct TutorialView: View {
     }
 
     private func tutorialFooter(canvas: DuoCanvas) -> some View {
-        VStack(spacing: 18) {
+        VStack(spacing: canvas.isShort ? 12 : 18) {
             HStack(spacing: 8) {
                 ForEach(0..<pages.count, id: \.self) { index in
                     Capsule()
@@ -115,38 +120,42 @@ struct TutorialView: View {
     }
 
     private func pageContent(_ item: TutorialPage, canvas: DuoCanvas) -> some View {
-        VStack(spacing: canvas.isRegularWidth ? 26 : 22) {
-            Spacer()
+        let compact = canvas.isShort
+        let iconSize: CGFloat = {
+            if compact { return 72 }
+            if canvas.isRegularWidth { return 112 }
+            return 96
+        }()
 
-            ZStack {
-                Circle()
-                    .fill(.white.opacity(0.08))
-                    .frame(width: canvas.isRegularWidth ? 148 : 120, height: canvas.isRegularWidth ? 148 : 120)
-                Image(systemName: item.icon)
-                    .font(.system(size: canvas.isRegularWidth ? 54 : 44, weight: .bold))
-                    .foregroundStyle(
-                        LinearGradient(colors: [.pink, .orange], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    )
+        return VStack(spacing: 0) {
+            Spacer(minLength: compact ? 4 : 10)
+
+            StorybookPanel {
+                VStack(spacing: compact ? 10 : 16) {
+                    StorybookIcon(name: item.icon, size: iconSize)
+
+                    Text(item.title)
+                        .font(.system(size: compact ? 24 : (canvas.isRegularWidth ? 32 : 28), weight: .black, design: .serif))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .minimumScaleFactor(0.78)
+                        .lineLimit(3)
+
+                    Text(item.text)
+                        .font(.system(size: compact ? 14 : (canvas.isRegularWidth ? 17 : 16), weight: .medium, design: .serif))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .minimumScaleFactor(0.82)
+                }
+                .frame(maxWidth: .infinity)
             }
+            .frame(maxWidth: canvas.isRegularWidth ? 560 : .infinity)
 
-            Text(item.title)
-                .font(.system(size: canvas.isRegularWidth ? 34 : 30, weight: .black, design: .serif))
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-
-            Text(item.text)
-                .font(.system(size: canvas.isRegularWidth ? 18 : 16, weight: .medium, design: .serif))
-                .foregroundStyle(.white.opacity(0.75))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 12)
-                .frame(maxWidth: canvas.isRegularWidth ? 640 : .infinity)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Spacer()
-            Spacer()
+            Spacer(minLength: compact ? 4 : 10)
         }
-        .padding(.horizontal, canvas.isRegularWidth ? 40 : 28)
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, canvas.fold == nil ? (canvas.isRegularWidth ? 36 : 18) : 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func finish() {
