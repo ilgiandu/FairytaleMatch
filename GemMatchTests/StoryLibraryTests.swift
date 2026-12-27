@@ -24,6 +24,16 @@ final class StoryLibraryTests: XCTestCase {
         try await super.tearDown()
     }
 
+    func testDuoOpenLandscapeShelfFitsTheCanvasWithTheRegularMargin() {
+        XCTAssertEqual(LibraryShelfLayout.horizontalPadding(regularWidth: true), 28)
+        XCTAssertEqual(LibraryShelfLayout.horizontalPadding(regularWidth: false), 20)
+        let duoCanvas: CGFloat = 867
+        let column = LibraryShelfLayout.splitColumnWidth(canvasWidth: duoCanvas, regularWidth: true)
+        XCTAssertEqual(column, 395.5, accuracy: 0.01)
+        XCTAssertEqual(column * 2 + 20 + 56, duoCanvas, accuracy: 0.01)
+        XCTAssertGreaterThan(column, 320)
+    }
+
     func testShadowSeaBookIsOnTheShelfAsAPreviewWhileLocked() {
         XCTAssertFalse(store.isAdventurePlayable(id: AdventureID.shadowSea))
 

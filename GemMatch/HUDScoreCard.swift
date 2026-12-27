@@ -295,6 +295,44 @@ enum PlayHUDLayout {
         return max(120, min(canvas.height - 16, canvas.width - chrome - 28))
     }
 
+    /// ArrangementView split padding around the board.
+    static let splitBoardPadding: CGFloat = 6
+    /// Square corner of the board must sit inside the 59 pt Duo display corner.
+    static let duoOpenLandscapeCornerClearance: CGFloat = 18
+
+    /// Inner open-landscape canvas after the trailing rail and home indicator.
+    static func isDuoOpenLandscapeCanvas(_ size: CGSize) -> Bool {
+        size.width > size.height + 24
+            && size.width >= 800 && size.width < 980
+            && size.height >= 560 && size.height < 740
+    }
+
+    /// Extra leading/top inset only when that edge sits on the physical display corner.
+    static func splitBoardInsets(
+        canvas: CGSize,
+        safeLeading: CGFloat,
+        safeTop: CGFloat
+    ) -> EdgeInsets {
+        var insets = EdgeInsets(
+            top: splitBoardPadding,
+            leading: splitBoardPadding,
+            bottom: splitBoardPadding,
+            trailing: splitBoardPadding
+        )
+        guard isDuoOpenLandscapeCanvas(canvas) else { return insets }
+        if safeLeading < 1 {
+            insets.leading = duoOpenLandscapeCornerClearance
+        }
+        if safeTop < 1 {
+            insets.top = duoOpenLandscapeCornerClearance
+        }
+        return insets
+    }
+
+    static func splitBoardSide(slot: CGFloat, insets: EdgeInsets) -> CGFloat {
+        max(120, min(slot - insets.leading - insets.trailing, slot - insets.top - insets.bottom))
+    }
+
     /// Combo visibility is ignored: the ribbon is part of the card, not a layout row.
     static func boardSide(
         canvas: CGSize,
