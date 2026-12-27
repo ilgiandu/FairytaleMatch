@@ -278,13 +278,13 @@ struct GamePlayView: View {
     }
 
     private func widePlay(in geo: GeometryProxy) -> some View {
-        let chrome = min(380, max(260, geo.size.width * 0.36))
-        let boardSide = max(120, min(geo.size.height - 16, geo.size.width - chrome - 28))
+        let chrome = PlayHUDLayout.landscapeChromeWidth(canvasWidth: geo.size.width)
+        let boardSide = PlayHUDLayout.landscapeBoardSide(canvas: geo.size)
         return HStack(spacing: 12) {
             Spacer(minLength: 0)
             GameBoardView(game: game, celebratesWin: victoryBoardGlow, mournsLoss: lossBoardDimmed)
                 .frame(width: boardSide, height: boardSide)
-            sideChrome(safeTrailing: geo.safeAreaInsets.trailing)
+            sideChrome(safeTrailing: geo.safeAreaInsets.trailing, canvas: geo.size)
                 .frame(width: chrome)
             Spacer(minLength: 0)
         }
@@ -308,15 +308,24 @@ struct GamePlayView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    private func sideChrome(safeTrailing: CGFloat) -> some View {
-        VStack(spacing: 6) {
-            header(stackedTitle: true)
-            hudScoreCard(style: .stacked)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+    private func sideChrome(safeTrailing: CGFloat, canvas: CGSize? = nil) -> some View {
+        let compactChrome = canvas.map { PlayHUDLayout.usesCompactLandscapeChrome(forCanvas: $0) } ?? false
+        let pad = PlayHUDLayout.landscapeChromePadding(compact: compactChrome)
+        return VStack(spacing: pad.spacing) {
+            header(stackedTitle: !compactChrome, titleLineLimit: compactChrome ? 1 : 2)
+            GeometryReader { slot in
+                let card = PlayHUDLayout.landscapeCardSize(
+                    chromeWidth: slot.size.width + 16,
+                    availableHeight: slot.size.height
+                )
+                hudScoreCard(style: .stacked)
+                    .frame(width: card.width, height: card.height)
+                    .frame(width: slot.size.width, height: slot.size.height)
+            }
             boosterBar(compact: true)
         }
-        .padding(.top, 8)
-        .padding(.bottom, 12)
+        .padding(.top, pad.top)
+        .padding(.bottom, pad.bottom)
         .padding(.leading, 8)
         .padding(.trailing, max(16, safeTrailing + 8))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -326,7 +335,7 @@ struct GamePlayView: View {
         header(stackedTitle: false)
     }
 
-    private func header(stackedTitle: Bool) -> some View {
+    private func header(stackedTitle: Bool, titleLineLimit: Int = 2) -> some View {
         VStack(alignment: .leading, spacing: stackedTitle ? 8 : 0) {
             HStack(spacing: 12) {
                 Button(action: requestQuit) {
@@ -340,7 +349,7 @@ struct GamePlayView: View {
                 .accessibilityLabel(L10n.tr("a11y.back_map"))
 
                 if !stackedTitle {
-                    titleBlock
+                    titleBlock(lineLimit: titleLineLimit)
                 }
 
                 Spacer(minLength: 8)
@@ -363,12 +372,12 @@ struct GamePlayView: View {
             }
 
             if stackedTitle {
-                titleBlock
+                titleBlock(lineLimit: 2)
             }
         }
     }
 
-    private var titleBlock: some View {
+    private func titleBlock(lineLimit: Int) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(headerLevelLabel)
                 .font(.system(size: 13, weight: .bold, design: .rounded))
@@ -376,7 +385,7 @@ struct GamePlayView: View {
             Text(game.level.title)
                 .font(.system(size: 22, weight: .black, design: .rounded))
                 .foregroundStyle(.white)
-                .lineLimit(2)
+                .lineLimit(lineLimit)
                 .minimumScaleFactor(0.75)
                 .fixedSize(horizontal: false, vertical: true)
         }

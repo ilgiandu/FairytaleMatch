@@ -32,8 +32,12 @@ final class HUDScoreCardTests: XCTestCase {
         let duoClosed = PlayHUDLayout.portraitCardSize(canvasWidth: 382)
         XCTAssertEqual(duoClosed.width, 362, accuracy: 0.5)
         XCTAssertGreaterThan(duoClosed.height, 100)
-        let medallion = duoClosed.width * HUDScoreCardWells.medallions.moves.width
-        XCTAssertGreaterThan(medallion, 60)
+        let medallion = min(
+            duoClosed.width * HUDScoreCardWells.medallions.moves.width,
+            duoClosed.height * HUDScoreCardWells.medallions.moves.height
+        )
+        XCTAssertGreaterThan(medallion, 44)
+        XCTAssertTrue(PlayHUDLayout.medallionShowsIcon(wellSide: medallion))
 
         let duoOpen = PlayHUDLayout.portraitCardSize(canvasWidth: 669)
         XCTAssertLessThanOrEqual(duoOpen.height, PlayHUDLayout.portraitCardMaxHeight + 0.5)
@@ -85,9 +89,11 @@ final class HUDScoreCardTests: XCTestCase {
     func testLandscapeStackedCardFitsChromeWithoutChangingBoardFormula() {
         let canvas = CGSize(width: 778, height: 381)
         let chrome = PlayHUDLayout.landscapeChromeWidth(canvasWidth: canvas.width)
-        let card = PlayHUDLayout.landscapeCardSize(chromeWidth: chrome, availableHeight: 168)
+        let card = PlayHUDLayout.landscapeCardSize(canvas: canvas)
+        XCTAssertTrue(PlayHUDLayout.usesCompactLandscapeChrome(forCanvas: canvas))
+        XCTAssertGreaterThan(card.width, 100)
+        XCTAssertGreaterThan(card.height, 190)
         XCTAssertLessThanOrEqual(card.width, chrome - 16 + 0.5)
-        XCTAssertLessThanOrEqual(card.height, 168.5)
         XCTAssertEqual(
             card.width / card.height,
             HUDScoreCardStyle.stacked.aspectRatio,
@@ -98,6 +104,29 @@ final class HUDScoreCardTests: XCTestCase {
             max(120, min(canvas.height - 16, canvas.width - chrome - 28)),
             accuracy: 0.01
         )
+        XCTAssertEqual(PlayHUDLayout.landscapeBoardSide(canvas: canvas), 365, accuracy: 0.5)
+    }
+
+    func testDuoOpenLandscapeKeepsTheExistingStackedCardSize() {
+        let canvas = CGSize(width: 951, height: 553)
+        XCTAssertFalse(PlayHUDLayout.usesCompactLandscapeChrome(forCanvas: canvas))
+        let card = PlayHUDLayout.landscapeCardSize(canvas: canvas)
+        XCTAssertEqual(card.width, 172.6, accuracy: 1.5)
+        XCTAssertEqual(card.height, 335.0, accuracy: 2.0)
+        XCTAssertEqual(PlayHUDLayout.landscapeBoardSide(canvas: canvas), 537, accuracy: 0.5)
+    }
+
+    func testPortraitMedallionWellsStayInsideTheSafeCircleAndAboveTheWaves() {
+        let wells = HUDScoreCardWells.medallions
+        XCTAssertLessThan(wells.moves.maxY, 0.81)
+        XCTAssertLessThan(wells.points.maxY, 0.81)
+        XCTAssertGreaterThan(wells.moves.minY, 0.32)
+        XCTAssertLessThan(wells.objective.maxY, 0.71)
+        XCTAssertGreaterThan(wells.objective.minY, 0.23)
+        let card = PlayHUDLayout.portraitCardSize(canvasWidth: 402)
+        let wellSide = min(card.width * wells.moves.width, card.height * wells.moves.height)
+        XCTAssertGreaterThan(wellSide, 44)
+        XCTAssertTrue(PlayHUDLayout.medallionShowsIcon(wellSide: wellSide))
     }
 
     func testWellsStayInsideTheCardAndKeepTheSameHierarchy() {
