@@ -107,10 +107,10 @@ struct AdventureMapView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(L10n.tr("adventures.title"))
-                    .font(.system(size: 30, weight: .black, design: .rounded))
+                    .font(.system(size: 30, weight: .black, design: .serif))
                     .foregroundStyle(.white)
                 Text(L10n.tr("adventures.subtitle"))
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .font(.system(size: 14, weight: .medium, design: .serif))
                     .foregroundStyle(.white.opacity(0.7))
             }
 
@@ -157,12 +157,12 @@ private struct LibraryEntryCard: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L10n.tr("library.title"))
-                        .font(.system(size: 20, weight: .heavy, design: .rounded))
+                        .font(.system(size: 20, weight: .heavy, design: .serif))
                         .foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
 
                     Text(L10n.tr("library.entry.subtitle"))
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .font(.system(size: 13, weight: .semibold, design: .serif))
                         .foregroundStyle(.white.opacity(0.78))
                         .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
                         .lineLimit(3)
@@ -228,7 +228,7 @@ private struct AdventurePathCard: View {
                         MysteryAdventureTitle(accent: accentColors.first ?? .orange)
                     } else {
                         Text(adventure.title)
-                            .font(.system(size: 20, weight: .heavy, design: .rounded))
+                            .font(.system(size: 20, weight: .heavy, design: .serif))
                             .foregroundStyle(.white)
                             .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                             .lineLimit(2)
@@ -236,7 +236,7 @@ private struct AdventurePathCard: View {
                     }
 
                     Text(statusText)
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .font(.system(size: 13, weight: .semibold, design: .serif))
                         .foregroundStyle(isPlayable ? .white.opacity(0.78) : .orange.opacity(0.95))
                         .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
                         .lineLimit(3)
@@ -246,8 +246,9 @@ private struct AdventurePathCard: View {
                         HStack(spacing: 4) {
                             StorybookIcon(name: StorybookIconAsset.stars, size: StorybookIconMetrics.stars)
                             Text(progressLabel)
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .font(.system(size: 12, weight: .bold, design: .serif))
                                 .foregroundStyle(.white.opacity(0.88))
+                                .monospacedDigit()
                         }
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
@@ -457,7 +458,7 @@ private struct MysteryAdventureTitle: View {
             }
 
             Text(L10n.tr("adventure.spoiler.title"))
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .font(.system(size: 12, weight: .semibold, design: .serif))
                 .foregroundStyle(.white.opacity(0.52))
                 .tracking(0.6)
         }

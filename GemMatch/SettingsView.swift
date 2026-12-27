@@ -67,7 +67,7 @@ struct SettingsView: View {
         .overlay(alignment: .bottom) {
             if tipResetToast {
                 Text("Tip ostacoli resettati")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .font(.system(size: 14, weight: .bold, design: .serif))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
@@ -82,11 +82,11 @@ struct SettingsView: View {
     private func settingsHeader(canvas: DuoCanvas) -> some View {
         HStack {
             Text(L10n.tr("settings.title"))
-                .font(.system(size: 28, weight: .black, design: .rounded))
+                .font(.system(size: 28, weight: .black, design: .serif))
                 .foregroundStyle(.white)
             Spacer()
             Button(L10n.tr("settings.done"), action: onClose)
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .font(.system(size: 16, weight: .semibold, design: .serif))
                 .foregroundStyle(.white.opacity(0.7))
                 .buttonStyle(PressedButtonStyle())
         }
@@ -101,12 +101,12 @@ struct SettingsView: View {
             VStack(spacing: 0) {
                 HStack {
                     Text(L10n.tr("settings.title"))
-                        .font(.system(size: 28, weight: .black, design: .rounded))
+                        .font(.system(size: 28, weight: .black, design: .serif))
                         .foregroundStyle(.white)
                     Spacer()
                     if fold.axis == .horizontal {
                         Button(L10n.tr("settings.done"), action: onClose)
-                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .font(.system(size: 16, weight: .semibold, design: .serif))
                             .foregroundStyle(.white.opacity(0.7))
                             .buttonStyle(PressedButtonStyle())
                     }
@@ -130,7 +130,7 @@ struct SettingsView: View {
                     HStack {
                         Spacer()
                         Button(L10n.tr("settings.done"), action: onClose)
-                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .font(.system(size: 16, weight: .semibold, design: .serif))
                             .foregroundStyle(.white.opacity(0.7))
                             .buttonStyle(PressedButtonStyle())
                     }
@@ -158,17 +158,17 @@ struct SettingsView: View {
     private var audioSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.tr("settings.audio"))
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(.system(size: 13, weight: .bold, design: .serif))
                 .foregroundStyle(.white.opacity(0.55))
                 .padding(.horizontal, 4)
 
             Toggle(isOn: $progress.isMusicEnabled) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L10n.tr("settings.audio.music"))
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .font(.system(size: 16, weight: .bold, design: .serif))
                         .foregroundStyle(.white)
                     Text(L10n.tr("settings.audio.music_hint"))
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .font(.system(size: 12, weight: .medium, design: .serif))
                         .foregroundStyle(.white.opacity(0.55))
                 }
             }
@@ -180,10 +180,10 @@ struct SettingsView: View {
             Toggle(isOn: $progress.isSFXEnabled) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L10n.tr("settings.audio.sfx"))
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .font(.system(size: 16, weight: .bold, design: .serif))
                         .foregroundStyle(.white)
                     Text(L10n.tr("settings.audio.sfx_hint"))
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .font(.system(size: 12, weight: .medium, design: .serif))
                         .foregroundStyle(.white.opacity(0.55))
                 }
             }
@@ -197,17 +197,17 @@ struct SettingsView: View {
     private var notificationsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.tr("settings.notifications"))
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(.system(size: 13, weight: .bold, design: .serif))
                 .foregroundStyle(.white.opacity(0.55))
                 .padding(.horizontal, 4)
 
             Toggle(isOn: $notifications.isEnabled) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L10n.tr("settings.notifications.daily"))
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .font(.system(size: 16, weight: .bold, design: .serif))
                         .foregroundStyle(.white)
                     Text(L10n.tr("settings.notifications.daily_hint"))
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .font(.system(size: 12, weight: .medium, design: .serif))
                         .foregroundStyle(.white.opacity(0.55))
                 }
             }
@@ -222,7 +222,7 @@ struct SettingsView: View {
     private var debugSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("DEBUG")
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(.system(size: 13, weight: .bold, design: .serif))
                 .foregroundStyle(.orange.opacity(0.9))
                 .padding(.horizontal, 4)
 
@@ -232,10 +232,10 @@ struct SettingsView: View {
             )) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Sblocca tutto")
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .font(.system(size: 16, weight: .bold, design: .serif))
                         .foregroundStyle(.white)
                     Text("Contenuti sbloccati + vite/aiuti illimitati (non consumano). Solo Debug — assente in Release. Installazione pulita: spento.")
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .font(.system(size: 12, weight: .medium, design: .serif))
                         .foregroundStyle(.white.opacity(0.55))
                 }
             }
@@ -293,16 +293,16 @@ struct SettingsView: View {
         let lines = ProgressCloudSync.shared.debugStatusLines
         return VStack(alignment: .leading, spacing: 8) {
             Text("Stato sync iCloud")
-                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .font(.system(size: 16, weight: .bold, design: .serif))
                 .foregroundStyle(.white)
             ForEach(lines, id: \.self) { line in
                 Text(line)
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .font(.system(size: 12, weight: .medium, design: .serif))
                     .foregroundStyle(.white.opacity(0.7))
                     .textSelection(.enabled)
             }
             Text("Solo Debug. Serve a leggere il restore dopo disinstalla/reinstalla, senza Sblocca tutto.")
-                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .font(.system(size: 12, weight: .medium, design: .serif))
                 .foregroundStyle(.white.opacity(0.55))
         }
         .padding(.horizontal, 16)
@@ -323,10 +323,10 @@ struct SettingsView: View {
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .font(.system(size: 16, weight: .bold, design: .serif))
                     .foregroundStyle(.white)
                 Text(subtitle)
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .font(.system(size: 12, weight: .medium, design: .serif))
                     .foregroundStyle(.white.opacity(0.55))
             }
             Spacer(minLength: 0)
@@ -343,7 +343,7 @@ struct SettingsView: View {
     private var languageSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.tr("settings.language"))
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(.system(size: 13, weight: .bold, design: .serif))
                 .foregroundStyle(.white.opacity(0.55))
                 .padding(.horizontal, 4)
 
@@ -353,7 +353,7 @@ struct SettingsView: View {
                 } label: {
                     HStack {
                         Text(option.settingsTitle)
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .font(.system(size: 16, weight: .bold, design: .serif))
                             .foregroundStyle(.white)
                         Spacer()
                         if language.preference == option {
@@ -378,7 +378,7 @@ struct SettingsView: View {
         if AdConsentCoordinator.shared.isPrivacyOptionsRequired {
             VStack(alignment: .leading, spacing: 12) {
                 Text(L10n.tr("settings.privacy"))
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .font(.system(size: 13, weight: .bold, design: .serif))
                     .foregroundStyle(.white.opacity(0.55))
                     .padding(.horizontal, 4)
 
@@ -388,10 +388,10 @@ struct SettingsView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(L10n.tr("settings.privacy.options"))
-                                .font(.system(size: 16, weight: .bold, design: .rounded))
+                                .font(.system(size: 16, weight: .bold, design: .serif))
                                 .foregroundStyle(.white)
                             Text(L10n.tr("settings.privacy.hint"))
-                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                .font(.system(size: 12, weight: .medium, design: .serif))
                                 .foregroundStyle(.white.opacity(0.55))
                         }
                         Spacer()
@@ -411,7 +411,7 @@ struct SettingsView: View {
     private var gameCenterSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.tr("settings.game_center"))
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(.system(size: 13, weight: .bold, design: .serif))
                 .foregroundStyle(.white.opacity(0.55))
                 .padding(.horizontal, 4)
 
@@ -422,10 +422,10 @@ struct SettingsView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(gameCenterStatusTitle)
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .font(.system(size: 16, weight: .bold, design: .serif))
                         .foregroundStyle(.white)
                     Text(gameCenterStatusSubtitle)
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .font(.system(size: 12, weight: .medium, design: .serif))
                         .foregroundStyle(.white.opacity(0.55))
                         .lineLimit(2)
                 }
@@ -445,7 +445,7 @@ struct SettingsView: View {
                 HStack {
                     StorybookIcon(name: StorybookIconAsset.gameCenter, size: StorybookIconMetrics.settingsRow)
                     Text(gameCenter.isAuthenticated ? L10n.tr("settings.game_center.open") : L10n.tr("settings.game_center.signin"))
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .font(.system(size: 16, weight: .bold, design: .serif))
                     Spacer()
                 }
                 .foregroundStyle(.white)
@@ -462,7 +462,7 @@ struct SettingsView: View {
                     HStack {
                         Image(systemName: "list.number")
                         Text(L10n.tr("settings.game_center.leaderboards"))
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .font(.system(size: 16, weight: .bold, design: .serif))
                         Spacer()
                     }
                     .foregroundStyle(.white)

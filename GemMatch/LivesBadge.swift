@@ -24,7 +24,7 @@ struct LivesBadge: View {
             .opacity(livesIconOpacity)
 
             Text(livesLabel)
-                .font(.system(size: compact ? 13 : 14, weight: .bold, design: .rounded))
+                .font(.system(size: compact ? 13 : 14, weight: .bold, design: .serif))
                 .foregroundStyle(.white)
                 .monospacedDigit()
                 .lineLimit(1)
@@ -66,7 +66,7 @@ struct LivesBadge: View {
             Image(systemName: systemImage)
                 .font(.system(size: compact ? 10 : 11, weight: .semibold))
             Text(countdown)
-                .font(.system(size: compact ? 11 : 12, weight: .semibold, design: .rounded))
+                .font(.system(size: compact ? 11 : 12, weight: .semibold, design: .serif))
                 .monospacedDigit()
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)

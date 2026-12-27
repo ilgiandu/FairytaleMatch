@@ -108,7 +108,7 @@ struct GamePlayView: View {
                 VStack {
                     Spacer()
                     Text(boosterToast)
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .font(.system(size: 14, weight: .bold, design: .serif))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
@@ -397,10 +397,11 @@ struct GamePlayView: View {
     private func titleBlock(lineLimit: Int) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(headerLevelLabel)
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(.system(size: 13, weight: .bold, design: .serif))
                 .foregroundStyle(.white.opacity(0.55))
+                .monospacedDigit()
             Text(game.level.title)
-                .font(.system(size: 22, weight: .black, design: .rounded))
+                .font(.system(size: 22, weight: .black, design: .serif))
                 .foregroundStyle(.white)
                 .lineLimit(lineLimit)
                 .minimumScaleFactor(0.75)
@@ -456,8 +457,9 @@ struct GamePlayView: View {
                                 .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                             Text("\(progress.boosterCount(kind))")
-                                .font(.system(size: 11, weight: .black, design: .rounded))
+                                .font(.system(size: 11, weight: .black, design: .serif))
                                 .foregroundStyle(.white)
+                                .monospacedDigit()
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
                                 .background(
@@ -467,7 +469,7 @@ struct GamePlayView: View {
                                 .offset(x: 8, y: -6)
                         }
                         Text(kind.title)
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .font(.system(size: 10, weight: .bold, design: .serif))
                             .foregroundStyle(.white.opacity(0.7))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -496,11 +498,11 @@ struct GamePlayView: View {
             DuoOverlayHost(maxWidth: 380) {
             VStack(spacing: 16) {
                 Text(L10n.tr("game.pick_color"))
-                    .font(.system(size: 22, weight: .black, design: .rounded))
+                    .font(.system(size: 22, weight: .black, design: .serif))
                     .foregroundStyle(.white)
 
                 Text(L10n.tr("game.pick_color_hint"))
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .font(.system(size: 13, weight: .medium, design: .serif))
                     .foregroundStyle(.white.opacity(0.7))
 
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
@@ -521,7 +523,7 @@ struct GamePlayView: View {
                                         .frame(width: 30, height: 30)
                                 }
                                 Text(kind.displayName)
-                                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                                    .font(.system(size: 12, weight: .bold, design: .serif))
                                     .foregroundStyle(.white)
                             }
                             .frame(maxWidth: .infinity)
@@ -537,7 +539,7 @@ struct GamePlayView: View {
                         showColorPicker = false
                     }
                 }
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .font(.system(size: 15, weight: .semibold, design: .serif))
                 .foregroundStyle(.white.opacity(0.7))
             }
             .padding(22)
@@ -565,7 +567,7 @@ struct GamePlayView: View {
                         }
 
                         Text(starCaption)
-                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .font(.system(size: 14, weight: .semibold, design: .serif))
                             .foregroundStyle(.white.opacity(0.75))
                             .opacity(showVictoryActions ? 1 : 0)
                             .scaleEffect(
@@ -576,7 +578,7 @@ struct GamePlayView: View {
                             )
 
                         Text(overlaySubtitle)
-                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .font(.system(size: 15, weight: .medium, design: .serif))
                             .foregroundStyle(.white.opacity(0.8))
                             .multilineTextAlignment(.center)
                             .monospacedDigit()
@@ -596,31 +598,31 @@ struct GamePlayView: View {
                         }
                     } else {
                         Text(L10n.tr("game.out_of_moves"))
-                            .font(.system(size: 30, weight: .black, design: .rounded))
+                            .font(.system(size: 30, weight: .black, design: .serif))
                             .foregroundStyle(.white)
 
                         Text(L10n.tr("ads.extra_moves.body"))
-                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .font(.system(size: 15, weight: .medium, design: .serif))
                             .foregroundStyle(.white.opacity(0.85))
                             .multilineTextAlignment(.center)
 
                         HStack(spacing: 6) {
                             StorybookIcon(name: StorybookIconAsset.lives, size: StorybookIconMetrics.defeatLives)
                             Text(L10n.trf("game.life_at_risk", progress.lives, LevelProgressStore.maxLives))
-                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                                .font(.system(size: 13, weight: .bold, design: .serif))
                                 .foregroundStyle(.white.opacity(0.75))
                         }
 
                         if let remaining = game.remainingObjectiveText {
                             Text(remaining)
-                                .font(.system(size: 16, weight: .bold, design: .rounded))
+                                .font(.system(size: 16, weight: .bold, design: .serif))
                                 .foregroundStyle(.white)
                                 .multilineTextAlignment(.center)
                                 .monospacedDigit()
                         }
 
                         Text(overlaySubtitle)
-                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .font(.system(size: 15, weight: .medium, design: .serif))
                             .foregroundStyle(.white.opacity(0.8))
                             .multilineTextAlignment(.center)
 
@@ -691,7 +693,7 @@ struct GamePlayView: View {
             }
         } label: {
             Text(mapBackTitle)
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .font(.system(size: 15, weight: .semibold, design: .serif))
                 .foregroundStyle(.white.opacity(0.7))
         }
         .buttonStyle(PressedButtonStyle())
@@ -708,7 +710,7 @@ struct GamePlayView: View {
 
         if !progress.canPlay {
             Text(noLivesMessage)
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .font(.system(size: 13, weight: .semibold, design: .serif))
                 .foregroundStyle(.pink.opacity(0.9))
                 .multilineTextAlignment(.center)
         } else {
@@ -719,7 +721,7 @@ struct GamePlayView: View {
 
         Button(action: requestQuit) {
             Text(mapBackTitle)
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .font(.system(size: 15, weight: .semibold, design: .serif))
                 .foregroundStyle(.white.opacity(0.7))
         }
         .buttonStyle(PressedButtonStyle())
@@ -1128,57 +1130,29 @@ struct ATTPrePromptOverlay: View {
                 .ignoresSafeArea()
 
             DuoOverlayHost(maxWidth: 380) {
-                VStack(spacing: 16) {
-                    Image(systemName: "hand.raised.circle.fill")
-                        .font(.system(size: 52))
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [.cyan, .indigo],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
+                StorybookPanel {
+                    VStack(spacing: 16) {
+                        StorybookIcon(
+                            name: StorybookIconAsset.ads,
+                            size: StorybookIconMetrics.popupHero
                         )
 
-                    Text(L10n.tr("att.preprompt.title"))
-                        .font(.system(size: 24, weight: .black, design: .rounded))
-                        .foregroundStyle(.white)
-                        .multilineTextAlignment(.center)
-
-                    Text(L10n.tr("att.preprompt.message"))
-                        .font(.system(size: 15, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Button(action: onContinue) {
-                        Text(L10n.tr("att.preprompt.continue"))
-                            .font(.system(size: 17, weight: .bold, design: .rounded))
+                        Text(L10n.tr("att.preprompt.title"))
+                            .font(.system(size: 24, weight: .black, design: .serif))
                             .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(
-                                LinearGradient(
-                                    colors: [.indigo, .cyan],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                ),
-                                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            )
-                    }
-                    .buttonStyle(PressedButtonStyle())
+                            .multilineTextAlignment(.center)
 
-                    Button(action: onLater) {
-                        Text(L10n.tr("att.preprompt.later"))
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 13)
-                            .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        Text(L10n.tr("att.preprompt.message"))
+                            .font(.system(size: 15, weight: .medium, design: .serif))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        StorybookPrimaryButton(L10n.tr("att.preprompt.continue"), action: onContinue)
+                        StorybookSecondaryButton(L10n.tr("att.preprompt.later"), action: onLater)
                     }
-                    .buttonStyle(PressedButtonStyle())
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(24)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             }
         }
         .transition(.opacity.combined(with: .scale(scale: 0.96)))
@@ -1209,19 +1183,19 @@ struct AppReviewPromptOverlay: View {
                     .shadow(color: .orange.opacity(0.45), radius: 10, y: 4)
 
                 Text(L10n.tr("review.title"))
-                    .font(.system(size: 24, weight: .black, design: .rounded))
+                    .font(.system(size: 24, weight: .black, design: .serif))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
 
                 Text(L10n.tr("review.message"))
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .font(.system(size: 15, weight: .medium, design: .serif))
                     .foregroundStyle(.white.opacity(0.85))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Button(action: onRate) {
                     Text(L10n.tr("review.rate"))
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .font(.system(size: 17, weight: .bold, design: .serif))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
@@ -1238,7 +1212,7 @@ struct AppReviewPromptOverlay: View {
 
                 Button(action: onLater) {
                     Text(L10n.tr("review.later"))
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .font(.system(size: 16, weight: .bold, design: .serif))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 13)
@@ -1248,7 +1222,7 @@ struct AppReviewPromptOverlay: View {
 
                 Button(action: onDecline) {
                     Text(L10n.tr("review.decline"))
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .font(.system(size: 14, weight: .semibold, design: .serif))
                         .foregroundStyle(.white.opacity(0.55))
                 }
                 .buttonStyle(PressedButtonStyle())
@@ -1267,121 +1241,44 @@ struct ObstacleTipOverlay: View {
     var theme: BoardTheme = .gems
     let onDismiss: () -> Void
 
-    private var accents: [Color] { tip.accentColors(theme: theme) }
-
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: tip.scrimColors(theme: theme),
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
-            .overlay {
-                RadialGradient(
-                    colors: [accents.last?.opacity(0.35) ?? .clear, .clear],
-                    center: .top,
-                    startRadius: 20,
-                    endRadius: 320
-                )
+            Color(red: 0.04, green: 0.06, blue: 0.14).opacity(0.82)
                 .ignoresSafeArea()
-            }
 
             DuoOverlayHost(maxWidth: 380) {
-            VStack(spacing: 18) {
-                tipHero
-                    .frame(width: 112, height: 112)
-                    .shadow(color: accents.first?.opacity(0.55) ?? .black.opacity(0.35), radius: 16, y: 6)
+                StorybookPanel {
+                    VStack(spacing: 18) {
+                        Image(tip.tipAssetName(theme: theme))
+                            .renderingMode(.original)
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFit()
+                            .frame(width: 112, height: 112)
+                            .accessibilityHidden(true)
 
-                Text(L10n.tr("obstacle.tip_title"))
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .foregroundStyle(accents.last ?? .orange)
+                        Text(L10n.tr("obstacle.tip_title"))
+                            .font(.system(size: 13, weight: .bold, design: .serif))
+                            .foregroundStyle(Color(red: 1.0, green: 0.78, blue: 0.35))
 
-                Text(tip.title(theme: theme))
-                    .font(.system(size: 26, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
+                        Text(tip.title(theme: theme))
+                            .font(.system(size: 26, weight: .black, design: .serif))
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
 
-                Text(tip.message(theme: theme))
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                        Text(tip.message(theme: theme))
+                            .font(.system(size: 15, weight: .medium, design: .serif))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                Button(action: onDismiss) {
-                    Text(L10n.tr("obstacle.got_it"))
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(
-                            LinearGradient(
-                                colors: accents,
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            ),
-                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        )
-                }
-                .buttonStyle(PressedButtonStyle())
-            }
-            .padding(24)
-            .background {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(0.14),
-                                Color.black.opacity(0.28)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [
-                                        accents.last?.opacity(0.75) ?? .white.opacity(0.4),
-                                        accents.first?.opacity(0.25) ?? .white.opacity(0.1)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1.5
-                            )
+                        StorybookPrimaryButton(L10n.tr("obstacle.got_it"), action: onDismiss)
                     }
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            }
+                    .frame(maxWidth: .infinity)
+                }
             }
         }
         .transition(.opacity.combined(with: .scale(scale: 0.96)))
-    }
-
-    @ViewBuilder
-    private var tipHero: some View {
-        let asset = tip.tipAssetName(theme: theme)
-        ZStack {
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [
-                            accents.last?.opacity(0.45) ?? .white.opacity(0.25),
-                            accents.first?.opacity(0.18) ?? .white.opacity(0.08),
-                            Color.clear
-                        ],
-                        center: .center,
-                        startRadius: 4,
-                        endRadius: 58
-                    )
-                )
-
-            Image(asset)
-                .renderingMode(.original)
-                .resizable()
-                .scaledToFit()
-                .padding(theme == .gems ? 8 : 14)
-        }
     }
 }
 
@@ -1392,11 +1289,12 @@ struct StatChip: View {
     var body: some View {
         VStack(spacing: 2) {
             Text(title.uppercased())
-                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .font(.system(size: 10, weight: .bold, design: .serif))
                 .foregroundStyle(.white.opacity(0.5))
             Text(value)
-                .font(.system(size: 18, weight: .heavy, design: .rounded))
+                .font(.system(size: 18, weight: .heavy, design: .serif))
                 .foregroundStyle(.white)
+                .monospacedDigit()
                 .contentTransition(.numericText())
                 .minimumScaleFactor(0.7)
                 .lineLimit(1)

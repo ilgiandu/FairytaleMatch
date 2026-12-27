@@ -39,7 +39,7 @@ struct StoryLibraryView: View {
                         ScrollView(showsIndicators: false) {
                             VStack(alignment: .leading, spacing: 22) {
                                 Text(L10n.tr("library.shelf.caption"))
-                                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                                    .font(.system(size: 14, weight: .medium, design: .serif))
                                     .foregroundStyle(.white.opacity(0.7))
                                     .padding(.horizontal, 4)
 
@@ -65,7 +65,7 @@ struct StoryLibraryView: View {
                     .padding(.top, 8)
                     .padding(.bottom, 10)
                 Text(L10n.tr("library.shelf.caption"))
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .font(.system(size: 14, weight: .medium, design: .serif))
                     .foregroundStyle(.white.opacity(0.7))
                     .padding(.horizontal, 20)
                 Spacer(minLength: 0)
@@ -87,10 +87,10 @@ struct StoryLibraryView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(L10n.tr("library.title"))
-                    .font(.system(size: 28, weight: .black, design: .rounded))
+                    .font(.system(size: 28, weight: .black, design: .serif))
                     .foregroundStyle(.white)
                 Text(L10n.tr("library.subtitle"))
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .font(.system(size: 14, weight: .medium, design: .serif))
                     .foregroundStyle(.white.opacity(0.7))
             }
 
@@ -135,7 +135,7 @@ struct StoryLibraryView: View {
 
             if volumes.allSatisfy({ !$0.isReadable(progress: progress) }) {
                 Text(L10n.tr("library.empty"))
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .font(.system(size: 14, weight: .medium, design: .serif))
                     .foregroundStyle(.white.opacity(0.6))
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
@@ -233,7 +233,7 @@ private struct FantasyShelfRow: View {
                     let isOpen = cleared > 0
                     VStack(spacing: 3) {
                         Text(volume.title)
-                            .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            .font(.system(size: 13, weight: .heavy, design: .serif))
                             .foregroundStyle(.white.opacity(isOpen ? 0.95 : 0.45))
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
@@ -244,8 +244,9 @@ private struct FantasyShelfRow: View {
                                 ? L10n.trf("library.book.chapters", cleared)
                                 : L10n.tr("library.book.sealed")
                         )
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .font(.system(size: 11, weight: .semibold, design: .serif))
                         .foregroundStyle(isOpen ? volume.accent.opacity(0.95) : .white.opacity(0.35))
+                        .monospacedDigit()
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -516,7 +517,7 @@ struct StoryBookReaderView: View {
         VStack {
             Spacer()
             Text(L10n.tr("library.empty"))
-                .font(.system(size: 15, weight: .medium, design: .rounded))
+                .font(.system(size: 15, weight: .medium, design: .serif))
                 .foregroundStyle(.white.opacity(0.7))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 28)
@@ -531,15 +532,16 @@ struct StoryBookReaderView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(AdventureCatalog.adventure(id: adventureID)?.title ?? L10n.tr("library.title"))
-                    .font(.system(size: 20, weight: .black, design: .rounded))
+                    .font(.system(size: 20, weight: .black, design: .serif))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
 
                 if !pages.isEmpty {
                     Text(L10n.trf("library.page_of", pageIndex + 1, pages.count))
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .font(.system(size: 12, weight: .semibold, design: .serif))
                         .foregroundStyle(.white.opacity(0.55))
+                        .monospacedDigit()
                 }
             }
 
@@ -648,7 +650,7 @@ struct StoryBookReaderView: View {
     private func coverPage(title: String, cleared: Int, total: Int, showsHint: Bool = true, framed: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(L10n.tr("library.cover.eyebrow"))
-                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .font(.system(size: 12, weight: .bold, design: .serif))
                 .tracking(1.2)
                 .textCase(.uppercase)
                 .foregroundStyle(
@@ -668,6 +670,7 @@ struct StoryBookReaderView: View {
 
             Text(L10n.trf("library.cover.progress", cleared, total))
                 .font(.system(size: 15, weight: .medium, design: .serif))
+                .monospacedDigit()
                 .italic()
                 .foregroundStyle(Color(red: 0.38, green: 0.28, blue: 0.18).opacity(0.85))
 
@@ -854,7 +857,7 @@ struct StoryBookReaderView: View {
                     ? L10n.trf("story.chapter_n", chapter.id)
                     : L10n.tr("story.completed")
             )
-            .font(.system(size: 12, weight: .bold, design: .rounded))
+            .font(.system(size: 12, weight: .bold, design: .serif))
             .tracking(1.2)
             .textCase(.uppercase)
             .foregroundStyle(

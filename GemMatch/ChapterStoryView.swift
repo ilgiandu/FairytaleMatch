@@ -253,7 +253,7 @@ struct ChapterStoryView: View {
     private func storyCopy(compact: Bool) -> some View {
             VStack(alignment: .leading, spacing: compact ? 8 : 12) {
                 Text(mode == .intro ? L10n.trf("story.chapter_n", chapter.id) : L10n.tr("story.completed"))
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .font(.system(size: 12, weight: .bold, design: .serif))
                     .tracking(1.2)
                     .textCase(.uppercase)
                     .foregroundStyle(
@@ -414,7 +414,7 @@ struct ChapterStoryView: View {
             if let onSkipToMap {
                 Button(action: onSkipToMap) {
                     Text(mode == .intro ? L10n.tr("story.skip_map") : L10n.tr("story.back_chapters"))
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .font(.system(size: 14, weight: .semibold, design: .serif))
                         .foregroundStyle(.white.opacity(0.7))
                 }
                 .buttonStyle(PressedButtonStyle())

@@ -20,7 +20,7 @@ struct VictoryStarsView: View {
     var body: some View {
         VStack(spacing: 18) {
             Text(L10n.tr("game.level_cleared"))
-                .font(.system(size: 32, weight: .black, design: .rounded))
+                .font(.system(size: 32, weight: .black, design: .serif))
                 .foregroundStyle(.white)
                 .opacity(titleVisible ? 1 : 0)
                 .scaleEffect(MotionPolicy.victoryChromeScale(visible: titleVisible, reduceMotion: reduceMotion))

@@ -68,7 +68,7 @@ struct TutorialView: View {
             Button(L10n.tr("tutorial.skip")) {
                 finish()
             }
-            .font(.system(size: 15, weight: .semibold, design: .rounded))
+            .font(.system(size: 15, weight: .semibold, design: .serif))
             .foregroundStyle(.white.opacity(0.55))
             .buttonStyle(PressedButtonStyle())
         }
@@ -130,12 +130,12 @@ struct TutorialView: View {
             }
 
             Text(item.title)
-                .font(.system(size: canvas.isRegularWidth ? 34 : 30, weight: .black, design: .rounded))
+                .font(.system(size: canvas.isRegularWidth ? 34 : 30, weight: .black, design: .serif))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
 
             Text(item.text)
-                .font(.system(size: canvas.isRegularWidth ? 18 : 16, weight: .medium, design: .rounded))
+                .font(.system(size: canvas.isRegularWidth ? 18 : 16, weight: .medium, design: .serif))
                 .foregroundStyle(.white.opacity(0.75))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 12)

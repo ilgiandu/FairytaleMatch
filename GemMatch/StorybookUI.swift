@@ -196,7 +196,7 @@ struct StorybookButtonTitle: View {
                 .minimumScaleFactor(0.78)
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(.system(.caption, design: .rounded).weight(.semibold))
+                    .font(.system(.caption, design: .serif).weight(.semibold))
                     .opacity(0.92)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
@@ -215,7 +215,7 @@ struct StorybookPrimaryButton<Label: View>: View {
     var body: some View {
         Button(action: action) {
             label()
-                .font(.system(.headline, design: .rounded).weight(.bold))
+                .font(.system(.headline, design: .serif).weight(.bold))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.45), radius: 1.2, y: 1)
                 .multilineTextAlignment(.center)
@@ -257,7 +257,7 @@ struct StorybookSecondaryButton<Label: View>: View {
     var body: some View {
         Button(action: action) {
             label()
-                .font(.system(.body, design: .rounded).weight(.bold))
+                .font(.system(.body, design: .serif).weight(.bold))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.28), radius: 1, y: 1)
                 .multilineTextAlignment(.center)
@@ -294,9 +294,10 @@ enum StorybookIconAsset {
     static let gameCenter = "IconGameCenter"
     static let lives = "IconLives"
     static let stars = "IconStars"
+    static let ads = "IconAds"
 
     static let all: [String] = [
-        daily, adventures, shop, guide, settings, gameCenter, lives, stars
+        daily, adventures, shop, guide, settings, gameCenter, lives, stars, ads
     ]
 }
 
@@ -310,6 +311,7 @@ enum StorybookIconMetrics {
     static let stars: CGFloat = 22
     static let settingsRow: CGFloat = 22
     static let defeatLives: CGFloat = 20
+    static let popupHero: CGFloat = 80
 }
 
 struct StorybookIcon: View {
