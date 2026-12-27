@@ -23,6 +23,61 @@ final class StorybookUITests: XCTestCase {
         }
     }
 
+    func testHomeHeroAndTitleLogoAreBundledWithAlpha() {
+        assertHomeBrandAsset(HomeBrandAsset.hero, width: 1297, height: 1216)
+        assertHomeBrandAsset(HomeBrandAsset.titleLogo, width: 1186, height: 376)
+    }
+
+    func testHomeBrandLayoutKeepsHeroDominantAndLogoReadable() {
+        let cases: [(String, CGSize, Bool)] = [
+            ("classic", CGSize(width: 354, height: 560), false),
+            ("duoClosed", CGSize(width: 418, height: 450), true),
+            ("duoOpenPortrait", CGSize(width: 621, height: 680), false),
+            ("duoOpenLandscape", CGSize(width: 390, height: 330), true),
+            ("duoBookVertical", CGSize(width: 284, height: 820), true),
+            ("duoBookHorizontal", CGSize(width: 903, height: 250), true),
+            ("duoBookHorizontalShort", CGSize(width: 903, height: 108), true)
+        ]
+
+        for (name, available, compact) in cases {
+            let metrics = HomeBrandLayout.resolve(available: available, compact: compact)
+            XCTAssertLessThanOrEqual(metrics.hero.width, available.width + 0.5, name)
+            XCTAssertLessThanOrEqual(metrics.titleLogo.width, available.width + 0.5, name)
+            XCTAssertLessThanOrEqual(metrics.stackHeight, available.height + 0.5, name)
+            XCTAssertGreaterThan(metrics.hero.height, metrics.titleLogo.height, name)
+            if available.height >= 220 {
+                XCTAssertGreaterThanOrEqual(
+                    metrics.titleLogo.height,
+                    compact ? HomeBrandLayout.minLogoHeightCompact - 0.5 : HomeBrandLayout.minLogoHeightRegular - 0.5,
+                    name
+                )
+            } else {
+                XCTAssertGreaterThanOrEqual(metrics.titleLogo.height, 28, name)
+            }
+            XCTAssertEqual(
+                metrics.hero.width / metrics.hero.height,
+                HomeBrandAsset.heroAspect,
+                accuracy: 0.02,
+                name
+            )
+            XCTAssertEqual(
+                metrics.titleLogo.width / metrics.titleLogo.height,
+                HomeBrandAsset.titleLogoAspect,
+                accuracy: 0.02,
+                name
+            )
+        }
+    }
+
+    func testHomeBrandLayoutKeepsTheLocalizedTaglineWhenItFits() {
+        let roomy = HomeBrandLayout.resolve(available: CGSize(width: 354, height: 560), compact: false)
+        XCTAssertTrue(roomy.showsTagline)
+
+        let tight = HomeBrandLayout.resolve(available: CGSize(width: 390, height: 220), compact: true)
+        XCTAssertFalse(tight.showsTagline)
+        XCTAssertLessThanOrEqual(tight.stackHeight, 220.5)
+    }
+
     func testMenuAndHUDTouchTargetsStayAtLeastFortyFourPoints() {
         XCTAssertGreaterThanOrEqual(StorybookIconMetrics.hudTouch, 44)
         XCTAssertGreaterThanOrEqual(StorybookIconMetrics.dock, 28)
@@ -89,6 +144,17 @@ final class StorybookUITests: XCTestCase {
             roomy,
             corner: CGSize(width: insets.left, height: insets.top)
         )
+    }
+
+    private func assertHomeBrandAsset(_ name: String, width: Int, height: Int) {
+        guard let image = UIImage(named: name), let cgImage = image.cgImage else {
+            return XCTFail("Missing home brand asset \(name)")
+        }
+        XCTAssertEqual(cgImage.width, width, name)
+        XCTAssertEqual(cgImage.height, height, name)
+        XCTAssertNotEqual(cgImage.alphaInfo, .none, name)
+        XCTAssertNotEqual(cgImage.alphaInfo, .noneSkipLast, name)
+        XCTAssertNotEqual(cgImage.alphaInfo, .noneSkipFirst, name)
     }
 
     private func assertStretchableCenter(imageName: String, insets: UIEdgeInsets) {
