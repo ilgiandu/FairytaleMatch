@@ -69,16 +69,22 @@ struct TutorialView: View {
 
     private func skipBar(canvas: DuoCanvas) -> some View {
         HStack {
-            Spacer()
-            Button(L10n.tr("tutorial.skip")) {
-                finish()
+            Spacer(minLength: 0)
+            Button(action: finish) {
+                Text(L10n.tr("tutorial.skip"))
+                    .font(.system(size: 15, weight: .semibold, design: .serif))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .padding(.horizontal, 8)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
-            .font(.system(size: 15, weight: .semibold, design: .serif))
-            .foregroundStyle(.white.opacity(0.55))
             .buttonStyle(PressedButtonStyle())
+            .accessibilityIdentifier("tutorial.skip")
         }
         .padding(.horizontal, canvas.isRegularWidth ? 32 : 20)
         .padding(.top, canvas.isShort ? 4 : 8)
+        .frame(minHeight: 44, alignment: .center)
+        .zIndex(1)
     }
 
     private func tutorialPages(canvas: DuoCanvas) -> some View {
@@ -89,6 +95,7 @@ struct TutorialView: View {
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
+        .clipped()
     }
 
     private func tutorialFooter(canvas: DuoCanvas) -> some View {
