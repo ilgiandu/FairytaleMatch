@@ -193,13 +193,48 @@ final class HUDScoreCardTests: XCTestCase {
         XCTAssertEqual(PlayHUDLayout.landscapeBoardSide(canvas: canvas), 786, accuracy: 0.5)
     }
 
-    func testPortraitMedallionWellsStayInsideTheSafeCircleAndAboveTheWaves() {
+    func testPaintedWellsMatchMeasuredArtworkFrames() {
+        assertWells(
+            HUDScoreCardWells.medallions,
+            ribbon: CGRect(x: 0.3530, y: 0.0386, width: 0.2967, height: 0.1530),
+            objective: CGRect(x: 0.2437, y: 0.2813, width: 0.5153, height: 0.6662),
+            moves: CGRect(x: 0.0256, y: 0.3029, width: 0.1651, height: 0.5533),
+            points: CGRect(x: 0.8112, y: 0.3029, width: 0.1633, height: 0.5533)
+        )
+        assertWells(
+            HUDScoreCardWells.banner,
+            ribbon: CGRect(x: 0.3290, y: 0.0291, width: 0.3420, height: 0.1696),
+            objective: CGRect(x: 0.0893, y: 0.3263, width: 0.3596, height: 0.5541),
+            moves: CGRect(x: 0.4779, y: 0.3150, width: 0.1976, height: 0.5784),
+            points: CGRect(x: 0.7016, y: 0.3376, width: 0.2086, height: 0.5654)
+        )
+        assertWells(
+            HUDScoreCardWells.stacked,
+            ribbon: CGRect(x: 0.2009, y: 0.0106, width: 0.5961, height: 0.0534),
+            objective: CGRect(x: 0.1004, y: 0.0890, width: 0.7959, height: 0.5504),
+            moves: CGRect(x: 0.0659, y: 0.6822, width: 0.4006, height: 0.1964),
+            points: CGRect(x: 0.5346, y: 0.6822, width: 0.3844, height: 0.1987)
+        )
+    }
+
+    func testWellCentersAreThePaintedWellCenters() {
+        for style in [HUDScoreCardStyle.medallions, .banner, .stacked] {
+            let wells = HUDScoreCardWells.layout(for: style)
+            for rect in [wells.ribbon, wells.objective, wells.moves, wells.points] {
+                XCTAssertEqual(rect.midX, rect.minX + rect.width / 2, accuracy: 0.0001, style.assetName)
+                XCTAssertEqual(rect.midY, rect.minY + rect.height / 2, accuracy: 0.0001, style.assetName)
+            }
+        }
+        XCTAssertEqual(HUDScoreCardWells.medallions.objective.midX, 0.50135, accuracy: 0.001)
+        XCTAssertEqual(HUDScoreCardWells.banner.ribbon.midX, 0.5000, accuracy: 0.002)
+        XCTAssertEqual(HUDScoreCardWells.stacked.objective.midX, 0.49835, accuracy: 0.002)
+    }
+
+    func testPortraitMedallionWellsMatchThePaintedCircles() {
         let wells = HUDScoreCardWells.medallions
-        XCTAssertLessThan(wells.moves.maxY, 0.81)
-        XCTAssertLessThan(wells.points.maxY, 0.81)
-        XCTAssertGreaterThan(wells.moves.minY, 0.32)
-        XCTAssertLessThan(wells.objective.maxY, 0.71)
-        XCTAssertGreaterThan(wells.objective.minY, 0.23)
+        XCTAssertEqual(wells.moves.midX, 0.10815, accuracy: 0.002)
+        XCTAssertEqual(wells.points.midX, 0.89285, accuracy: 0.002)
+        XCTAssertEqual(wells.moves.midY, wells.points.midY, accuracy: 0.002)
         let card = PlayHUDLayout.portraitCardSize(
             canvas: CGSize(width: 402, height: 778),
             compact: false,
@@ -207,10 +242,16 @@ final class HUDScoreCardTests: XCTestCase {
             boosterHeight: 92
         )
         let wellSide = min(card.width * wells.moves.width, card.height * wells.moves.height)
-        XCTAssertGreaterThan(wellSide, 46)
+        XCTAssertGreaterThan(wellSide, 54)
         XCTAssertTrue(
             PlayHUDLayout.metricShowsIcon(
                 wellSize: CGSize(width: wellSide, height: wellSide),
+                circular: true
+            )
+        )
+        XCTAssertFalse(
+            PlayHUDLayout.metricShowsIcon(
+                wellSize: CGSize(width: 40, height: 40),
                 circular: true
             )
         )
@@ -240,6 +281,51 @@ final class HUDScoreCardTests: XCTestCase {
             HUDScoreCardWells.stacked.moves.minY,
             HUDScoreCardWells.stacked.objective.maxY - 0.02
         )
+    }
+
+    func testSevenPosesKeepBoardAndCardSizesIndependentOfCombo() {
+        let poses: [(String, CGSize, Bool, CGFloat, CGFloat)] = [
+            ("classicPortrait", CGSize(width: 402, height: 778), false, 52, 92),
+            ("duoClosedPortrait", CGSize(width: 382, height: 644), true, 48, 78),
+            ("duoOpenPortrait", CGSize(width: 669, height: 835), false, 52, 92),
+            ("iPadPortrait", CGSize(width: 834, height: 1194), false, 52, 92),
+            ("classicLandscape", CGSize(width: 778, height: 381), false, 92, 78),
+            ("duoOpenLandscape", CGSize(width: 951, height: 553), false, 92, 78),
+            ("iPadLandscape", CGSize(width: 1194, height: 834), false, 92, 78)
+        ]
+        for (name, canvas, compact, header, boosters) in poses {
+            let hidden = PlayHUDLayout.boardSide(
+                canvas: canvas,
+                compact: compact,
+                headerHeight: header,
+                boosterHeight: boosters,
+                comboVisible: false
+            )
+            let visible = PlayHUDLayout.boardSide(
+                canvas: canvas,
+                compact: compact,
+                headerHeight: header,
+                boosterHeight: boosters,
+                comboVisible: true
+            )
+            XCTAssertEqual(hidden, visible, accuracy: 0.01, name)
+        }
+        XCTAssertEqual(PlayHUDLayout.landscapeBoardSide(canvas: CGSize(width: 778, height: 381)), 365, accuracy: 0.5)
+        XCTAssertEqual(PlayHUDLayout.landscapeBoardSide(canvas: CGSize(width: 951, height: 553)), 537, accuracy: 0.5)
+        XCTAssertEqual(PlayHUDLayout.landscapeBoardSide(canvas: CGSize(width: 1194, height: 834)), 786, accuracy: 0.5)
+    }
+
+    private func assertWells(
+        _ layout: HUDScoreCardWells.Layout,
+        ribbon: CGRect,
+        objective: CGRect,
+        moves: CGRect,
+        points: CGRect
+    ) {
+        XCTAssertEqual(layout.ribbon, ribbon)
+        XCTAssertEqual(layout.objective, objective)
+        XCTAssertEqual(layout.moves, moves)
+        XCTAssertEqual(layout.points, points)
     }
 
     private func assertAsset(_ name: String, width: Int, height: Int) {

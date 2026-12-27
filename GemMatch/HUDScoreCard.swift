@@ -57,8 +57,8 @@ enum HUDScoreCardAsset {
     }
 }
 
-/// Normalized wells measured on the source PNGs, origin top-leading.
-/// Content stays inside the painted safe areas and above the decorative waves.
+/// Normalized empty wells measured on the source PNGs, origin top-leading.
+/// Each rect is the inner painted compartment; content is centered in that rect.
 enum HUDScoreCardWells {
     struct Layout: Equatable {
         var ribbon: CGRect
@@ -67,25 +67,28 @@ enum HUDScoreCardWells {
         var points: CGRect
     }
 
+    /// HUDCardC 2150×647. Inner gold frames of ribbon, objective and side medallions.
     static let medallions = Layout(
-        ribbon: CGRect(x: 0.352, y: 0.028, width: 0.296, height: 0.158),
-        objective: CGRect(x: 0.252, y: 0.248, width: 0.496, height: 0.448),
-        moves: CGRect(x: 0.046, y: 0.338, width: 0.142, height: 0.452),
-        points: CGRect(x: 0.812, y: 0.338, width: 0.142, height: 0.452)
+        ribbon: CGRect(x: 0.3530, y: 0.0386, width: 0.2967, height: 0.1530),
+        objective: CGRect(x: 0.2437, y: 0.2813, width: 0.5153, height: 0.6662),
+        moves: CGRect(x: 0.0256, y: 0.3029, width: 0.1651, height: 0.5533),
+        points: CGRect(x: 0.8112, y: 0.3029, width: 0.1633, height: 0.5533)
     )
 
+    /// HUDCardA 1994×619. Inner gold frames of ribbon, objective, moves and points.
     static let banner = Layout(
-        ribbon: CGRect(x: 0.338, y: 0.028, width: 0.324, height: 0.148),
-        objective: CGRect(x: 0.100, y: 0.318, width: 0.338, height: 0.392),
-        moves: CGRect(x: 0.488, y: 0.328, width: 0.176, height: 0.400),
-        points: CGRect(x: 0.710, y: 0.328, width: 0.188, height: 0.380)
+        ribbon: CGRect(x: 0.3290, y: 0.0291, width: 0.3420, height: 0.1696),
+        objective: CGRect(x: 0.0893, y: 0.3263, width: 0.3596, height: 0.5541),
+        moves: CGRect(x: 0.4779, y: 0.3150, width: 0.1976, height: 0.5784),
+        points: CGRect(x: 0.7016, y: 0.3376, width: 0.2086, height: 0.5654)
     )
 
+    /// HUDCardB 926×1797. Inner gold frames of ribbon, objective, moves and points.
     static let stacked = Layout(
-        ribbon: CGRect(x: 0.198, y: 0.012, width: 0.604, height: 0.062),
-        objective: CGRect(x: 0.092, y: 0.112, width: 0.816, height: 0.492),
-        moves: CGRect(x: 0.092, y: 0.698, width: 0.372, height: 0.214),
-        points: CGRect(x: 0.536, y: 0.698, width: 0.372, height: 0.214)
+        ribbon: CGRect(x: 0.2009, y: 0.0106, width: 0.5961, height: 0.0534),
+        objective: CGRect(x: 0.1004, y: 0.0890, width: 0.7959, height: 0.5504),
+        moves: CGRect(x: 0.0659, y: 0.6822, width: 0.4006, height: 0.1964),
+        points: CGRect(x: 0.5346, y: 0.6822, width: 0.3844, height: 0.1987)
     )
 
     static func layout(for style: HUDScoreCardStyle) -> Layout {
@@ -323,15 +326,24 @@ enum PlayHUDLayout {
         return base
     }
 
+    /// Icon stays only when the well can hold icon, number and full label at readable sizes.
     static func metricShowsIcon(wellSize: CGSize, circular: Bool) -> Bool {
-        if circular {
-            return min(wellSize.width, wellSize.height) >= 46
-        }
-        return wellSize.height >= 50 && wellSize.width >= 56
+        let minIcon: CGFloat = 14
+        let minNumber: CGFloat = 13
+        let minLabel: CGFloat = 8
+        let gaps: CGFloat = 4
+        let neededHeight = minIcon + minNumber + minLabel + gaps
+        let neededWidth: CGFloat = circular ? 48 : 52
+        return wellSize.height >= neededHeight && wellSize.width >= neededWidth
+            && wellSize.height >= 54
     }
 
     static func objectiveShowsIcon(wellSize: CGSize) -> Bool {
-        wellSize.width >= 110 && wellSize.height >= 40
+        wellSize.width >= 88 && wellSize.height >= 52
+    }
+
+    static func cardFont(size: CGFloat, weight: Font.Weight) -> Font {
+        .system(size: size, weight: weight, design: .serif)
     }
 }
 
@@ -427,7 +439,7 @@ private struct HUDScoreCardContents: View {
         ZStack {
             if let message = game.lastMessage {
                 Text(message)
-                    .font(.system(size: ribbonFont, weight: .bold, design: .rounded))
+                    .font(PlayHUDLayout.cardFont(size: ribbonFont, weight: .semibold))
                     .foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.55), radius: 1.1, y: 1)
                     .lineLimit(1)
@@ -444,116 +456,35 @@ private struct HUDScoreCardContents: View {
     }
 
     private var objectiveWell: some View {
-        Group {
-            if style == .stacked {
-                stackedObjective
-            } else {
-                centeredObjective
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(objectiveAccessibilityLabel)
-    }
-
-    /// Icon, copy and counter stay centered in the well. The counter sits under the
-    /// title so a long value such as 0/1200 cannot push the copy off-axis.
-    private var centeredObjective: some View {
         let well = wellSize(HUDScoreCardWells.layout(for: style).objective)
         let showsIcon = PlayHUDLayout.objectiveShowsIcon(wellSize: well)
-        return HStack(alignment: .center, spacing: compact ? 6 : 8) {
+        return VStack(spacing: compact ? 2 : max(2, well.height * 0.04)) {
             if showsIcon {
                 objectiveGlyph(side: objectiveIconSide)
             }
-            VStack(spacing: compact || style == .banner ? 1 : 2) {
-                Text(L10n.tr("game.objective_label"))
-                    .font(.system(size: max(8, labelFont - 1), weight: .heavy, design: .rounded))
-                    .foregroundStyle(Color(red: 0.96, green: 0.78, blue: 0.38))
-                    .tracking(0.4)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .multilineTextAlignment(.center)
-
-                Text(game.level.goal.detail)
-                    .font(.system(size: objectiveFont, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.45), radius: 1, y: 1)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.74)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                objectiveValue
-                progressTrack
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .padding(.horizontal, compact || style == .banner ? 5 : 8)
-        .padding(.vertical, 2)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var stackedObjective: some View {
-        VStack(spacing: compact ? 4 : 8) {
-            objectiveGlyph(side: objectiveIconSide * 1.15)
-            objectiveCopy(alignment: .center, showsProgress: false)
-            objectiveValue
-            progressTrack
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-    }
-
-    private func objectiveCopy(alignment: HorizontalAlignment, showsProgress: Bool) -> some View {
-        VStack(alignment: alignment, spacing: 2) {
-            Text(L10n.tr("game.objective_label"))
-                .font(.system(size: labelFont, weight: .heavy, design: .rounded))
-                .foregroundStyle(Color(red: 0.96, green: 0.78, blue: 0.38))
-                .tracking(0.5)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-
             Text(game.level.goal.detail)
-                .font(.system(size: objectiveFont, weight: .black, design: .rounded))
+                .font(PlayHUDLayout.cardFont(size: objectiveFont, weight: .semibold))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.45), radius: 1, y: 1)
-                .multilineTextAlignment(alignment == .leading ? .leading : .center)
-                .lineLimit(style == .stacked ? 4 : 2)
-                .minimumScaleFactor(0.62)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
                 .fixedSize(horizontal: false, vertical: true)
-
-            if showsProgress {
-                progressTrack
-            }
+            Text(game.objectiveValueText)
+                .font(PlayHUDLayout.cardFont(size: objectiveValueFont, weight: .medium))
+                .foregroundStyle(.white.opacity(0.92))
+                .shadow(color: .black.opacity(0.45), radius: 1, y: 1)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .multilineTextAlignment(.center)
+                .contentTransition(.numericText())
         }
-        .frame(maxWidth: .infinity, alignment: alignment == .leading ? .leading : .center)
-    }
-
-    private var objectiveValue: some View {
-        Text(game.objectiveValueText)
-            .font(.system(size: objectiveValueFont, weight: .black, design: .rounded))
-            .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.45), radius: 1, y: 1)
-            .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .multilineTextAlignment(.center)
-            .contentTransition(.numericText())
-    }
-
-    private var progressTrack: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(.white.opacity(0.28))
-                Capsule()
-                    .fill(Color(red: 0.96, green: 0.78, blue: 0.38))
-                    .frame(width: max(8, geo.size.width * game.progress))
-                    .animation(.easeOut(duration: 0.35), value: game.progress)
-            }
-        }
-        .frame(height: style == .stacked ? (compact ? 5 : 6) : (style == .banner ? 5 : 7))
-        .accessibilityHidden(true)
+        .padding(.horizontal, max(4, well.width * 0.04))
+        .padding(.vertical, max(2, well.height * 0.04))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(objectiveAccessibilityLabel)
     }
 
     @ViewBuilder
@@ -577,13 +508,8 @@ private struct HUDScoreCardContents: View {
     }
 
     private var ribbonFont: CGFloat {
-        let base: CGFloat
-        switch style {
-        case .medallions: base = size.width * 0.032
-        case .banner: base = size.width * 0.034
-        case .stacked: base = size.width * 0.055
-        }
-        return min(15, max(10, base)) * typeScale
+        let well = wellSize(HUDScoreCardWells.layout(for: style).ribbon)
+        return min(15, max(10, well.height * 0.58)) * typeScale
     }
 
     private var labelFont: CGFloat {
@@ -607,24 +533,12 @@ private struct HUDScoreCardContents: View {
     }
 
     private var objectiveValueFont: CGFloat {
-        let base: CGFloat
-        switch style {
-        case .medallions: base = size.width * 0.040
-        case .banner: base = size.width * 0.042
-        case .stacked: base = size.width * 0.07
-        }
-        return min(18, max(12, base)) * typeScale
+        min(12, max(9, objectiveFont * 0.78))
     }
 
     private var objectiveIconSide: CGFloat {
-        switch style {
-        case .medallions:
-            return min(40, max(26, size.height * 0.28))
-        case .banner:
-            return min(34, max(22, size.height * 0.26))
-        case .stacked:
-            return min(56, max(28, size.width * 0.18))
-        }
+        let well = wellSize(HUDScoreCardWells.layout(for: style).objective)
+        return min(well.width * 0.28, well.height * 0.32, 56)
     }
 }
 
@@ -639,27 +553,28 @@ private struct HUDScoreMetricWell: View {
     var labelSize: CGFloat
 
     var body: some View {
-        VStack(spacing: circular ? 1 : 3) {
+        VStack(spacing: max(1, wellSize.height * 0.03)) {
             if showsIcon {
                 hudIcon(icon, side: iconSide, fillGlyph: true)
             }
             Text(value)
-                .font(.system(size: valueSize, weight: .black, design: .rounded))
+                .font(PlayHUDLayout.cardFont(size: valueSize, weight: .semibold))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.5), radius: 1, y: 1)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.55)
+                .multilineTextAlignment(.center)
                 .contentTransition(.numericText())
-            Text(title.uppercased())
-                .font(.system(size: max(8, labelSize), weight: .bold, design: .rounded))
+            Text(title)
+                .font(PlayHUDLayout.cardFont(size: max(8, labelSize), weight: .medium))
                 .foregroundStyle(.white.opacity(0.92))
                 .lineLimit(1)
-                .minimumScaleFactor(0.82)
+                .minimumScaleFactor(0.7)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(circular ? 2 : 6)
+        .padding(max(2, min(wellSize.width, wellSize.height) * 0.06))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .modifier(MedallionClip(enabled: circular))
         .accessibilityElement(children: .combine)
@@ -682,14 +597,11 @@ private struct HUDScoreMetricWell: View {
                 dynamicType: typeScale
             )
         }
-        return min(20, max(12, cardSize.width * 0.078)) * typeScale
+        return min(22, max(13, min(wellSize.width, wellSize.height) * 0.34)) * typeScale
     }
 
     private var iconSide: CGFloat {
-        if circular {
-            return min(min(wellSize.width, wellSize.height) * 0.36, 22)
-        }
-        return min(wellSize.width * 0.34, wellSize.height * 0.30, 24)
+        min(min(wellSize.width, wellSize.height) * 0.28, 22)
     }
 }
 
