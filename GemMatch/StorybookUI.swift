@@ -172,13 +172,18 @@ struct StorybookPanelBackground: View {
 struct StorybookPanel<Content: View>: View {
     var fillsWidth: Bool = true
     var compact: Bool = false
+    var contentInsets: EdgeInsets? = nil
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         content()
             .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
-            .padding(.horizontal, compact ? 20 : 34)
-            .padding(.vertical, compact ? 16 : 32)
+            .padding(contentInsets ?? EdgeInsets(
+                top: compact ? 16 : 32,
+                leading: compact ? 20 : 34,
+                bottom: compact ? 16 : 32,
+                trailing: compact ? 20 : 34
+            ))
             .background {
                 StorybookPanelBackground()
             }

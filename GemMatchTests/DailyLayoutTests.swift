@@ -48,6 +48,23 @@ final class DailyLayoutTests: XCTestCase {
             XCTAssertLessThanOrEqual(metrics.columnMaxWidth, canvas.width, name)
             XCTAssertGreaterThan(metrics.heroGem, 40, name)
             XCTAssertGreaterThan(metrics.headerTitleSize, 20, name)
+            XCTAssertGreaterThanOrEqual(metrics.collectionPreviewGem, DailyLayout.collectionPreviewGemFloor, name)
+            XCTAssertGreaterThanOrEqual(metrics.detailIcon, DailyLayout.detailIconFloor, name)
+            XCTAssertGreaterThanOrEqual(metrics.playButtonIcon, DailyLayout.playButtonIconFloor, name)
+            XCTAssertGreaterThanOrEqual(metrics.prizeSeal, DailyLayout.prizeSealFloor, name)
+            XCTAssertGreaterThanOrEqual(metrics.prizeBookmark, DailyLayout.prizeBookmarkFloor, name)
+            XCTAssertGreaterThanOrEqual(metrics.panelPaddingHorizontal, DailyLayout.panelPaddingHorizontalFloor, name)
+            XCTAssertGreaterThanOrEqual(metrics.panelPaddingVertical, DailyLayout.panelPaddingVerticalFloor, name)
+            XCTAssertGreaterThanOrEqual(
+                metrics.panelPaddingHorizontal,
+                DailyLayout.panelOrnamentHorizontal + 28,
+                name
+            )
+            XCTAssertGreaterThanOrEqual(
+                metrics.panelPaddingVertical,
+                DailyLayout.panelOrnamentVertical + 24,
+                name
+            )
 
             switch metrics.family {
             case .compactPortrait:
@@ -58,19 +75,53 @@ final class DailyLayoutTests: XCTestCase {
             case .largePortrait:
                 XCTAssertFalse(metrics.usesTwoColumns, name)
                 XCTAssertFalse(metrics.playButtonAnchored, name)
+                XCTAssertTrue(metrics.fillsPortraitHeight, name)
                 XCTAssertLessThanOrEqual(metrics.columnMaxWidth, DailyLayout.largePortraitColumnCap, name)
                 XCTAssertLessThan(metrics.columnMaxWidth, canvas.width - 8, name)
                 XCTAssertGreaterThan(metrics.collectionCellSide, 60, name)
+                if canvas.width >= 800 {
+                    XCTAssertGreaterThanOrEqual(metrics.columnMaxWidth, 700, name)
+                    XCTAssertGreaterThanOrEqual(metrics.collectionCellSide, 110, name)
+                    XCTAssertGreaterThanOrEqual(metrics.heroGem, 120, name)
+                    XCTAssertGreaterThanOrEqual(metrics.collectionPreviewGem, 32, name)
+                }
             case .compactLandscape:
                 XCTAssertFalse(metrics.usesTwoColumns, name)
                 XCTAssertTrue(metrics.playButtonAnchored, name)
                 XCTAssertTrue(metrics.compactChrome, name)
                 XCTAssertGreaterThanOrEqual(metrics.playButtonMinHeight, 44, name)
+                XCTAssertGreaterThanOrEqual(metrics.scrollBottomInset, 12, name)
             case .largeLandscape:
                 XCTAssertTrue(metrics.usesTwoColumns, name)
                 XCTAssertFalse(metrics.playButtonAnchored, name)
                 XCTAssertFalse(metrics.compactChrome, name)
             }
+        }
+    }
+
+    func testDeclaredIconAndPanelFloorsStayReadable() {
+        XCTAssertGreaterThanOrEqual(DailyLayout.detailIcon, 34)
+        XCTAssertGreaterThanOrEqual(DailyLayout.playButtonIcon, 28)
+        XCTAssertGreaterThanOrEqual(DailyLayout.prizeSeal, 26)
+        XCTAssertGreaterThanOrEqual(DailyLayout.prizeBookmark, 24)
+        XCTAssertGreaterThanOrEqual(DailyLayout.collectionPreviewGemFloor, 26)
+        XCTAssertGreaterThanOrEqual(DailyLayout.panelPaddingHorizontalFloor, 28)
+        XCTAssertGreaterThanOrEqual(DailyLayout.panelPaddingVerticalFloor, 24)
+        XCTAssertEqual(DailyLayout.panelPaddingHorizontal(family: .compactPortrait), 44)
+        XCTAssertEqual(DailyLayout.panelPaddingVertical(family: .compactPortrait), 40)
+        XCTAssertEqual(DailyLayout.panelPaddingHorizontal(family: .largePortrait), 48)
+        XCTAssertEqual(DailyLayout.panelPaddingVertical(family: .largePortrait), 44)
+        XCTAssertEqual(DailyLayout.collectionPreviewGem(family: .compactPortrait), 26)
+        XCTAssertEqual(DailyLayout.collectionPreviewGem(family: .compactLandscape), 26)
+    }
+
+    func testCompactPortraitKeepsCollectionCellsReachableAfterPanelInsets() {
+        for canvas in [CGSize(width: 402, height: 778), CGSize(width: 382, height: 644)] {
+            let metrics = DailyLayout.metrics(for: canvas)
+            XCTAssertGreaterThanOrEqual(metrics.collectionCellSide, 44)
+            let previewRow = metrics.collectionPreviewGem * 5 + 6 * 4
+            let panelInner = metrics.columnMaxWidth - metrics.panelPaddingHorizontal * 2
+            XCTAssertLessThanOrEqual(previewRow, panelInner + 0.5)
         }
     }
 
@@ -98,6 +149,7 @@ final class DailyLayoutTests: XCTestCase {
             XCTAssertFalse(source.contains("checkmark.seal"), file)
             XCTAssertFalse(source.contains(".green"), file)
             XCTAssertFalse(source.contains("fill(.yellow)"), file)
+            XCTAssertFalse(source.contains("Image(systemName"), file)
         }
     }
 

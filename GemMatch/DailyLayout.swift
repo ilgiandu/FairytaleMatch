@@ -16,6 +16,7 @@ struct DailyPoseMetrics: Equatable {
     var usesTwoColumns: Bool
     var playButtonAnchored: Bool
     var compactChrome: Bool
+    var fillsPortraitHeight: Bool
     var contentPadding: CGFloat
     var stackSpacing: CGFloat
     var heroGem: CGFloat
@@ -24,6 +25,22 @@ struct DailyPoseMetrics: Equatable {
     var collectionColumns: Int
     var headerTitleSize: CGFloat
     var playButtonMinHeight: CGFloat
+    var panelPaddingHorizontal: CGFloat
+    var panelPaddingVertical: CGFloat
+    var detailIcon: CGFloat
+    var playButtonIcon: CGFloat
+    var prizeSeal: CGFloat
+    var prizeBookmark: CGFloat
+    var scrollBottomInset: CGFloat
+
+    var panelInsets: EdgeInsets {
+        EdgeInsets(
+            top: panelPaddingVertical,
+            leading: panelPaddingHorizontal,
+            bottom: panelPaddingVertical,
+            trailing: panelPaddingHorizontal
+        )
+    }
 }
 
 enum DailyLayout {
@@ -31,8 +48,26 @@ enum DailyLayout {
     static let touchTarget: CGFloat = 44
     static let collectionSlotCount = 10
     static let prizeSlots: [Int] = [3, 5, 7, 10]
-    static let largePortraitColumnCap: CGFloat = 560
+    static let largePortraitColumnCap: CGFloat = 760
     static let largeLandscapeColumnGap: CGFloat = 20
+
+    /// Frame ornament depth measured on the nine-sliced UIPanel.
+    static let panelOrnamentHorizontal: CGFloat = 16
+    static let panelOrnamentVertical: CGFloat = 16
+    /// Absolute floors: 28pt / 24pt beyond the frame ornament.
+    static let panelPaddingHorizontalFloor: CGFloat = panelOrnamentHorizontal + 28
+    static let panelPaddingVerticalFloor: CGFloat = panelOrnamentVertical + 24
+
+    static let detailIconFloor: CGFloat = 34
+    static let playButtonIconFloor: CGFloat = 28
+    static let prizeSealFloor: CGFloat = 26
+    static let prizeBookmarkFloor: CGFloat = 24
+    static let collectionPreviewGemFloor: CGFloat = 26
+
+    static let detailIcon: CGFloat = 36
+    static let playButtonIcon: CGFloat = 36
+    static let prizeSeal: CGFloat = 26
+    static let prizeBookmark: CGFloat = 24
 
     static func family(for canvas: CGSize) -> DailyPoseFamily {
         let landscape = canvas.width > canvas.height + 24
@@ -47,12 +82,15 @@ enum DailyLayout {
         let padding = contentPadding(family: family)
         let column = columnMaxWidth(family: family, canvas: canvas, padding: padding)
         let twoColumns = family == .largeLandscape
+        let panelH = panelPaddingHorizontal(family: family)
+        let panelV = panelPaddingVertical(family: family)
         let gridWidth = collectionGridWidth(
             family: family,
             canvas: canvas,
             columnMaxWidth: column,
             padding: padding,
-            twoColumns: twoColumns
+            twoColumns: twoColumns,
+            panelPaddingHorizontal: panelH
         )
         let columns = 5
         let spacing = collectionSpacing(family: family)
@@ -67,14 +105,22 @@ enum DailyLayout {
             usesTwoColumns: twoColumns,
             playButtonAnchored: family == .compactPortrait || family == .compactLandscape,
             compactChrome: family == .compactPortrait || family == .compactLandscape,
+            fillsPortraitHeight: family == .largePortrait,
             contentPadding: padding,
-            stackSpacing: family == .compactPortrait || family == .compactLandscape ? 8 : 16,
+            stackSpacing: stackSpacing(family: family),
             heroGem: heroGem(family: family),
             collectionPreviewGem: collectionPreviewGem(family: family),
             collectionCellSide: cellSide,
             collectionColumns: columns,
             headerTitleSize: family == .compactLandscape ? 24 : (family == .largePortrait || family == .largeLandscape ? 30 : 28),
-            playButtonMinHeight: playButtonMinHeight
+            playButtonMinHeight: playButtonMinHeight,
+            panelPaddingHorizontal: panelH,
+            panelPaddingVertical: panelV,
+            detailIcon: detailIcon,
+            playButtonIcon: playButtonIcon,
+            prizeSeal: prizeSeal,
+            prizeBookmark: prizeBookmark,
+            scrollBottomInset: family == .compactLandscape ? 16 : 12
         )
     }
 
@@ -84,6 +130,35 @@ enum DailyLayout {
             return 16
         case .largePortrait, .largeLandscape:
             return 28
+        }
+    }
+
+    static func panelPaddingHorizontal(family: DailyPoseFamily) -> CGFloat {
+        switch family {
+        case .compactPortrait, .compactLandscape:
+            return 44
+        case .largePortrait, .largeLandscape:
+            return 48
+        }
+    }
+
+    static func panelPaddingVertical(family: DailyPoseFamily) -> CGFloat {
+        switch family {
+        case .compactPortrait, .compactLandscape:
+            return 40
+        case .largePortrait, .largeLandscape:
+            return 44
+        }
+    }
+
+    static func stackSpacing(family: DailyPoseFamily) -> CGFloat {
+        switch family {
+        case .compactPortrait, .compactLandscape:
+            return 10
+        case .largePortrait:
+            return 22
+        case .largeLandscape:
+            return 16
         }
     }
 
@@ -100,7 +175,7 @@ enum DailyLayout {
     }
 
     static func collectionSpacing(family: DailyPoseFamily) -> CGFloat {
-        family == .compactPortrait || family == .compactLandscape ? 8 : 12
+        family == .compactPortrait || family == .compactLandscape ? 8 : 14
     }
 
     static func collectionMaxCellSide(family: DailyPoseFamily) -> CGFloat {
@@ -110,9 +185,9 @@ enum DailyLayout {
         case .compactLandscape:
             return 58
         case .largePortrait:
-            return 88
+            return 124
         case .largeLandscape:
-            return 78
+            return 88
         }
     }
 
@@ -123,20 +198,20 @@ enum DailyLayout {
         case .compactLandscape:
             return 56
         case .largePortrait:
-            return 96
+            return 128
         case .largeLandscape:
-            return 84
+            return 92
         }
     }
 
     static func collectionPreviewGem(family: DailyPoseFamily) -> CGFloat {
         switch family {
         case .compactPortrait, .compactLandscape:
-            return 18
+            return 26
         case .largePortrait:
-            return 28
+            return 36
         case .largeLandscape:
-            return 24
+            return 32
         }
     }
 
@@ -145,17 +220,19 @@ enum DailyLayout {
         canvas: CGSize,
         columnMaxWidth: CGFloat,
         padding: CGFloat,
-        twoColumns: Bool
+        twoColumns: Bool,
+        panelPaddingHorizontal: CGFloat
     ) -> CGFloat {
         let inner = max(0, canvas.width - padding * 2)
+        let panelWidth: CGFloat
         if twoColumns {
-            let column = max(0, (inner - largeLandscapeColumnGap) / 2)
-            return max(0, column - 40)
+            panelWidth = max(0, (inner - largeLandscapeColumnGap) / 2)
+        } else if family == .largePortrait {
+            panelWidth = columnMaxWidth
+        } else {
+            panelWidth = inner
         }
-        if family == .largePortrait {
-            return max(0, columnMaxWidth - 40)
-        }
-        return max(0, inner - 32)
+        return max(0, panelWidth - panelPaddingHorizontal * 2)
     }
 }
 

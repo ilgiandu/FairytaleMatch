@@ -80,7 +80,7 @@ struct DailyStampCardView: View {
                     milestonesCard(metrics: metrics)
                 }
                 .padding(.horizontal, metrics.contentPadding)
-                .padding(.bottom, metrics.family == .compactLandscape ? 12 : 20)
+                .padding(.bottom, metrics.scrollBottomInset + 8)
             }
         }
     }
@@ -88,16 +88,20 @@ struct DailyStampCardView: View {
     private func largePortraitBody(metrics: DailyPoseMetrics) -> some View {
         VStack(spacing: 0) {
             header(metrics: metrics)
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 18) {
-                    progressLabel
-                    gemGrid(metrics: metrics)
-                    milestonesCard(metrics: metrics)
+            GeometryReader { inner in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 22) {
+                        progressLabel
+                        gemGrid(metrics: metrics)
+                        Spacer(minLength: 18)
+                        milestonesCard(metrics: metrics)
+                    }
+                    .frame(maxWidth: metrics.columnMaxWidth)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: inner.size.height, alignment: .top)
+                    .padding(.horizontal, metrics.contentPadding)
+                    .padding(.bottom, 20)
                 }
-                .frame(maxWidth: metrics.columnMaxWidth)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, metrics.contentPadding)
-                .padding(.bottom, 28)
             }
         }
     }
@@ -111,11 +115,13 @@ struct DailyStampCardView: View {
                         progressLabel
                         gemGrid(metrics: metrics)
                     }
+                    .padding(.bottom, metrics.scrollBottomInset)
                 }
                 .frame(maxWidth: .infinity, alignment: .top)
 
                 ScrollView(showsIndicators: false) {
                     milestonesCard(metrics: metrics)
+                        .padding(.bottom, metrics.scrollBottomInset)
                 }
                 .frame(maxWidth: .infinity, alignment: .top)
             }
@@ -134,7 +140,7 @@ struct DailyStampCardView: View {
                         gemGrid(metrics: metrics)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, metrics.scrollBottomInset)
                 }
             }
         } second: {
@@ -142,7 +148,7 @@ struct DailyStampCardView: View {
                 milestonesCard(metrics: metrics)
                     .padding(.horizontal, 16)
                     .padding(.top, fold.axis == .vertical ? 18 : 8)
-                    .padding(.bottom, 16)
+                    .padding(.bottom, metrics.scrollBottomInset + 8)
             }
         }
     }
@@ -198,12 +204,14 @@ struct DailyStampCardView: View {
             repeating: GridItem(.flexible(), spacing: spacing),
             count: metrics.collectionColumns
         )
-        return StorybookPanel(compact: metrics.compactChrome) {
-            LazyVGrid(columns: columns, spacing: spacing + 4) {
+        return StorybookPanel(compact: metrics.compactChrome, contentInsets: metrics.panelInsets) {
+            LazyVGrid(columns: columns, spacing: spacing + 6) {
                 ForEach(DailyStreakGem.allCases) { gem in
                     gemCell(gem, metrics: metrics)
                 }
             }
+            .padding(.top, 2)
+            .padding(.bottom, 2)
         }
     }
 
@@ -212,7 +220,7 @@ struct DailyStampCardView: View {
         let isMilestone = LevelProgressStore.dailyStampMilestones[gem.rawValue] != nil
         let isNewest = celebration != nil && gem.rawValue == celebration?.stampCount && filled
         let side = metrics.collectionCellSide
-        let sealSize = min(22, max(14, side * 0.28))
+        let bookmarkSize = metrics.prizeBookmark
 
         return VStack(spacing: 6) {
             ZStack(alignment: .topTrailing) {
@@ -238,9 +246,9 @@ struct DailyStampCardView: View {
                 if isMilestone {
                     StorybookIcon(
                         name: filled ? StorybookIconAsset.sealCheck : StorybookIconAsset.stars,
-                        size: sealSize
+                        size: filled ? metrics.prizeSeal : bookmarkSize
                     )
-                    .offset(x: 4, y: -4)
+                    .offset(x: 5, y: -5)
                 }
             }
             .frame(width: side, height: side)
@@ -260,11 +268,12 @@ struct DailyStampCardView: View {
     }
 
     private func milestonesCard(metrics: DailyPoseMetrics) -> some View {
-        StorybookPanel(compact: metrics.compactChrome) {
+        StorybookPanel(compact: metrics.compactChrome, contentInsets: metrics.panelInsets) {
             VStack(alignment: .leading, spacing: 12) {
                 Text(L10n.tr("daily.stamp.rewards_title"))
                     .font(.system(size: 13, weight: .bold, design: .serif))
                     .foregroundStyle(.white.opacity(0.55))
+                    .fixedSize(horizontal: false, vertical: true)
 
                 milestoneRow(slot: 3, text: L10n.tr("daily.stamp.reward_3"), metrics: metrics)
                 milestoneRow(slot: 5, text: L10n.tr("daily.stamp.reward_5"), metrics: metrics)
@@ -288,7 +297,7 @@ struct DailyStampCardView: View {
                 Image(gem.assetName)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 28, height: 28)
+                    .frame(width: 32, height: 32)
                     .opacity(reached ? 1 : 0.35)
             }
             Text(L10n.trf("daily.stamp.day_label", slot))
@@ -303,7 +312,7 @@ struct DailyStampCardView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if reached {
-                StorybookIcon(name: StorybookIconAsset.sealCheck, size: metrics.compactChrome ? 20 : 22)
+                StorybookIcon(name: StorybookIconAsset.sealCheck, size: metrics.prizeSeal)
             }
         }
     }

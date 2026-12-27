@@ -55,10 +55,10 @@ struct DailyChallengeView: View {
                     detailsCard(metrics: metrics)
                 }
                 .padding(.horizontal, metrics.contentPadding)
-                .padding(.bottom, 8)
+                .padding(.bottom, metrics.scrollBottomInset)
             }
 
-            playButton
+            playButton(metrics: metrics)
                 .padding(.horizontal, metrics.contentPadding)
                 .padding(.top, 6)
                 .padding(.bottom, metrics.family == .compactLandscape ? 8 : 10)
@@ -72,17 +72,21 @@ struct DailyChallengeView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 12)
 
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: metrics.stackSpacing) {
-                    heroCard(metrics: metrics)
-                    stampCard(metrics: metrics)
-                    detailsCard(metrics: metrics)
-                    playButton
+            GeometryReader { inner in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: metrics.stackSpacing) {
+                        heroCard(metrics: metrics)
+                        stampCard(metrics: metrics)
+                        detailsCard(metrics: metrics)
+                        Spacer(minLength: metrics.stackSpacing)
+                        playButton(metrics: metrics)
+                    }
+                    .frame(maxWidth: metrics.columnMaxWidth)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: inner.size.height, alignment: .top)
+                    .padding(.horizontal, metrics.contentPadding)
+                    .padding(.bottom, 20)
                 }
-                .frame(maxWidth: metrics.columnMaxWidth)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, metrics.contentPadding)
-                .padding(.bottom, 28)
             }
         }
     }
@@ -100,14 +104,16 @@ struct DailyChallengeView: View {
                         heroCard(metrics: metrics)
                         stampCard(metrics: metrics)
                     }
+                    .padding(.bottom, metrics.scrollBottomInset)
                 }
                 .frame(maxWidth: .infinity, alignment: .top)
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: metrics.stackSpacing) {
                         detailsCard(metrics: metrics)
-                        playButton
+                        playButton(metrics: metrics)
                     }
+                    .padding(.bottom, metrics.scrollBottomInset)
                 }
                 .frame(maxWidth: .infinity, alignment: .top)
             }
@@ -129,13 +135,13 @@ struct DailyChallengeView: View {
                         stampCard(metrics: metrics)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, metrics.scrollBottomInset)
                 }
             }
         } second: {
             VStack(spacing: 12) {
                 detailsCard(metrics: metrics)
-                playButton
+                playButton(metrics: metrics)
                 Spacer(minLength: 0)
             }
             .padding(.top, fold.axis == .vertical ? 16 : 8)
@@ -166,7 +172,7 @@ struct DailyChallengeView: View {
     }
 
     private func heroCard(metrics: DailyPoseMetrics) -> some View {
-        StorybookPanel(compact: metrics.compactChrome) {
+        StorybookPanel(compact: metrics.compactChrome, contentInsets: metrics.panelInsets) {
             HStack(alignment: .top, spacing: metrics.compactChrome ? 12 : 16) {
                 Image(heroGem.assetName)
                     .resizable()
@@ -185,7 +191,7 @@ struct DailyChallengeView: View {
 
                         if isCleared {
                             HStack(spacing: 5) {
-                                StorybookIcon(name: StorybookIconAsset.sealCheck, size: 18)
+                                StorybookIcon(name: StorybookIconAsset.sealCheck, size: metrics.prizeSeal)
                                 Text(L10n.tr("daily.completed"))
                                     .font(.system(size: 12, weight: .bold, design: .serif))
                                     .foregroundStyle(Color(red: 1.0, green: 0.86, blue: 0.45))
@@ -227,8 +233,8 @@ struct DailyChallengeView: View {
         return Button {
             onOpenStamps?()
         } label: {
-            StorybookPanel(compact: metrics.compactChrome) {
-                VStack(alignment: .leading, spacing: metrics.compactChrome ? 8 : 12) {
+            StorybookPanel(compact: metrics.compactChrome, contentInsets: metrics.panelInsets) {
+                VStack(alignment: .leading, spacing: metrics.compactChrome ? 10 : 14) {
                     HStack(spacing: metrics.compactChrome ? 12 : 16) {
                         stampPreview(gem: previewGem, metrics: metrics)
 
@@ -246,19 +252,12 @@ struct DailyChallengeView: View {
 
                         Spacer(minLength: 0)
 
-                        DailyChevronIcon(size: 22, mirrored: true)
+                        DailyChevronIcon(size: 28, mirrored: true)
                     }
 
-                    HStack(spacing: metrics.family == .largePortrait ? 6 : 4) {
-                        ForEach(DailyStreakGem.allCases) { gem in
-                            Image(gem.assetName)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(height: metrics.collectionPreviewGem)
-                                .opacity(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.22)
-                                .saturation(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.2)
-                        }
-                    }
+                    collectionPreview(metrics: metrics)
+                        .padding(.top, 4)
+                        .padding(.bottom, 6)
                 }
             }
         }
@@ -266,8 +265,8 @@ struct DailyChallengeView: View {
     }
 
     private func detailsCard(metrics: DailyPoseMetrics) -> some View {
-        StorybookPanel(compact: metrics.compactChrome) {
-            VStack(alignment: .leading, spacing: metrics.compactChrome ? 10 : 14) {
+        StorybookPanel(compact: metrics.compactChrome, contentInsets: metrics.panelInsets) {
+            VStack(alignment: .leading, spacing: metrics.compactChrome ? 12 : 16) {
                 detailRow(
                     icon: StorybookIconAsset.dailyFlag,
                     title: L10n.tr("daily.objective"),
@@ -290,8 +289,35 @@ struct DailyChallengeView: View {
         }
     }
 
+    @ViewBuilder
+    private func collectionPreview(metrics: DailyPoseMetrics) -> some View {
+        let gems = Array(DailyStreakGem.allCases)
+        if metrics.family == .compactPortrait {
+            VStack(spacing: 8) {
+                previewGemRow(Array(gems.prefix(5)), metrics: metrics)
+                previewGemRow(Array(gems.suffix(5)), metrics: metrics)
+            }
+        } else {
+            previewGemRow(gems, metrics: metrics)
+        }
+    }
+
+    private func previewGemRow(_ gems: [DailyStreakGem], metrics: DailyPoseMetrics) -> some View {
+        HStack(spacing: metrics.family == .largePortrait ? 8 : 6) {
+            ForEach(gems) { gem in
+                Image(gem.assetName)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: metrics.collectionPreviewGem, height: metrics.collectionPreviewGem)
+                    .opacity(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.22)
+                    .saturation(gem.rawValue <= progress.displayedDailyStampCount ? 1 : 0.2)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     private func stampPreview(gem: DailyStreakGem, metrics: DailyPoseMetrics) -> some View {
-        let side: CGFloat = metrics.compactChrome ? 46 : (metrics.family == .largePortrait ? 72 : 58)
+        let side: CGFloat = metrics.compactChrome ? 52 : (metrics.family == .largePortrait ? 88 : 64)
         return ZStack {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color(red: 0.08, green: 0.11, blue: 0.24))
@@ -310,7 +336,7 @@ struct DailyChallengeView: View {
 
     private func detailRow(icon: String, title: String, value: String, metrics: DailyPoseMetrics) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            StorybookIcon(name: icon, size: metrics.compactChrome ? 26 : 32)
+            StorybookIcon(name: icon, size: metrics.detailIcon)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
@@ -327,7 +353,7 @@ struct DailyChallengeView: View {
         }
     }
 
-    private var playButton: some View {
+    private func playButton(metrics: DailyPoseMetrics) -> some View {
         StorybookPrimaryButton {
             progress.refreshLives()
             guard progress.canPlay else {
@@ -339,7 +365,7 @@ struct DailyChallengeView: View {
             HStack(spacing: 10) {
                 StorybookIcon(
                     name: isCleared ? StorybookIconAsset.restart : StorybookIconAsset.play,
-                    size: 28
+                    size: metrics.playButtonIcon
                 )
                 Text(isCleared ? L10n.tr("daily.replay") : L10n.tr("daily.play"))
                     .fixedSize(horizontal: false, vertical: true)
