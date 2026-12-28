@@ -53,6 +53,9 @@ final class DailyLayoutTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(metrics.playButtonIcon, DailyLayout.playButtonIconFloor, name)
             XCTAssertGreaterThanOrEqual(metrics.prizeSeal, DailyLayout.prizeSealFloor, name)
             XCTAssertGreaterThanOrEqual(metrics.prizeBookmark, DailyLayout.prizeBookmarkFloor, name)
+            XCTAssertGreaterThanOrEqual(metrics.popupHero, DailyLayout.popupHeroFloor, name)
+            XCTAssertLessThanOrEqual(metrics.popupMaxWidth, canvas.width, name)
+            XCTAssertGreaterThan(metrics.popupMaxWidth, metrics.panelPaddingHorizontal * 2, name)
             XCTAssertGreaterThanOrEqual(metrics.panelPaddingHorizontal, DailyLayout.panelPaddingHorizontalFloor, name)
             XCTAssertGreaterThanOrEqual(metrics.panelPaddingVertical, DailyLayout.panelPaddingVerticalFloor, name)
             XCTAssertGreaterThanOrEqual(
@@ -113,6 +116,52 @@ final class DailyLayoutTests: XCTestCase {
         XCTAssertEqual(DailyLayout.panelPaddingVertical(family: .largePortrait), 44)
         XCTAssertEqual(DailyLayout.collectionPreviewGem(family: .compactPortrait), 26)
         XCTAssertEqual(DailyLayout.collectionPreviewGem(family: .compactLandscape), 26)
+        XCTAssertGreaterThanOrEqual(DailyLayout.popupHeroFloor, 72)
+        XCTAssertEqual(DailyLayout.popupHero(family: .compactPortrait), 80)
+        XCTAssertEqual(DailyLayout.popupHero(family: .largePortrait), 96)
+        XCTAssertEqual(DailyLayout.popupMaxWidthCap, 420)
+    }
+
+    func testCelebrationPopupKeepsDailyPanelPaddingOnDeclaredPoses() {
+        let poses: [(String, CGSize)] = [
+            ("classicPortrait", CGSize(width: 402, height: 778)),
+            ("duoClosed", CGSize(width: 382, height: 644)),
+            ("duoOpenPortrait", CGSize(width: 669, height: 835)),
+            ("iPadPortrait", CGSize(width: 834, height: 1194)),
+            ("classicLandscape", CGSize(width: 778, height: 402)),
+            ("duoOpenLandscape", CGSize(width: 951, height: 553)),
+            ("iPadLandscape", CGSize(width: 1194, height: 834))
+        ]
+
+        for (name, canvas) in poses {
+            let metrics = DailyLayout.metrics(for: canvas)
+            XCTAssertEqual(
+                metrics.panelPaddingHorizontal,
+                DailyLayout.panelPaddingHorizontal(family: metrics.family),
+                name
+            )
+            XCTAssertEqual(
+                metrics.panelPaddingVertical,
+                DailyLayout.panelPaddingVertical(family: metrics.family),
+                name
+            )
+            XCTAssertEqual(
+                metrics.popupHero,
+                DailyLayout.popupHero(family: metrics.family),
+                name
+            )
+            XCTAssertEqual(
+                metrics.popupMaxWidth,
+                DailyLayout.popupMaxWidth(
+                    family: metrics.family,
+                    canvas: canvas,
+                    padding: metrics.contentPadding
+                ),
+                name
+            )
+            let inner = metrics.popupMaxWidth - metrics.panelPaddingHorizontal * 2
+            XCTAssertGreaterThan(inner, metrics.popupHero, name)
+        }
     }
 
     func testCompactPortraitKeepsCollectionCellsReachableAfterPanelInsets() {
@@ -150,7 +199,36 @@ final class DailyLayoutTests: XCTestCase {
             XCTAssertFalse(source.contains(".green"), file)
             XCTAssertFalse(source.contains("fill(.yellow)"), file)
             XCTAssertFalse(source.contains("Image(systemName"), file)
+            XCTAssertFalse(source.contains(".alert("), file)
+            XCTAssertFalse(source.contains("UIAlertController"), file)
+            XCTAssertFalse(source.contains("Alert("), file)
         }
+    }
+
+    func testCelebrationPopupUsesStorybookChromeAndExistingCopy() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("GemMatch")
+        let source = try String(
+            contentsOf: root.appendingPathComponent("DailyStampCardView.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(source.contains("DailyCelebrationPopup"))
+        XCTAssertTrue(source.contains("StorybookPanel"))
+        XCTAssertTrue(source.contains("StorybookPrimaryButton"))
+        XCTAssertTrue(source.contains("DuoOverlayHost"))
+        XCTAssertTrue(source.contains("StorybookIconAsset.sealCheck"))
+        XCTAssertTrue(source.contains("metrics.panelInsets"))
+        XCTAssertTrue(source.contains("daily.stamp.continue"))
+        XCTAssertTrue(source.contains("daily.stamp.ok"))
+        XCTAssertTrue(source.contains("daily.stamp.tomorrow_title"))
+        XCTAssertTrue(source.contains("daily.stamp.tomorrow_body"))
+        XCTAssertTrue(source.contains("daily.stamp.reward_title"))
+        XCTAssertTrue(source.contains("daily.stamp.reward_body"))
+        XCTAssertTrue(source.contains("daily.stamp.perfect_title"))
+        XCTAssertTrue(source.contains("daily.stamp.perfect_body"))
+        XCTAssertFalse(source.contains(".alert("))
     }
 
     func testDailyCopyStaysOnTheExistingLocalizedKeys() {
@@ -164,6 +242,11 @@ final class DailyLayoutTests: XCTestCase {
         XCTAssertEqual(L10n.tr("daily.replay"), "Rigioca")
         XCTAssertEqual(L10n.tr("daily.stamp.title"), "Collezione gemme")
         XCTAssertEqual(L10n.tr("daily.details_section"), "La prova di oggi")
+        XCTAssertEqual(L10n.tr("daily.stamp.reward_title"), "Premio sbloccato!")
+        XCTAssertEqual(L10n.tr("daily.stamp.perfect_title"), "Settimana di cristallo!")
+        XCTAssertEqual(L10n.tr("daily.stamp.tomorrow_title"), "A domani")
+        XCTAssertEqual(L10n.tr("daily.stamp.continue"), "Continua")
+        XCTAssertEqual(L10n.tr("daily.stamp.ok"), "Ok")
 
         L10n.languageCode = "en"
         XCTAssertEqual(L10n.tr("daily.title"), "Daily")
@@ -171,5 +254,10 @@ final class DailyLayoutTests: XCTestCase {
         XCTAssertEqual(L10n.tr("daily.play"), "Play")
         XCTAssertEqual(L10n.tr("daily.replay"), "Play again")
         XCTAssertEqual(L10n.tr("daily.stamp.title"), "Gem collection")
+        XCTAssertEqual(L10n.tr("daily.stamp.reward_title"), "Reward unlocked!")
+        XCTAssertEqual(L10n.tr("daily.stamp.perfect_title"), "Crystal week!")
+        XCTAssertEqual(L10n.tr("daily.stamp.tomorrow_title"), "See you tomorrow")
+        XCTAssertEqual(L10n.tr("daily.stamp.continue"), "Continue")
+        XCTAssertEqual(L10n.tr("daily.stamp.ok"), "OK")
     }
 }
