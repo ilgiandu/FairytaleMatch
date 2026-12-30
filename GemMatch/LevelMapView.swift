@@ -8,19 +8,30 @@ struct LevelMapView: View {
     var onNoLives: (() -> Void)? = nil
     let onPlay: (LevelDefinition) -> Void
 
-    private let nodeStep: CGFloat = 112
-
     var body: some View {
+        GeometryReader { geo in
+            let canvas = DuoCanvas.resolve(in: geo)
+            let screen = LevelLayout.metrics(for: canvas.size)
+            let metrics = canvas.fold == nil ? screen : LevelLayout.fitted(screen, to: canvas.size)
+
+            poseBody(metrics: metrics)
+                .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+
+    private func poseBody(metrics: LevelPoseMetrics) -> some View {
         VStack(spacing: 0) {
-            header
-                .padding(.horizontal, 20)
+            header(metrics: metrics)
+                .padding(.leading, metrics.headerPaddingLeading)
+                .padding(.trailing, metrics.headerPaddingTrailing)
                 .padding(.top, 8)
                 .padding(.bottom, 8)
 
             ScrollViewReader { proxy in
                 ScrollView {
-                    pathContent
-                        .padding(.horizontal, 12)
+                    pathContent(metrics: metrics)
+                        .padding(.leading, metrics.pathPaddingLeading)
+                        .padding(.trailing, metrics.pathPaddingTrailing)
                         .padding(.bottom, 40)
                         .padding(.top, 8)
                 }
@@ -31,34 +42,40 @@ struct LevelMapView: View {
         }
     }
 
-    private var header: some View {
+    private func header(metrics: LevelPoseMetrics) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            MapGlassHeaderButton(systemImage: "chevron.left", action: onBack)
-                .accessibilityLabel(L10n.tr("a11y.back_chapters"))
+            Button(action: onBack) {
+                LevelChevronIcon(size: metrics.chevron)
+                    .frame(width: 44, height: 44)
+                    .background(LevelChrome.night, in: Circle())
+                    .overlay {
+                        Circle().strokeBorder(LevelChrome.gold, lineWidth: LevelChrome.frameWidth)
+                    }
+            }
+            .buttonStyle(PressedButtonStyle())
+            .accessibilityLabel(L10n.tr("a11y.back_chapters"))
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(chapter.title)
-                    .font(.system(size: 24, weight: .black, design: .serif))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.5), radius: 6, y: 2)
+                    .font(.system(size: metrics.headerTitleSize, weight: .black, design: .serif))
+                    .foregroundStyle(LevelChrome.ivory)
+                    .shadow(color: .black.opacity(0.72), radius: 5, y: 1)
+                    .shadow(color: .black.opacity(0.45), radius: 10, y: 2)
                     .lineLimit(2)
 
                 HStack(spacing: 8) {
                     Text(L10n.trf("level.cap_label", chapter.id))
-                        .font(.system(size: 12, weight: .semibold, design: .serif))
-                        .foregroundStyle(.white.opacity(0.75))
+                        .font(.system(size: metrics.capLabelSize, weight: .semibold, design: .serif))
+                        .foregroundStyle(LevelChrome.ivory)
                         .monospacedDigit()
+                        .shadow(color: .black.opacity(0.72), radius: 4, y: 1)
+                        .shadow(color: .black.opacity(0.4), radius: 8, y: 2)
 
-                    HStack(spacing: 4) {
-                        StorybookIcon(name: StorybookIconAsset.stars, size: StorybookIconMetrics.stars)
-                        Text("\(progress.stars(forChapter: chapter.id))/\(progress.maxStars(forChapter: chapter.id))")
-                            .font(.system(size: 12, weight: .bold, design: .serif))
-                            .foregroundStyle(.white)
-                            .monospacedDigit()
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.black.opacity(0.4), in: Capsule())
+                    LevelStarsPill(
+                        text: "\(progress.stars(forChapter: chapter.id))/\(progress.maxStars(forChapter: chapter.id))",
+                        iconSize: metrics.starsHeader,
+                        fontSize: 12
+                    )
                 }
             }
 
@@ -67,27 +84,35 @@ struct LevelMapView: View {
             VStack(spacing: 8) {
                 LivesBadge(progress: progress, compact: true)
                 if let onShowStory {
-                    MapGlassHeaderButton(systemImage: "book.fill", action: onShowStory)
-                        .accessibilityLabel(L10n.tr("a11y.reread_story"))
+                    Button(action: onShowStory) {
+                        StorybookIcon(name: LevelIconAsset.story, size: metrics.storyIcon)
+                            .frame(width: 44, height: 44)
+                            .background(LevelChrome.night, in: Circle())
+                            .overlay {
+                                Circle().strokeBorder(LevelChrome.gold, lineWidth: LevelChrome.frameWidth)
+                            }
+                    }
+                    .buttonStyle(PressedButtonStyle())
+                    .accessibilityLabel(L10n.tr("a11y.reread_story"))
                 }
             }
         }
     }
 
-    private var pathContent: some View {
+    private func pathContent(metrics: LevelPoseMetrics) -> some View {
         let levels = chapter.levels
         return GeometryReader { geo in
-            let amplitude = min(104, geo.size.width * 0.28)
+            let amplitude = LevelLayout.amplitude(forPathWidth: geo.size.width)
             let points = ChapterMapView.trailPoints(
                 count: levels.count,
                 width: geo.size.width,
                 amplitude: amplitude,
-                step: nodeStep
+                step: metrics.nodeStep
             )
 
             ZStack(alignment: .top) {
-                MapTrailStroke(points: points, lineWidth: 9, style: .forAdventure(chapter.adventureId))
-                MapTrailBeads(points: points, size: 16, adventureID: chapter.adventureId)
+                LevelGoldTrail(points: points, lineWidth: metrics.trailLineWidth)
+                MapTrailBeads(points: points, size: metrics.trailBeads, adventureID: chapter.adventureId)
 
                 // Top = last level, bottom = level 1 (climb upward).
                 VStack(spacing: 0) {
@@ -98,7 +123,8 @@ struct LevelMapView: View {
                             isUnlocked: progress.isUnlocked(level.id, adventureID: chapter.adventureId),
                             isCleared: progress.isCleared(level.id, adventureID: chapter.adventureId),
                             stars: progress.stars(for: level.id),
-                            isCurrent: isCurrent
+                            isCurrent: isCurrent,
+                            metrics: metrics
                         ) {
                             guard progress.isUnlocked(level.id, adventureID: chapter.adventureId) else { return }
                             progress.refreshLives()
@@ -109,14 +135,14 @@ struct LevelMapView: View {
                             }
                         }
                         .offset(x: PathMapGeometry.xOffset(index: index, amplitude: amplitude))
-                        .frame(height: nodeStep)
+                        .frame(height: metrics.nodeStep)
                         .id(Self.nodeID(level.id))
                     }
                 }
                 .frame(maxWidth: .infinity)
             }
         }
-        .frame(height: CGFloat(chapter.levels.count) * nodeStep)
+        .frame(height: CGFloat(chapter.levels.count) * metrics.nodeStep)
     }
 
     private func isCurrentLevel(index: Int, levels: [LevelDefinition]) -> Bool {
@@ -141,12 +167,124 @@ struct LevelMapView: View {
     private static func nodeID(_ levelID: Int) -> String { "level-node-\(levelID)" }
 }
 
+/// Same quadratic zigzag as the previous trail, drawn as a discreet gold path.
+private struct LevelGoldTrail: View {
+    let points: [CGPoint]
+    var lineWidth: CGFloat
+
+    var body: some View {
+        trailPath
+            .stroke(
+                LevelChrome.gold.opacity(0.78),
+                style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
+            )
+            .shadow(color: LevelChrome.gold.opacity(0.28), radius: 3, y: 1)
+    }
+
+    private var trailPath: Path {
+        Path { path in
+            guard points.count > 1 else { return }
+            path.move(to: points[0])
+            for i in 0..<(points.count - 1) {
+                let a = points[i]
+                let b = points[i + 1]
+                let control = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+                path.addQuadCurve(to: b, control: control)
+            }
+        }
+    }
+}
+
+private struct LevelChevronIcon: View {
+    var size: CGFloat
+
+    var body: some View {
+        StorybookIcon(name: StorybookIconAsset.chevron, size: size)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct LevelStarsPill: View {
+    var text: String
+    var iconSize: CGFloat
+    var fontSize: CGFloat
+
+    var body: some View {
+        HStack(spacing: 5) {
+            StorybookIcon(name: StorybookIconAsset.stars, size: iconSize)
+            Text(text)
+                .font(.system(size: fontSize, weight: .bold, design: .serif))
+                .foregroundStyle(LevelChrome.ivory)
+                .monospacedDigit()
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(LevelChrome.night, in: Capsule())
+        .overlay {
+            Capsule().strokeBorder(LevelChrome.gold, lineWidth: 1.5)
+        }
+    }
+}
+
+/// Five-point star drawn in chrome gold, filled or hollow.
+private struct LevelStarShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let outer = min(rect.width, rect.height) / 2
+        let inner = outer * 0.42
+        var path = Path()
+        for index in 0..<10 {
+            let angle = Double(index) * .pi / 5 - .pi / 2
+            let radius = index.isMultiple(of: 2) ? outer : inner
+            let point = CGPoint(
+                x: center.x + CGFloat(cos(angle)) * radius,
+                y: center.y + CGFloat(sin(angle)) * radius
+            )
+            if index == 0 {
+                path.move(to: point)
+            } else {
+                path.addLine(to: point)
+            }
+        }
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct LevelNodeStars: View {
+    let filled: Int
+    var total: Int = 3
+    var size: CGFloat
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(1...total, id: \.self) { index in
+                star(filled: index <= filled)
+            }
+        }
+        .accessibilityLabel("\(filled) su \(total) stelle")
+    }
+
+    private func star(filled: Bool) -> some View {
+        LevelStarShape()
+            .fill(filled ? LevelChrome.gold : LevelChrome.night.opacity(0.55))
+            .overlay {
+                LevelStarShape()
+                    .stroke(LevelChrome.gold.opacity(filled ? 0.95 : 0.78), lineWidth: filled ? 0.6 : 1.1)
+            }
+            .frame(width: size, height: size)
+            .shadow(color: .black.opacity(filled ? 0.45 : 0.55), radius: 1.5, y: 1)
+            .opacity(filled ? 1 : 0.88)
+    }
+}
+
 private struct LevelPathNode: View {
     let level: LevelDefinition
     let isUnlocked: Bool
     let isCleared: Bool
     let stars: Int
     let isCurrent: Bool
+    var metrics: LevelPoseMetrics
     let action: () -> Void
 
     @State private var pulse = false
@@ -160,7 +298,8 @@ private struct LevelPathNode: View {
                             .fill(
                                 RadialGradient(
                                     colors: [
-                                        MapTrailStyle.forAdventure(level.adventureId).accent.opacity(0.45),
+                                        LevelChrome.ivory.opacity(0.5),
+                                        LevelChrome.gold.opacity(0.22),
                                         .clear
                                     ],
                                     center: .center,
@@ -176,40 +315,37 @@ private struct LevelPathNode: View {
                     Image(MapArt.levelPlate(adventureID: level.adventureId))
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 78, height: 78)
+                        .frame(width: LevelLayout.plateSide, height: LevelLayout.plateSide)
                         .clipShape(Circle())
                         .overlay {
                             Circle()
-                                .stroke(rimColor, lineWidth: isCurrent ? 3 : 1.5)
+                                .stroke(rimColor, lineWidth: isCurrent ? 3 : (isCleared ? 2.5 : 1.5))
                         }
                         .shadow(
                             color: isUnlocked
-                                ? MapTrailStyle.forAdventure(level.adventureId).accent.opacity(isCurrent ? 0.5 : 0.25)
+                                ? LevelChrome.gold.opacity(isCurrent ? 0.35 : (isCleared ? 0.55 : 0.22))
                                 : .clear,
-                            radius: isCurrent ? 14 : 8,
+                            radius: isCurrent ? 14 : (isCleared ? 10 : 8),
                             y: 4
                         )
                         .saturation(plateSaturation)
                         .brightness(isUnlocked ? 0 : -0.22)
-                        .colorMultiply(clearedTint)
 
                     if isUnlocked {
                         Text("\(level.indexInChapter)")
                             .font(.system(size: 24, weight: .black, design: .serif))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(LevelChrome.ivory)
                             .monospacedDigit()
                             .shadow(color: .black.opacity(0.65), radius: 2, y: 1)
                     } else {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.7))
-                            .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
+                        StorybookIcon(name: LevelIconAsset.lock, size: metrics.nodeLock)
+                            .shadow(color: .black.opacity(0.6), radius: 4, y: 2)
                     }
                 }
                 .frame(height: 84)
 
                 if isUnlocked {
-                    StarsView(filled: stars, size: 11, spacing: 2)
+                    LevelNodeStars(filled: stars, size: metrics.nodeStar)
                 }
             }
         }
@@ -226,10 +362,10 @@ private struct LevelPathNode: View {
     }
 
     private var rimColor: Color {
-        if isCurrent { return .white.opacity(0.9) }
-        if isCleared { return Color.green.opacity(0.65) }
-        if isUnlocked { return Color.white.opacity(0.28) }
-        return Color.white.opacity(0.1)
+        if isCurrent { return LevelChrome.ivory.opacity(0.9) }
+        if isCleared { return LevelChrome.gold.opacity(0.92) }
+        if isUnlocked { return LevelChrome.ivory.opacity(0.28) }
+        return LevelChrome.ivory.opacity(0.1)
     }
 
     private var plateSaturation: Double {
@@ -237,9 +373,4 @@ private struct LevelPathNode: View {
         if isCleared { return 0.95 }
         return 1
     }
-
-    private var clearedTint: Color {
-        isCleared ? Color(red: 0.82, green: 1.0, blue: 0.88) : .white
-    }
 }
-
