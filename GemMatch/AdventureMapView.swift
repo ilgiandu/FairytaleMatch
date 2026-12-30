@@ -9,112 +9,144 @@ struct AdventureMapView: View {
     var body: some View {
         GeometryReader { geo in
             let canvas = DuoCanvas.resolve(in: geo)
-            let columns = canvas.isRegularWidth
-                ? [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
-                : [GridItem(.flexible())]
+            let metrics = AdventureLayout.metrics(for: canvas.size)
+            let placement = AdventureLayout.placement(
+                for: canvas.size,
+                verticalHinge: canvas.fold?.axis == .vertical,
+                horizontalHinge: canvas.fold?.axis == .horizontal
+            )
 
             Group {
-                if let fold = canvas.fold {
-                    foldBody(fold: fold)
+                if let fold = canvas.fold, placement == .hingePanes {
+                    foldBody(fold: fold, screen: metrics)
                 } else {
-                    VStack(spacing: 0) {
-                        header
-                            .padding(.leading, canvas.isRegularWidth ? 28 : 20)
-                            .padding(.trailing, canvas.isRegularWidth ? 36 : 20)
-                            .padding(.top, 8)
-                            .padding(.bottom, 12)
-
-                        ScrollView {
-                            adventureStack(columns: columns)
-                                .padding(.horizontal, canvas.isRegularWidth ? 28 : 20)
-                                .padding(.bottom, 28)
-                        }
-                    }
+                    poseBody(metrics: metrics)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
     }
 
-    private func foldBody(fold: DuoFoldPanes) -> some View {
+    private func poseBody(metrics: AdventurePoseMetrics) -> some View {
+        VStack(spacing: 0) {
+            header(metrics: metrics)
+                .frame(maxWidth: metrics.columnMaxWidth)
+                .frame(maxWidth: .infinity)
+                .padding(.leading, metrics.contentPaddingLeading)
+                .padding(.trailing, metrics.contentPaddingTrailing)
+                .padding(.top, metrics.compactChrome ? 8 : 12)
+                .padding(.bottom, metrics.compactChrome ? 10 : 14)
+
+            ScrollView(showsIndicators: false) {
+                adventureStack(metrics: metrics)
+                    .frame(maxWidth: metrics.columnMaxWidth, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                    .padding(.leading, metrics.contentPaddingLeading)
+                    .padding(.trailing, metrics.contentPaddingTrailing)
+                    .padding(.bottom, metrics.scrollBottomInset)
+            }
+        }
+    }
+
+    private func foldBody(fold: DuoFoldPanes, screen: AdventurePoseMetrics) -> some View {
         let playable = AdventureCatalog.all.filter { progress.isAdventurePlayable($0) }
         let locked = AdventureCatalog.all.filter { !progress.isAdventurePlayable($0) }
         return DuoPaneSplit(fold: fold) {
+            let metrics = AdventureLayout.fitted(screen, to: fold.first.size)
             VStack(spacing: 0) {
-                header
-                    .padding(.horizontal, 16)
+                header(metrics: metrics)
+                    .padding(.horizontal, metrics.contentPaddingLeading)
                     .padding(.top, 8)
                     .padding(.bottom, 10)
-                ScrollView {
-                    VStack(spacing: 14) {
-                        LibraryEntryCard(action: onOpenLibrary)
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: metrics.stackSpacing) {
+                        LibraryEntryCard(metrics: metrics, action: onOpenLibrary)
                         ForEach(playable) { adventure in
-                            adventureCard(adventure)
+                            adventureCard(adventure, metrics: metrics)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, metrics.contentPaddingLeading)
                     .padding(.bottom, 16)
                 }
             }
         } second: {
-            ScrollView {
-                VStack(spacing: 14) {
+            let metrics = AdventureLayout.fitted(screen, to: fold.second.size)
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: metrics.stackSpacing) {
                     ForEach(locked) { adventure in
-                        adventureCard(adventure)
+                        adventureCard(adventure, metrics: metrics)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, metrics.contentPaddingLeading)
                 .padding(.top, fold.axis == .vertical ? 18 : 12)
                 .padding(.bottom, 16)
             }
         }
     }
 
-    private func adventureStack(columns: [GridItem]) -> some View {
-        VStack(spacing: 18) {
-            LibraryEntryCard(action: onOpenLibrary)
+    private func adventureStack(metrics: AdventurePoseMetrics) -> some View {
+        VStack(spacing: metrics.stackSpacing) {
+            LibraryEntryCard(metrics: metrics, action: onOpenLibrary)
 
-            LazyVGrid(columns: columns, spacing: 16) {
-                ForEach(AdventureCatalog.all) { adventure in
-                    adventureCard(adventure)
+            if metrics.usesTwoColumns {
+                let columns = [
+                    GridItem(.flexible(), spacing: metrics.columnGap),
+                    GridItem(.flexible(), spacing: metrics.columnGap)
+                ]
+                LazyVGrid(columns: columns, spacing: metrics.columnGap) {
+                    ForEach(AdventureCatalog.all) { adventure in
+                        adventureCard(adventure, metrics: metrics)
+                    }
+                }
+            } else {
+                VStack(spacing: metrics.stackSpacing) {
+                    ForEach(AdventureCatalog.all) { adventure in
+                        adventureCard(adventure, metrics: metrics)
+                    }
                 }
             }
         }
     }
 
-    private func adventureCard(_ adventure: AdventureDefinition) -> some View {
+    private func adventureCard(_ adventure: AdventureDefinition, metrics: AdventurePoseMetrics) -> some View {
         AdventurePathCard(
             adventure: adventure,
             isPlayable: progress.isAdventurePlayable(adventure),
             progressLabel: progressLabel(for: adventure),
-            statusText: statusText(for: adventure)
+            statusText: statusText(for: adventure),
+            metrics: metrics
         ) {
             onOpenAdventure(adventure)
         }
     }
 
-    private var header: some View {
+    private func header(metrics: AdventurePoseMetrics) -> some View {
         HStack(alignment: .center, spacing: 12) {
             Button(action: onBack) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(.white)
+                AdventureChevronIcon(size: metrics.chevron, mirrored: false)
                     .frame(width: 44, height: 44)
-                    .background(.black.opacity(0.35), in: Circle())
+                    .background(AdventureChrome.night, in: Circle())
+                    .overlay {
+                        Circle().strokeBorder(AdventureChrome.gold, lineWidth: AdventureChrome.frameWidth)
+                    }
             }
             .buttonStyle(PressedButtonStyle())
             .accessibilityLabel(L10n.tr("a11y.back_menu"))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(L10n.tr("adventures.title"))
-                    .font(.system(size: 30, weight: .black, design: .serif))
-                    .foregroundStyle(.white)
+                    .font(.system(size: metrics.headerTitleSize, weight: .black, design: .serif))
+                    .foregroundStyle(AdventureChrome.ivory)
+                    .shadow(color: .black.opacity(0.55), radius: 4, y: 1)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(L10n.tr("adventures.subtitle"))
                     .font(.system(size: 14, weight: .medium, design: .serif))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(AdventureChrome.ivory.opacity(0.92))
+                    .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            Spacer()
+            Spacer(minLength: 8)
 
             LivesBadge(progress: progress, compact: true)
         }
@@ -142,62 +174,91 @@ struct AdventureMapView: View {
     }
 }
 
+private struct AdventureChevronIcon: View {
+    var size: CGFloat
+    var mirrored: Bool
+
+    var body: some View {
+        StorybookIcon(name: StorybookIconAsset.chevron, size: size)
+            .scaleEffect(x: mirrored ? -1 : 1, y: 1)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct AdventureGoldCardBackground: View {
+    var corner: CGFloat
+    var locked: Bool
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: corner, style: .continuous)
+            .fill(
+                LinearGradient(
+                    colors: locked
+                        ? [AdventureChrome.lockedNight, AdventureChrome.lockedNightDeep]
+                        : [AdventureChrome.night, AdventureChrome.nightDeep],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+    }
+}
+
+private struct AdventureGoldFrame: View {
+    var corner: CGFloat
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: corner, style: .continuous)
+            .strokeBorder(AdventureChrome.gold, lineWidth: AdventureChrome.frameWidth)
+            .overlay {
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .strokeBorder(AdventureChrome.gold.opacity(0.35), lineWidth: 1)
+                    .padding(AdventureChrome.frameWidth)
+            }
+    }
+}
+
 private struct LibraryEntryCard: View {
+    var metrics: AdventurePoseMetrics
     let action: () -> Void
-    private let corner: CGFloat = 24
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 16) {
+            HStack(alignment: .center, spacing: 16) {
                 Image("LibraryBookPrimordial")
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 58, height: 78)
-                    .shadow(color: Color.orange.opacity(0.35), radius: 8, y: 4)
+                    .frame(width: metrics.bookWidth, height: metrics.bookHeight)
+                    .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L10n.tr("library.title"))
                         .font(.system(size: 20, weight: .heavy, design: .serif))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AdventureChrome.ivory)
                         .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     Text(L10n.tr("library.entry.subtitle"))
                         .font(.system(size: 13, weight: .semibold, design: .serif))
-                        .foregroundStyle(.white.opacity(0.78))
+                        .foregroundStyle(AdventureChrome.ivory.opacity(0.92))
                         .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
-                        .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Spacer(minLength: 0)
+                Spacer(minLength: 8)
 
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.5))
+                AdventureChevronIcon(size: metrics.chevron, mirrored: true)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 15)
+            .padding(.horizontal, metrics.cardPaddingHorizontal)
+            .padding(.vertical, metrics.cardPaddingVertical)
             .background {
-                RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .fill(.black.opacity(0.38))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: corner, style: .continuous)
-                            .strokeBorder(
-                                LinearGradient(
-                                    colors: [
-                                        Color(red: 1.0, green: 0.86, blue: 0.45).opacity(0.4),
-                                        Color.white.opacity(0.1)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1
-                            )
-                    }
+                AdventureGoldCardBackground(corner: metrics.cardCorner, locked: false)
             }
-            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-            .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
+            .clipShape(RoundedRectangle(cornerRadius: metrics.cardCorner, style: .continuous))
+            .overlay {
+                AdventureGoldFrame(corner: metrics.cardCorner)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: metrics.cardCorner, style: .continuous))
+            .shadow(color: .black.opacity(0.32), radius: 10, y: 5)
         }
         .buttonStyle(PressedButtonStyle())
         .accessibilityHint(L10n.tr("library.a11y.open_shelf"))
@@ -209,37 +270,33 @@ private struct AdventurePathCard: View {
     let isPlayable: Bool
     let progressLabel: String?
     let statusText: String
+    var metrics: AdventurePoseMetrics
     let action: () -> Void
 
-    private let corner: CGFloat = 24
     private var cardShape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: corner, style: .continuous)
+        RoundedRectangle(cornerRadius: metrics.cardCorner, style: .continuous)
     }
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 16) {
+            HStack(alignment: .center, spacing: 16) {
                 adventureIcon
-                    .frame(width: 84, height: 84)
-                    .clipped()
 
                 VStack(alignment: .leading, spacing: 6) {
                     if adventure.shouldSpoilTitle {
-                        MysteryAdventureTitle(accent: accentColors.first ?? .orange)
+                        MysteryAdventureTitle()
                     } else {
                         Text(adventure.title)
                             .font(.system(size: 20, weight: .heavy, design: .serif))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AdventureChrome.ivory)
                             .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.85)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     Text(statusText)
                         .font(.system(size: 13, weight: .semibold, design: .serif))
-                        .foregroundStyle(isPlayable ? .white.opacity(0.78) : .orange.opacity(0.95))
+                        .foregroundStyle(AdventureChrome.ivory)
                         .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
-                        .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
 
                     if let progressLabel {
@@ -247,41 +304,44 @@ private struct AdventurePathCard: View {
                             StorybookIcon(name: StorybookIconAsset.stars, size: StorybookIconMetrics.stars)
                             Text(progressLabel)
                                 .font(.system(size: 12, weight: .bold, design: .serif))
-                                .foregroundStyle(.white.opacity(0.88))
+                                .foregroundStyle(AdventureChrome.gold)
                                 .monospacedDigit()
                         }
-                        .padding(.horizontal, 9)
+                        .padding(.horizontal, 10)
                         .padding(.vertical, 4)
-                        .background(.black.opacity(0.35), in: Capsule())
+                        .background(AdventureChrome.nightDeep, in: Capsule())
+                        .overlay {
+                            Capsule().strokeBorder(AdventureChrome.gold, lineWidth: 1.5)
+                        }
                     }
                 }
 
-                Spacer(minLength: 0)
+                Spacer(minLength: 8)
 
-                Image(systemName: isPlayable ? "chevron.right" : "lock.fill")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.5))
+                if isPlayable {
+                    AdventureChevronIcon(size: metrics.chevron, mirrored: true)
+                } else {
+                    StorybookIcon(name: AdventureIconAsset.lock, size: metrics.lockIcon)
+                }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 15)
+            .padding(.horizontal, metrics.cardPaddingHorizontal)
+            .padding(.vertical, metrics.cardPaddingVertical)
             .background { cardBackdrop }
             .clipShape(cardShape)
-            .contentShape(cardShape)
             .overlay {
-                cardShape.strokeBorder(borderGradient, lineWidth: 1)
+                AdventureGoldFrame(corner: metrics.cardCorner)
             }
-            .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
+            .contentShape(cardShape)
+            .shadow(color: .black.opacity(0.32), radius: 10, y: 5)
         }
         .buttonStyle(PressedButtonStyle())
-        // Keeps this card's hit region from competing with neighbors.
         .contentShape(cardShape)
-        .opacity(isPlayable ? 1 : 0.88)
     }
 
     @ViewBuilder
     private var cardBackdrop: some View {
         ZStack {
-            if let backdrop = adventure.tileBackdrop {
+            if isPlayable, let backdrop = adventure.tileBackdrop {
                 Image(backdrop)
                     .resizable()
                     .scaledToFill()
@@ -290,28 +350,16 @@ private struct AdventurePathCard: View {
                     .overlay {
                         LinearGradient(
                             colors: [
-                                Color.black.opacity(isPlayable ? 0.42 : 0.58),
-                                Color.black.opacity(isPlayable ? 0.28 : 0.48),
-                                Color.black.opacity(isPlayable ? 0.5 : 0.62)
+                                AdventureChrome.nightDeep.opacity(0.88),
+                                AdventureChrome.night.opacity(0.55),
+                                AdventureChrome.nightDeep.opacity(0.18)
                             ],
                             startPoint: .leading,
                             endPoint: .trailing
                         )
                     }
-                    .overlay(alignment: .topLeading) {
-                        // Soft accent wash — fine, not loud.
-                        LinearGradient(
-                            colors: [
-                                accentColors.first?.opacity(isPlayable ? 0.22 : 0.1) ?? .clear,
-                                .clear
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    }
             } else {
-                cardShape
-                    .fill(.black.opacity(isPlayable ? 0.38 : 0.28))
+                AdventureGoldCardBackground(corner: metrics.cardCorner, locked: !isPlayable)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -319,87 +367,48 @@ private struct AdventurePathCard: View {
         .allowsHitTesting(false)
     }
 
-    private var borderGradient: LinearGradient {
-        LinearGradient(
-            colors: [
-                Color.white.opacity(isPlayable ? 0.28 : 0.1),
-                (accentColors.last ?? .orange).opacity(isPlayable ? 0.35 : 0.08),
-                Color.white.opacity(isPlayable ? 0.12 : 0.05)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
     @ViewBuilder
     private var adventureIcon: some View {
         ZStack {
             Circle()
-                .fill(.black.opacity(0.25))
-                .overlay {
-                    Circle()
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(0.45),
-                                    (accentColors.first ?? .white).opacity(0.35)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1.5
-                        )
-                }
-                .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
+                .fill(
+                    RadialGradient(
+                        colors: [AdventureChrome.lockedNight, AdventureChrome.night],
+                        center: UnitPoint(x: 0.35, y: 0.30),
+                        startRadius: 4,
+                        endRadius: metrics.portraitSide * 0.7
+                    )
+                )
+            Circle()
+                .strokeBorder(AdventureChrome.gold, lineWidth: AdventureChrome.portraitRing)
 
-            switch adventure.icon {
-            case .asset(let name):
-                Image(name)
+            switch adventure.id {
+            case AdventureID.primordial:
+                Image("LiraFace")
                     .resizable()
                     .scaledToFill()
-                    .frame(width: 84, height: 84)
+                    .frame(width: metrics.portraitSide, height: metrics.portraitSide)
                     .clipShape(Circle())
-            case .system(let name):
-                Image(systemName: name)
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(.white.opacity(isPlayable ? 1 : 0.7))
-                    .frame(width: 84, height: 84)
-                    .background(
-                        LinearGradient(
-                            colors: accentColors.map { $0.opacity(isPlayable ? 0.85 : 0.4) },
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        in: Circle()
-                    )
+            case AdventureID.shadowSea:
+                Image("GianduFace")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: metrics.portraitSide, height: metrics.portraitSide)
+                    .clipShape(Circle())
+            case AdventureID.emberPeaks:
+                StorybookIcon(name: AdventureIconAsset.flame, size: metrics.futureIcon)
+            case AdventureID.jadeGrove:
+                StorybookIcon(name: AdventureIconAsset.leaf, size: metrics.futureIcon)
+            default:
+                EmptyView()
             }
         }
-        .saturation(isPlayable ? 1 : 0.55)
-        .brightness(isPlayable ? 0 : -0.08)
-    }
-
-    private var accentColors: [Color] {
-        adventure.accentColors.map(Self.color(named:))
-    }
-
-    private static func color(named name: String) -> Color {
-        switch name {
-        case "pink": return .pink
-        case "orange": return .orange
-        case "indigo": return .indigo
-        case "cyan": return .cyan
-        case "red": return .red
-        case "green": return .green
-        case "mint": return .mint
-        default: return .purple
-        }
+        .frame(width: metrics.portraitSide, height: metrics.portraitSide)
     }
 }
 
 /// Soft sealed-name glyphs — hints a story without revealing its title.
 private struct MysteryAdventureTitle: View {
-    var accent: Color
-
     @State private var shimmer = false
 
     private let barWidths: [CGFloat] = [11, 17, 9, 15, 12, 18, 10]
@@ -407,42 +416,26 @@ private struct MysteryAdventureTitle: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 7) {
-                Image(systemName: "sparkle")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [accent.opacity(0.95), Color.white.opacity(0.7)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .symbolEffect(.pulse, options: .repeating.speed(0.55))
+                AdventureSparkleMark()
+                    .fill(AdventureChrome.gold)
+                    .frame(width: 14, height: 14)
+                    .opacity(shimmer ? 1 : 0.72)
 
                 ZStack(alignment: .leading) {
                     HStack(spacing: 4) {
                         ForEach(Array(barWidths.enumerated()), id: \.offset) { _, width in
                             Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [
-                                            Color.white.opacity(0.34),
-                                            Color.white.opacity(0.14)
-                                        ],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                )
+                                .fill(AdventureChrome.gold.opacity(0.42))
                                 .frame(width: width, height: 10)
                         }
                     }
 
-                    // Gentle light sweep across the sealed name.
                     Capsule()
                         .fill(
                             LinearGradient(
                                 colors: [
                                     .clear,
-                                    Color.white.opacity(0.45),
+                                    AdventureChrome.ivory.opacity(0.45),
                                     .clear
                                 ],
                                 startPoint: .leading,
@@ -459,15 +452,41 @@ private struct MysteryAdventureTitle: View {
 
             Text(L10n.tr("adventure.spoiler.title"))
                 .font(.system(size: 12, weight: .semibold, design: .serif))
-                .foregroundStyle(.white.opacity(0.52))
+                .foregroundStyle(AdventureChrome.ivory.opacity(0.86))
                 .tracking(0.6)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.tr("adventure.coming.badge"))
         .onAppear {
-            withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: false)) {
+            withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) {
                 shimmer = true
             }
         }
+    }
+}
+
+/// Four-point gold mark drawn in-app for the sealed story name.
+private struct AdventureSparkleMark: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let outer = min(rect.width, rect.height) / 2
+        let inner = outer * 0.38
+        for index in 0..<8 {
+            let angle = Double(index) * .pi / 4 - .pi / 2
+            let radius = index.isMultiple(of: 2) ? outer : inner
+            let point = CGPoint(
+                x: center.x + CGFloat(cos(angle)) * radius,
+                y: center.y + CGFloat(sin(angle)) * radius
+            )
+            if index == 0 {
+                path.move(to: point)
+            } else {
+                path.addLine(to: point)
+            }
+        }
+        path.closeSubpath()
+        return path
     }
 }
