@@ -396,9 +396,17 @@ private struct AdventurePathCard: View {
                     .frame(width: metrics.portraitSide, height: metrics.portraitSide)
                     .clipShape(Circle())
             case AdventureID.emberPeaks:
-                StorybookIcon(name: AdventureIconAsset.flame, size: metrics.futureIcon)
+                Image(AdventureIconAsset.flame)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: metrics.portraitSide, height: metrics.portraitSide)
+                    .clipShape(Circle())
             case AdventureID.jadeGrove:
-                StorybookIcon(name: AdventureIconAsset.leaf, size: metrics.futureIcon)
+                Image(AdventureIconAsset.leaf)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: metrics.portraitSide, height: metrics.portraitSide)
+                    .clipShape(Circle())
             default:
                 EmptyView()
             }
