@@ -97,6 +97,14 @@ final class SettingsLayoutTests: XCTestCase {
         let view = try String(contentsOf: root.appendingPathComponent("SettingsView.swift"), encoding: .utf8)
         XCTAssertTrue(view.contains("StorybookPanel"))
         XCTAssertTrue(view.contains("StorybookIconAsset.sealCheck"))
+        XCTAssertTrue(view.contains("SettingsLanguageSeal"))
+        XCTAssertEqual(SettingsLayout.languageSealVisibleSide, 30)
+        XCTAssertEqual(
+            SettingsLayout.languageSealDrawnSide * SettingsLayout.languageSealArtworkFill,
+            SettingsLayout.languageSealVisibleSide,
+            accuracy: 0.01
+        )
+        XCTAssertLessThanOrEqual(SettingsLayout.languageSealVisibleSide, 44)
         XCTAssertTrue(view.contains("StorybookIconAsset.gameCenter"))
         XCTAssertTrue(view.contains("StorybookIconAsset.chevron"))
         XCTAssertTrue(view.contains("SettingsGoldToggleStyle"))

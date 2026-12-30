@@ -58,6 +58,11 @@ enum SettingsChrome {
 enum SettingsLayout {
     /// Centered column on large portrait. Wide iPad stays inset; Duo open fills the inner width.
     static let largePortraitColumnCap: CGFloat = 720
+    /// IconSealCheck artwork occupies about 44% of its square canvas.
+    static let languageSealArtworkFill: CGFloat = 0.44
+    /// Visible seal size in every Settings family. Layout stays inside the 44pt language row.
+    static let languageSealVisibleSide: CGFloat = 30
+    static var languageSealDrawnSide: CGFloat { languageSealVisibleSide / languageSealArtworkFill }
 
     static func family(for canvas: CGSize) -> SettingsPoseFamily {
         let landscape = canvas.width > canvas.height + 24

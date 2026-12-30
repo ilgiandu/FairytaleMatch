@@ -194,6 +194,8 @@ struct SettingsView: View {
             Text(title)
                 .font(.system(size: 13, weight: .bold, design: .serif))
                 .foregroundStyle(SettingsChrome.gold)
+                .shadow(color: .black.opacity(0.82), radius: 1.5, y: 1)
+                .shadow(color: SettingsChrome.night.opacity(0.9), radius: 3, y: 0)
                 .padding(.horizontal, 4)
 
             StorybookPanel(compact: metrics.compactChrome, contentInsets: metrics.panelInsets) {
@@ -246,9 +248,8 @@ struct SettingsView: View {
                             .foregroundStyle(.white)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 12)
-                        StorybookIcon(name: StorybookIconAsset.sealCheck, size: metrics.rowIcon)
+                        SettingsLanguageSeal()
                             .opacity(language.preference == option ? 1 : 0)
-                            .accessibilityHidden(true)
                     }
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -515,6 +516,24 @@ private struct SettingsHairline: View {
         Rectangle()
             .fill(SettingsChrome.gold.opacity(0.35))
             .frame(height: 1)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Crops IconSealCheck to its painted seal so the mark reads at about 30pt without growing the row.
+private struct SettingsLanguageSeal: View {
+    var body: some View {
+        Image(StorybookIconAsset.sealCheck)
+            .renderingMode(.original)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: SettingsLayout.languageSealDrawnSide, height: SettingsLayout.languageSealDrawnSide)
+            .frame(
+                width: SettingsLayout.languageSealVisibleSide,
+                height: SettingsLayout.languageSealVisibleSide
+            )
+            .clipped()
             .accessibilityHidden(true)
     }
 }
