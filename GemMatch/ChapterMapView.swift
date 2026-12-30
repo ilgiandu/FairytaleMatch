@@ -8,20 +8,31 @@ struct ChapterMapView: View {
     let onBack: () -> Void
     let onOpenChapter: (ChapterDefinition) -> Void
 
-    private let nodeStep: CGFloat = 168
-
     var body: some View {
+        GeometryReader { geo in
+            let canvas = DuoCanvas.resolve(in: geo)
+            let screen = ChapterLayout.metrics(for: canvas.size)
+            let metrics = canvas.fold == nil ? screen : ChapterLayout.fitted(screen, to: canvas.size)
+
+            poseBody(metrics: metrics)
+                .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+
+    private func poseBody(metrics: ChapterPoseMetrics) -> some View {
         VStack(spacing: 0) {
-            header
-                .padding(.horizontal, 20)
+            header(metrics: metrics)
+                .padding(.leading, metrics.headerPaddingLeading)
+                .padding(.trailing, metrics.headerPaddingTrailing)
                 .padding(.top, 8)
                 .padding(.bottom, 10)
 
             if isAdventureAvailable {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        pathContent
-                            .padding(.horizontal, 12)
+                        pathContent(metrics: metrics)
+                            .padding(.leading, metrics.pathPaddingLeading)
+                            .padding(.trailing, metrics.pathPaddingTrailing)
                             .padding(.bottom, 40)
                             .padding(.top, 10)
                     }
@@ -30,27 +41,37 @@ struct ChapterMapView: View {
                     }
                 }
             } else if let adventure = AdventureCatalog.adventure(id: adventureID), adventure.isFutureStub {
-                comingSoonPanel
-                    .padding(.horizontal, 20)
+                comingSoonPanel(metrics: metrics)
+                    .padding(.leading, metrics.headerPaddingLeading)
+                    .padding(.trailing, metrics.headerPaddingTrailing)
             } else {
-                lockedAdventurePanel
-                    .padding(.horizontal, 20)
+                lockedAdventurePanel(metrics: metrics)
+                    .padding(.leading, metrics.headerPaddingLeading)
+                    .padding(.trailing, metrics.headerPaddingTrailing)
             }
         }
     }
 
-    private var header: some View {
+    private func header(metrics: ChapterPoseMetrics) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            MapGlassHeaderButton(systemImage: "chevron.left", action: onBack)
-                .accessibilityLabel(L10n.tr("a11y.back_map"))
+            Button(action: onBack) {
+                ChapterChevronIcon(size: metrics.chevron)
+                    .frame(width: 44, height: 44)
+                    .background(ChapterChrome.night, in: Circle())
+                    .overlay {
+                        Circle().strokeBorder(ChapterChrome.gold, lineWidth: ChapterChrome.frameWidth)
+                    }
+            }
+            .buttonStyle(PressedButtonStyle())
+            .accessibilityLabel(L10n.tr("a11y.back_map"))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(adventureTitle)
-                    .font(.system(size: 26, weight: .black, design: .serif))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.5), radius: 6, y: 2)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
+                    .font(.system(size: metrics.headerTitleSize, weight: .black, design: .serif))
+                    .foregroundStyle(ChapterChrome.ivory)
+                    .shadow(color: .black.opacity(0.72), radius: 5, y: 1)
+                    .shadow(color: .black.opacity(0.45), radius: 10, y: 2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer(minLength: 8)
@@ -58,37 +79,31 @@ struct ChapterMapView: View {
             VStack(alignment: .trailing, spacing: 6) {
                 LivesBadge(progress: progress, compact: true)
                 if isAdventureAvailable {
-                    HStack(spacing: 5) {
-                        StorybookIcon(name: StorybookIconAsset.stars, size: StorybookIconMetrics.stars)
-                        Text("\(progress.totalStars)/\(progress.maxStars)")
-                            .font(.system(size: 13, weight: .bold, design: .serif))
-                            .foregroundStyle(.white)
-                            .monospacedDigit()
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(.black.opacity(0.4), in: Capsule())
-                    .overlay { Capsule().stroke(.white.opacity(0.12), lineWidth: 1) }
+                    ChapterStarsPill(
+                        text: "\(progress.totalStars)/\(progress.maxStars)",
+                        iconSize: metrics.starsHeader,
+                        fontSize: 13
+                    )
                 }
             }
         }
     }
 
-    private var pathContent: some View {
+    private func pathContent(metrics: ChapterPoseMetrics) -> some View {
         let chapters = LevelCatalog.chapters(for: adventureID)
         return GeometryReader { geo in
             // Full zigzag; plaques sit beside emblems on the open (inward) side.
-            let amplitude = min(104, geo.size.width * 0.28)
+            let amplitude = ChapterLayout.amplitude(forPathWidth: geo.size.width)
             let points = Self.trailPoints(
                 count: chapters.count,
                 width: geo.size.width,
                 amplitude: amplitude,
-                step: nodeStep
+                step: metrics.nodeStep
             )
 
             ZStack(alignment: .top) {
-                MapTrailStroke(points: points, lineWidth: 12, style: .forAdventure(adventureID))
-                MapTrailBeads(points: points, size: 22, adventureID: adventureID)
+                ChapterGoldTrail(points: points, lineWidth: metrics.trailLineWidth)
+                MapTrailBeads(points: points, size: ChapterLayout.trailBeads, adventureID: adventureID)
 
                 // Top = last chapter, bottom = chapter 1 (climb upward).
                 VStack(spacing: 0) {
@@ -105,20 +120,21 @@ struct ChapterMapView: View {
                             maxStars: progress.maxStars(forChapter: chapter.id),
                             isCurrent: isCurrentChapter(index: index, chapters: chapters),
                             pathBias: bias,
-                            anchorBias: anchorBias
+                            anchorBias: anchorBias,
+                            metrics: metrics
                         ) {
                             guard progress.isChapterUnlocked(chapter.id, adventureID: adventureID) else { return }
                             onOpenChapter(chapter)
                         }
                         .frame(maxWidth: .infinity)
-                        .frame(height: nodeStep)
+                        .frame(height: metrics.nodeStep)
                         .id(Self.nodeID(chapter.id))
                     }
                 }
                 .frame(maxWidth: .infinity)
             }
         }
-        .frame(height: CGFloat(LevelCatalog.chapters(for: adventureID).count) * nodeStep)
+        .frame(height: CGFloat(LevelCatalog.chapters(for: adventureID).count) * metrics.nodeStep)
     }
 
     private func isCurrentChapter(index: Int, chapters: [ChapterDefinition]) -> Bool {
@@ -153,14 +169,15 @@ struct ChapterMapView: View {
         }
     }
 
-    private var comingSoonPanel: some View {
+    private func comingSoonPanel(metrics: ChapterPoseMetrics) -> some View {
         lockPanel(
             title: L10n.tr("adventure.coming.badge"),
-            subtitle: L10n.tr("adventure.coming.subtitle")
+            subtitle: L10n.tr("adventure.coming.subtitle"),
+            metrics: metrics
         )
     }
 
-    private var lockedAdventurePanel: some View {
+    private func lockedAdventurePanel(metrics: ChapterPoseMetrics) -> some View {
         let adventure = AdventureCatalog.adventure(id: adventureID)
         let required = adventure?.unlockAfterPrimordialLevel ?? 0
         let subtitle: String
@@ -173,32 +190,183 @@ struct ChapterMapView: View {
         }
         return lockPanel(
             title: L10n.tr("adventure.locked.badge"),
-            subtitle: subtitle
+            subtitle: subtitle,
+            metrics: metrics
         )
     }
 
-    private func lockPanel(title: String, subtitle: String) -> some View {
+    private func lockPanel(title: String, subtitle: String, metrics: ChapterPoseMetrics) -> some View {
         VStack(spacing: 14) {
-            Image(systemName: "lock.fill")
-                .font(.system(size: 28, weight: .bold))
-                .foregroundStyle(.orange.opacity(0.9))
+            StorybookIcon(name: ChapterIconAsset.lock, size: metrics.bannerLock)
                 .frame(width: 64, height: 64)
-                .background(.black.opacity(0.35), in: Circle())
+                .background(ChapterChrome.nightDeep, in: Circle())
+                .overlay {
+                    Circle().strokeBorder(ChapterChrome.gold, lineWidth: ChapterChrome.frameWidth)
+                }
 
             Text(title)
                 .font(.system(size: 22, weight: .black, design: .serif))
-                .foregroundStyle(.white)
+                .foregroundStyle(ChapterChrome.ivory)
+                .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+                .fixedSize(horizontal: false, vertical: true)
 
             Text(subtitle)
                 .font(.system(size: 14, weight: .medium, design: .serif))
-                .foregroundStyle(.white.opacity(0.65))
+                .foregroundStyle(ChapterChrome.ivory)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 48)
         .padding(.horizontal, 20)
-        .background(.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background {
+            ChapterGoldCardBackground(corner: ChapterChrome.bannerCorner)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: ChapterChrome.bannerCorner, style: .continuous))
+        .overlay {
+            ChapterGoldFrame(corner: ChapterChrome.bannerCorner)
+        }
         .padding(.top, 8)
+    }
+}
+
+/// Same quadratic zigzag as the previous trail, drawn as a discreet gold path.
+private struct ChapterGoldTrail: View {
+    let points: [CGPoint]
+    var lineWidth: CGFloat
+
+    var body: some View {
+        trailPath
+            .stroke(
+                ChapterChrome.gold.opacity(0.78),
+                style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
+            )
+            .shadow(color: ChapterChrome.gold.opacity(0.28), radius: 3, y: 1)
+    }
+
+    private var trailPath: Path {
+        Path { path in
+            guard points.count > 1 else { return }
+            path.move(to: points[0])
+            for i in 0..<(points.count - 1) {
+                let a = points[i]
+                let b = points[i + 1]
+                let control = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+                path.addQuadCurve(to: b, control: control)
+            }
+        }
+    }
+}
+
+private struct ChapterChevronIcon: View {
+    var size: CGFloat
+
+    var body: some View {
+        StorybookIcon(name: StorybookIconAsset.chevron, size: size)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Crops IconSealCheck to its painted seal so the mark reads at about 30pt on the medallion.
+private struct ChapterSealCheck: View {
+    var visibleSide: CGFloat
+
+    var body: some View {
+        let drawn = visibleSide / ChapterLayout.sealArtworkFill
+        Image(StorybookIconAsset.sealCheck)
+            .renderingMode(.original)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: drawn, height: drawn)
+            .frame(width: visibleSide, height: visibleSide)
+            .clipped()
+            .accessibilityHidden(true)
+    }
+}
+
+private struct ChapterStarsPill: View {
+    var text: String
+    var iconSize: CGFloat
+    var fontSize: CGFloat
+
+    var body: some View {
+        HStack(spacing: 5) {
+            StorybookIcon(name: StorybookIconAsset.stars, size: iconSize)
+            Text(text)
+                .font(.system(size: fontSize, weight: .bold, design: .serif))
+                .foregroundStyle(ChapterChrome.ivory)
+                .monospacedDigit()
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(ChapterChrome.night, in: Capsule())
+        .overlay {
+            Capsule().strokeBorder(ChapterChrome.gold, lineWidth: 1.5)
+        }
+    }
+}
+
+private struct ChapterGoldCardBackground: View {
+    var corner: CGFloat
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: corner, style: .continuous)
+            .fill(
+                LinearGradient(
+                    colors: [ChapterChrome.night, ChapterChrome.nightDeep],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+    }
+}
+
+private struct ChapterGoldFrame: View {
+    var corner: CGFloat
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: corner, style: .continuous)
+            .strokeBorder(ChapterChrome.gold, lineWidth: ChapterChrome.frameWidth)
+            .overlay {
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .strokeBorder(ChapterChrome.gold.opacity(0.35), lineWidth: 1)
+                    .padding(ChapterChrome.frameWidth)
+            }
+    }
+}
+
+private struct ChapterTitlePlaque: View {
+    let title: String
+    var subtitle: String? = nil
+
+    var body: some View {
+        VStack(alignment: .center, spacing: 4) {
+            Text(title)
+                .font(.system(size: 15, weight: .heavy, design: .serif))
+                .foregroundStyle(ChapterChrome.ivory)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let subtitle {
+                Text(subtitle)
+                    .font(.system(size: 11, weight: .semibold, design: .serif))
+                    .foregroundStyle(ChapterChrome.ivory.opacity(0.92))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity)
+        .background {
+            ChapterGoldCardBackground(corner: ChapterChrome.plaqueCorner)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: ChapterChrome.plaqueCorner, style: .continuous))
+        .overlay {
+            ChapterGoldFrame(corner: ChapterChrome.plaqueCorner)
+        }
+        .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
     }
 }
 
@@ -212,12 +380,10 @@ private struct ChapterPathNode: View {
     var pathBias: CGFloat = 0
     /// Horizontal offset of the partner emblem (next chapter, or previous for the last).
     var anchorBias: CGFloat = 0
+    var metrics: ChapterPoseMetrics
     let action: () -> Void
 
     @State private var pulse = false
-
-    private let emblemRadius: CGFloat = 50
-    private let sideGap: CGFloat = 10
 
     var body: some View {
         Button(action: action) {
@@ -226,8 +392,7 @@ private struct ChapterPathNode: View {
                 let emblemX = mid + pathBias
                 // Tile sits on the partner emblem’s vertical line (ch1 → ch2, …; ch5 → ch4).
                 let plaqueX = mid + anchorBias
-                let maxHalf = abs(anchorBias - pathBias) - emblemRadius - sideGap
-                let widthPlaque = min(156, max(108, maxHalf * 2))
+                let widthPlaque = ChapterLayout.plaqueWidth(pathBias: pathBias, anchorBias: anchorBias)
 
                 ZStack {
                     emblem
@@ -240,7 +405,7 @@ private struct ChapterPathNode: View {
                 .frame(width: geo.size.width, height: geo.size.height)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: rowHeight)
+            .frame(height: metrics.nodeStep)
         }
         .buttonStyle(.plain)
         .disabled(!isUnlocked)
@@ -253,27 +418,19 @@ private struct ChapterPathNode: View {
         }
     }
 
-    private var rowHeight: CGFloat { 168 }
-
     private var labelColumn: some View {
         VStack(spacing: 6) {
-            MapTitlePlaque(
+            ChapterTitlePlaque(
                 title: chapter.title,
-                subtitle: chapter.subtitle,
-                textAlignment: .center
+                subtitle: chapter.subtitle
             )
 
             if isUnlocked {
-                HStack(spacing: 4) {
-                    StorybookIcon(name: StorybookIconAsset.stars, size: StorybookIconMetrics.stars)
-                    Text("\(stars)/\(maxStars)")
-                        .font(.system(size: 12, weight: .bold, design: .serif))
-                        .foregroundStyle(.white.opacity(0.9))
-                        .monospacedDigit()
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 3)
-                .background(.black.opacity(0.4), in: Capsule())
+                ChapterStarsPill(
+                    text: "\(stars)/\(maxStars)",
+                    iconSize: metrics.starsNode,
+                    fontSize: 12
+                )
             }
         }
     }
@@ -282,7 +439,7 @@ private struct ChapterPathNode: View {
         ZStack {
             if isCurrent {
                 Circle()
-                    .stroke(MapTrailStyle.forAdventure(chapter.adventureId).accent.opacity(0.55), lineWidth: 3)
+                    .stroke(ChapterChrome.gold.opacity(0.55), lineWidth: 3)
                     .frame(width: 112, height: 112)
                     .scaleEffect(pulse ? 1.12 : 0.96)
                     .opacity(pulse ? 0.25 : 0.75)
@@ -306,7 +463,7 @@ private struct ChapterPathNode: View {
                 }
                 .shadow(
                     color: isUnlocked
-                        ? MapTrailStyle.forAdventure(chapter.adventureId).accent.opacity(isCurrent ? 0.55 : 0.28)
+                        ? ChapterChrome.gold.opacity(isCurrent ? 0.55 : 0.28)
                         : .clear,
                     radius: isCurrent ? 16 : 10,
                     y: 5
@@ -315,36 +472,25 @@ private struct ChapterPathNode: View {
                 .brightness(isUnlocked ? 0 : -0.18)
 
             if !isUnlocked {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.85))
+                StorybookIcon(name: ChapterIconAsset.lock, size: metrics.nodeLock)
                     .shadow(color: .black.opacity(0.6), radius: 4, y: 2)
             }
 
             if isCleared {
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [.green, Color(red: 0.35, green: 0.9, blue: 0.55)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .background(Circle().fill(.black.opacity(0.35)).frame(width: 24, height: 24))
-                    .offset(x: 34, y: -34)
+                ChapterSealCheck(visibleSide: metrics.sealVisibleSide)
+                    .offset(x: ChapterLayout.sealOffset, y: -ChapterLayout.sealOffset)
             }
 
             Text("\(chapter.id)")
                 .font(.system(size: 12, weight: .black, design: .serif))
-                .foregroundStyle(.white)
+                .foregroundStyle(ChapterChrome.ivory)
                 .monospacedDigit()
                 .padding(.horizontal, 7)
                 .padding(.vertical, 2)
                 .background(
                     Capsule()
-                        .fill(.black.opacity(0.55))
-                        .overlay { Capsule().stroke(.white.opacity(0.2), lineWidth: 1) }
+                        .fill(ChapterChrome.night)
+                        .overlay { Capsule().strokeBorder(ChapterChrome.gold, lineWidth: 1.5) }
                 )
                 .offset(y: 38)
         }
@@ -352,16 +498,15 @@ private struct ChapterPathNode: View {
     }
 
     private var rimColors: [Color] {
-        let accent = MapTrailStyle.forAdventure(chapter.adventureId).accent
         if isCurrent {
-            return [Color.white.opacity(0.9), accent.opacity(0.7)]
+            return [ChapterChrome.ivory.opacity(0.9), ChapterChrome.gold.opacity(0.7)]
         }
         if isCleared {
-            return [Color.green.opacity(0.75), Color.white.opacity(0.35)]
+            return [ChapterChrome.gold.opacity(0.85), ChapterChrome.ivory.opacity(0.35)]
         }
         if isUnlocked {
-            return [Color.white.opacity(0.4), accent.opacity(0.35)]
+            return [ChapterChrome.ivory.opacity(0.4), ChapterChrome.gold.opacity(0.35)]
         }
-        return [Color.white.opacity(0.12), Color.white.opacity(0.05)]
+        return [ChapterChrome.ivory.opacity(0.12), ChapterChrome.ivory.opacity(0.05)]
     }
 }
