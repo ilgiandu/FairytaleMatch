@@ -26,7 +26,7 @@ footer { margin-top:2rem; color:var(--muted); font-size:.9rem; }
 <body>
 <main>
 <h1>Fairytale Match</h1>
-<p class="subtitle" id="subtitle">Informativa privacy · Ultimo aggiornamento: 23 dicembre 2026</p>
+<p class="subtitle" id="subtitle">Informativa privacy · Ultimo aggiornamento: 31 dicembre 2026</p>
 <div class="lang-switch">
 <a href="#it" class="active" id="btn-it" onclick="showLang('it'); return false;">Italiano</a>
 <a href="#en" id="btn-en" onclick="showLang('en'); return false;">English</a>
@@ -154,7 +154,7 @@ footer { margin-top:2rem; color:var(--muted); font-size:.9rem; }
 
 <footer>
 <p>Contact: <a href="mailto:ilgiandudev@gmail.com">ilgiandudev@gmail.com</a></p>
-<p>Fairytale Match · Bundle ID <code>com.gemmatch.app</code> · Version 1.2</p>
+<p>Fairytale Match · Bundle ID <code>com.gemmatch.app</code> · Version 1.3</p>
 </footer>
 </main>
 <script>
@@ -169,7 +169,7 @@ function showLang(lang) {
   en.hidden = !isEn;
   btnIt.classList.toggle('active', !isEn);
   btnEn.classList.toggle('active', isEn);
-  sub.textContent = isEn ? 'Privacy policy · Last updated: December 23, 2026' : 'Informativa privacy · Ultimo aggiornamento: 23 dicembre 2026';
+  sub.textContent = isEn ? 'Privacy policy · Last updated: December 31, 2026' : 'Informativa privacy · Ultimo aggiornamento: 31 dicembre 2026';
   history.replaceState(null, '', '#' + lang);
 }
 if (location.hash === '#en') showLang('en');
